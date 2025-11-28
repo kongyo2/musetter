@@ -85,17 +85,20 @@ export async function GET(
       
       // code_verifier をセッションに保存する必要がある（簡易実装ではcookieに）
       const response = NextResponse.redirect(`${config.authUrl}?${authParams}`);
+      // sameSite: "none" でないとTwitterからのリダイレクト時にCookieが送信されない
       response.cookies.set("oauth_code_verifier", codeVerifier, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
+        secure: true, // sameSite: "none" には secure: true が必須
+        sameSite: "none",
         maxAge: 600,
+        path: "/",
       });
       response.cookies.set("oauth_state", stateToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
+        secure: true,
+        sameSite: "none",
         maxAge: 600,
+        path: "/",
       });
       return response;
     }
@@ -103,9 +106,10 @@ export async function GET(
     const response = NextResponse.redirect(`${config.authUrl}?${authParams}`);
     response.cookies.set("oauth_state", stateToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: true,
+      sameSite: "none",
       maxAge: 600,
+      path: "/",
     });
     return response;
   }
@@ -151,13 +155,19 @@ export async function GET(
 
       if (provider === "twitter") {
         const codeVerifier = request.cookies.get("oauth_code_verifier")?.value;
-        if (codeVerifier) {
-          tokenParams.code_verifier = codeVerifier;
+        if (!codeVerifier) {
+          console.error("Twitter OAuth: code_verifier not found in cookies");
+          const response = NextResponse.redirect(`${baseUrl}/?error=missing_code_verifier`);
+          response.cookies.delete("oauth_state");
+          response.cookies.delete("oauth_code_verifier");
+          return response;
         }
+        tokenParams.code_verifier = codeVerifier;
         // TwitterはBasic認証が必要
         const credentials = Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64");
         tokenHeaders["Authorization"] = `Basic ${credentials}`;
-        // client_secretはBodyから削除（Basic認証で送るため）
+        // client_id と client_secret はBodyから削除（Basic認証で送るため）
+        delete tokenParams.client_id;
         delete tokenParams.client_secret;
       }
 
@@ -372,19 +382,15 @@ function normalizeUserData(provider: Provider, data: Record<string, unknown>) {
           : null,
       };
     case "twitter":
+      // Twitter API v2 はレスポンスが { data: { ... } } 形式
       const twitterData = data.data as Record<string, unknown> | undefined;
-      if (!twitterData) {
-        console.error("Twitter user data is missing:", data);
-        return {
-          providerId: "",
-          email: null,
-          name: "User",
-          avatarUrl: null,
-        };
+      if (!twitterData || !twitterData.id) {
+        console.error("Twitter user data is missing or invalid:", JSON.stringify(data));
+        throw new Error("Invalid Twitter user data");
       }
       return {
         providerId: twitterData.id as string,
-        email: null,
+        email: null, // Twitter API v2 ではemailは別途リクエストが必要
         name: (twitterData.name as string) || (twitterData.username as string) || "User",
         avatarUrl: (twitterData.profile_image_url as string)?.replace("_normal", "_400x400") || null,
       };
