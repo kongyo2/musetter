@@ -1,0 +1,83 @@
+"use client";
+
+import { ArrowLeft, BadgeCheck, Calendar, Link as LinkIcon, MapPin, MoreHorizontal, VolumeX, Ban, Flag } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { formatJoinDate } from "@/lib/utils/format";
+
+interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; created_at: string; }
+interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; }
+
+interface ProfileHeaderProps {
+  user: User;
+  postsCount: number;
+  followStats: FollowStats;
+  isOwnProfile: boolean;
+  currentUserId: number | null;
+  isMuted: boolean;
+  isBlocked: boolean;
+  showMoreMenu: boolean;
+  setShowMoreMenu: (v: boolean) => void;
+  onFollow: () => void;
+  onUnfollow: () => void;
+  onEdit: () => void;
+  onMute: () => void;
+  onBlock: () => void;
+  onReport: () => void;
+  isFollowLoading: boolean;
+}
+
+export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, currentUserId, isMuted, isBlocked, showMoreMenu, setShowMoreMenu, onFollow, onUnfollow, onEdit, onMute, onBlock, onReport, isFollowLoading }: ProfileHeaderProps) {
+  const router = useRouter();
+
+  return (
+    <>
+      <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
+        <div className="flex items-center gap-6 px-4 py-2">
+          <button type="button" onClick={() => router.back()} className="rounded-full p-2 hover:bg-secondary transition-colors" aria-label="戻る"><ArrowLeft className="h-5 w-5" /></button>
+          <div><h1 className="text-xl font-bold">{user.display_name}</h1><p className="text-sm text-muted-foreground">{postsCount} 件のポスト</p></div>
+        </div>
+      </div>
+      <div className="h-48 bg-gradient-to-r from-gray-300 to-gray-400 relative overflow-hidden">
+        {user.header_url?.startsWith("/uploads/") && <img src={user.header_url} alt="ヘッダー画像" className="absolute inset-0 w-full h-full object-cover" />}
+      </div>
+      <div className="px-4 pb-4">
+        <div className="flex justify-between items-start -mt-16 mb-4">
+          <img src={user.avatar_url?.startsWith("/uploads/") ? user.avatar_url : "/default-avatar.png"} alt={user.display_name} className="h-32 w-32 rounded-full border-4 border-background object-cover relative z-10" />
+          <div className="flex gap-2 mt-20">
+            <div className="relative">
+              <button type="button" onClick={() => setShowMoreMenu(!showMoreMenu)} className="rounded-full p-2 border border-border hover:bg-secondary/50" aria-label="その他"><MoreHorizontal className="h-5 w-5" /></button>
+              {showMoreMenu && !isOwnProfile && (
+                <div className="absolute right-0 top-full mt-1 rounded-xl shadow-lg border border-border py-2 z-50 min-w-[200px] bg-background">
+                  <button type="button" onClick={onMute} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 text-[15px]"><VolumeX className="h-5 w-5" />{isMuted ? `@${user.username}さんのミュートを解除` : `@${user.username}さんをミュート`}</button>
+                  <button type="button" onClick={onBlock} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 text-[15px] text-destructive"><Ban className="h-5 w-5" />{isBlocked ? `@${user.username}さんのブロックを解除` : `@${user.username}さんをブロック`}</button>
+                  <button type="button" onClick={onReport} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 text-[15px]"><Flag className="h-5 w-5" />@{user.username}さんを報告</button>
+                </div>
+              )}
+            </div>
+            {isOwnProfile ? (
+              <button type="button" onClick={onEdit} className="px-4 py-1.5 rounded-full border border-border font-bold hover:bg-secondary/50">プロフィールを編集</button>
+            ) : followStats.isFollowing ? (
+              <button type="button" onClick={onUnfollow} disabled={isFollowLoading} className="px-4 py-1.5 rounded-full border border-border font-bold hover:border-red-500 hover:text-red-500 hover:bg-red-500/10 group">
+                <span className="group-hover:hidden">フォロー中</span><span className="hidden group-hover:inline">フォロー解除</span>
+              </button>
+            ) : (
+              <button type="button" onClick={onFollow} disabled={isFollowLoading} className="px-4 py-1.5 rounded-full bg-foreground text-background font-bold hover:bg-foreground/90 disabled:opacity-50">フォローする</button>
+            )}
+          </div>
+        </div>
+        <div className="mb-3"><h2 className="text-xl font-bold flex items-center gap-1">{user.display_name}{user.is_verified === 1 && <BadgeCheck className="h-5 w-5 text-[#1d9bf0] fill-[#1d9bf0]" />}</h2><p className="text-muted-foreground">@{user.username}</p></div>
+        {user.bio && <p className="mb-3 text-foreground">{user.bio}</p>}
+        <div className="flex flex-wrap gap-4 text-muted-foreground text-sm mb-3">
+          {user.location && <div className="flex items-center gap-1"><MapPin className="h-4 w-4" /><span>{user.location}</span></div>}
+          {user.website && /^https?:\/\//.test(user.website) && <div className="flex items-center gap-1"><LinkIcon className="h-4 w-4" /><a href={user.website} target="_blank" rel="noopener noreferrer" className="text-[#1d9bf0] hover:underline">{user.website.replace(/^https?:\/\//, "")}</a></div>}
+          <div className="flex items-center gap-1"><Calendar className="h-4 w-4" /><span>{formatJoinDate(user.created_at)}</span></div>
+        </div>
+        <div className="flex gap-4 text-sm">
+          <Link href={`/${user.username}/following`} className="hover:underline"><span className="font-bold">{followStats.followingCount.toLocaleString()}</span> <span className="text-muted-foreground">フォロー中</span></Link>
+          <Link href={`/${user.username}/followers`} className="hover:underline"><span className="font-bold">{followStats.followersCount.toLocaleString()}</span> <span className="text-muted-foreground">フォロワー</span></Link>
+        </div>
+      </div>
+    </>
+  );
+}

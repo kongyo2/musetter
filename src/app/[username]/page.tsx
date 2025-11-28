@@ -1,0 +1,159 @@
+"use client";
+
+import { useState, useEffect, use } from "react";
+import { PostCard } from "@/components/feed/PostCard";
+import { ProfileEditModal } from "./ProfileEditModal";
+import { ProfileHeader, ProfileTabs } from "./components";
+import { parseDbDate } from "@/lib/utils/date";
+
+interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; birth_date: string | null; is_verified?: number; created_at: string; }
+interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; }
+interface QuotedPost { id: number; username: string; display_name: string; avatar_url: string | null; content: string; created_at: string; }
+interface Post { id: number; user_id: number; username: string; display_name: string; avatar_url: string | null; is_verified?: number; content: string; image_url: string | null; quoted_post?: QuotedPost | null; created_at: string; likes_count: number; comments_count: number; views_count: number; retweets_count: number; is_pinned?: number; reposted_by_user_id?: number; reposted_by_username?: string; reposted_by_display_name?: string; reposted_at?: string; }
+interface Comment { id: number; post_id: number; user_id: number; content: string; created_at: string; likes_count: number; retweets_count: number; views_count: number; username: string; display_name: string; avatar_url: string | null; parent_post?: Post; }
+
+export default function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
+  const { username } = use(params);
+  const [user, setUser] = useState<User | null>(null);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [replies, setReplies] = useState<Comment[]>([]);
+  const [likedPosts, setLikedPosts] = useState<Post[]>([]);
+  const [activeTab, setActiveTab] = useState("posts");
+  const [loading, setLoading] = useState(true);
+  const [isOwnProfile, setIsOwnProfile] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [followStats, setFollowStats] = useState<FollowStats>({ followingCount: 0, followersCount: 0, isFollowing: false });
+  const [isFollowLoading, setIsFollowLoading] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isBlocked, setIsBlocked] = useState(false);
+
+  useEffect(() => {
+    const fetchUserData = async () => {
+      try {
+        // ユーザー名で直接検索（高速）
+        const userRes = await fetch(`/api/users?username=${encodeURIComponent(username)}`);
+        if (!userRes.ok) {
+          setLoading(false);
+          return;
+        }
+        const foundUser = await userRes.json();
+        if (foundUser.error) {
+          setLoading(false);
+          return;
+        }
+        
+        setUser(foundUser);
+        const currentUsername = localStorage.getItem("username");
+        const storedUserId = localStorage.getItem("userId");
+        setIsOwnProfile(currentUsername === username);
+        if (storedUserId) setCurrentUserId(parseInt(storedUserId));
+        
+        // 並列でデータ取得（高速化）
+        const followUrl = storedUserId ? `/api/users/${foundUser.id}/follow?currentUserId=${storedUserId}` : `/api/users/${foundUser.id}/follow`;
+        const postsUrl = storedUserId 
+          ? `/api/users/${foundUser.id}/posts?currentUserId=${storedUserId}`
+          : `/api/users/${foundUser.id}/posts`;
+        
+        const [followRes, postsRes] = await Promise.all([
+          fetch(followUrl),
+          fetch(postsUrl),
+        ]);
+        
+        if (followRes.ok) setFollowStats(await followRes.json());
+        if (postsRes.ok) setPosts(await postsRes.json());
+        
+        // 返信といいねは遅延読み込み（タブ切り替え時に取得）
+        if (storedUserId && currentUsername !== username) {
+          const [muteRes, blockRes] = await Promise.all([
+            fetch(`/api/users/${foundUser.id}/mute?userId=${storedUserId}`),
+            fetch(`/api/users/${foundUser.id}/block?userId=${storedUserId}`)
+          ]);
+          if (muteRes.ok) { const muteData = await muteRes.json(); setIsMuted(muteData.muted); }
+          if (blockRes.ok) { const blockData = await blockRes.json(); setIsBlocked(blockData.blocked); }
+        }
+      } catch { /* ignore */ } finally { setLoading(false); }
+    };
+    fetchUserData();
+  }, [username]);
+  
+  // タブ切り替え時に遅延読み込み
+  useEffect(() => {
+    if (!user) return;
+    
+    if (activeTab === "replies" && replies.length === 0) {
+      fetch(`/api/users/${user.id}/replies`)
+        .then(res => res.ok ? res.json() : [])
+        .then(setReplies)
+        .catch(() => {});
+    }
+    
+    if (activeTab === "likes" && likedPosts.length === 0) {
+      fetch(`/api/users/${user.id}/likes`)
+        .then(res => res.ok ? res.json() : [])
+        .then(setLikedPosts)
+        .catch(() => {});
+    }
+  }, [activeTab, user, replies.length, likedPosts.length]);
+
+  const handleFollow = async () => {
+    if (!user || !currentUserId) return;
+    setIsFollowLoading(true);
+    try { const response = await fetch(`/api/users/${user.id}/follow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followerId: currentUserId }) }); if (response.ok) { const data = await response.json(); setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: true }); } } catch { /* ignore */ } finally { setIsFollowLoading(false); }
+  };
+
+  const handleUnfollow = async () => {
+    if (!user || !currentUserId) return;
+    setIsFollowLoading(true);
+    try { const response = await fetch(`/api/users/${user.id}/follow`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followerId: currentUserId }) }); if (response.ok) { const data = await response.json(); setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: false }); } } catch { /* ignore */ } finally { setIsFollowLoading(false); }
+  };
+
+  const handleMute = async () => {
+    if (!currentUserId || !user) return;
+    try { const res = await fetch(`/api/users/${user.id}/mute`, { method: isMuted ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: currentUserId }) }); if (res.ok) setIsMuted(!isMuted); } catch { /* ignore */ }
+    setShowMoreMenu(false);
+  };
+
+  const handleBlock = async () => {
+    if (!currentUserId || !user) return;
+    if (!isBlocked && !confirm(`@${user.username}さんをブロックしますか？`)) return;
+    try { const res = await fetch(`/api/users/${user.id}/block`, { method: isBlocked ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: currentUserId }) }); if (res.ok) { setIsBlocked(!isBlocked); if (!isBlocked) setFollowStats({ ...followStats, isFollowing: false }); } } catch { /* ignore */ }
+    setShowMoreMenu(false);
+  };
+
+  const handleReport = async () => {
+    if (!currentUserId || !user) { alert("ログインしてください"); return; }
+    const reason = prompt("報告理由を選択してください:\n1. スパム\n2. 嫌がらせ\n3. ヘイトスピーチ\n4. 暴力的なコンテンツ\n5. 誤情報\n6. なりすまし\n7. その他\n\n番号を入力:");
+    const reasons: Record<string, string> = { "1": "spam", "2": "harassment", "3": "hate_speech", "4": "violence", "5": "misinformation", "6": "impersonation", "7": "other" };
+    if (reason && reasons[reason]) {
+      const description = prompt("詳細を入力してください（任意）:");
+      try { const res = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reporterId: currentUserId, reportedUserId: user.id, reason: reasons[reason], description }) }); const data = await res.json(); alert(data.message || data.error); } catch { alert("報告に失敗しました"); }
+    }
+    setShowMoreMenu(false);
+  };
+
+  const handleProfileUpdate = (updatedUser: Partial<User>) => { if (user) setUser({ ...user, ...updatedUser }); };
+
+  if (loading) return <div className="flex items-center justify-center min-h-screen bg-background"><div className="text-muted-foreground">読み込み中...</div></div>;
+  if (!user) return <div className="flex items-center justify-center min-h-screen bg-background"><div className="text-muted-foreground">ユーザーが見つかりません</div></div>;
+
+  return (
+    <div className="min-h-screen bg-background">
+      {showEditModal && <ProfileEditModal user={user} onClose={() => setShowEditModal(false)} onSave={handleProfileUpdate} />}
+      <ProfileHeader user={user} postsCount={posts.length} followStats={followStats} isOwnProfile={isOwnProfile} currentUserId={currentUserId} isMuted={isMuted} isBlocked={isBlocked} showMoreMenu={showMoreMenu} setShowMoreMenu={setShowMoreMenu} onFollow={handleFollow} onUnfollow={handleUnfollow} onEdit={() => setShowEditModal(true)} onMute={handleMute} onBlock={handleBlock} onReport={handleReport} isFollowLoading={isFollowLoading} />
+      <ProfileTabs activeTab={activeTab} setActiveTab={setActiveTab} />
+      <div>
+        {activeTab === "posts" && (posts.length === 0 ? <div className="p-8 text-center text-muted-foreground">まだ投稿がありません</div> : posts.map((post) => <PostCard key={post.reposted_by_user_id ? `repost-${post.id}-${post.reposted_by_user_id}` : post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={post.is_verified === 1} isPinned={post.is_pinned === 1 && !post.reposted_by_user_id} repostedByDisplayName={post.reposted_by_display_name} />))}
+        {activeTab === "replies" && (replies.length === 0 ? <div className="p-8 text-center text-muted-foreground">まだ返信がありません</div> : replies.map((reply) => (
+          <div key={reply.id} className="border-b border-border">
+            {reply.parent_post && <PostCard id={reply.parent_post.id} userId={reply.parent_post.user_id} username={reply.parent_post.display_name} handle={reply.parent_post.username} content={reply.parent_post.content} imageUrl={reply.parent_post.image_url || undefined} timestamp={parseDbDate(reply.parent_post.created_at)} likes={reply.parent_post.likes_count} retweets={reply.parent_post.retweets_count || 0} replies={reply.parent_post.comments_count} views={reply.parent_post.views_count} avatarUrl={reply.parent_post.avatar_url || undefined} verified={(reply.parent_post as any).is_verified === 1} showConnector hideBorder />}
+            <PostCard id={reply.id} userId={reply.user_id} username={reply.display_name} handle={reply.username} content={reply.content} timestamp={parseDbDate(reply.created_at)} likes={reply.likes_count} retweets={reply.retweets_count || 0} replies={0} views={reply.views_count} avatarUrl={reply.avatar_url || undefined} verified={(reply as any).is_verified === 1} showTopConnector={!!reply.parent_post} hideBorder />
+          </div>
+        )))}
+        {activeTab === "media" && (() => { const mediaPosts = posts.filter((p) => p.image_url && !p.reposted_by_user_id); return mediaPosts.length === 0 ? <div className="p-8 text-center text-muted-foreground">メディアがありません</div> : mediaPosts.map((post) => <PostCard key={post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={post.is_verified === 1} isPinned={post.is_pinned === 1} />); })()}
+        {activeTab === "likes" && (likedPosts.length === 0 ? <div className="p-8 text-center text-muted-foreground">いいねした投稿がありません</div> : likedPosts.map((post) => <PostCard key={post.id} id={post.id} userId={post.user_id} username={post.display_name} handle={post.username} content={post.content} imageUrl={post.image_url || undefined} quotedPost={post.quoted_post} timestamp={parseDbDate(post.created_at)} likes={post.likes_count} retweets={post.retweets_count || 0} replies={post.comments_count} views={post.views_count} avatarUrl={post.avatar_url || undefined} verified={(post as any).is_verified === 1} />))}
+      </div>
+    </div>
+  );
+}

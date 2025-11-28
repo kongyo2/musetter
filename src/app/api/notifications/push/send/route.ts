@@ -1,0 +1,116 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDb, saveDb } from "@/lib/db";
+import webpush from "web-push";
+
+// VAPID キーの設定
+const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || "";
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || "mailto:admin@sikotter.com";
+
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+}
+
+interface PushPayload {
+  title: string;
+  body: string;
+  url?: string;
+  icon?: string;
+  actions?: Array<{ action: string; title: string }>;
+}
+
+// プッシュ通知を送信（内部API）
+export async function POST(request: NextRequest) {
+  try {
+    // 内部APIキーの検証（簡易実装）
+    const authHeader = request.headers.get("x-internal-api-key");
+    if (authHeader !== process.env.INTERNAL_API_KEY && process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const { userId, payload }: { userId: number; payload: PushPayload } = body;
+
+    if (!userId || !payload) {
+      return NextResponse.json(
+        { error: "userId and payload are required" },
+        { status: 400 }
+      );
+    }
+
+    if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+      return NextResponse.json(
+        { error: "Push notifications are not configured" },
+        { status: 501 }
+      );
+    }
+
+    const db = await getDb();
+
+    // ユーザーの購読情報を取得
+    const subscriptionsResult = db.exec(
+      "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
+      [userId]
+    );
+
+    if (subscriptionsResult.length === 0 || subscriptionsResult[0].values.length === 0) {
+      return NextResponse.json({ success: true, sent: 0, message: "No subscriptions found" });
+    }
+
+    const subscriptions = subscriptionsResult[0].values.map((row) => ({
+      endpoint: row[0] as string,
+      keys: {
+        p256dh: row[1] as string,
+        auth: row[2] as string,
+      },
+    }));
+
+    let sentCount = 0;
+    const failedEndpoints: string[] = [];
+
+    for (const subscription of subscriptions) {
+      try {
+        await webpush.sendNotification(
+          subscription,
+          JSON.stringify({
+            title: payload.title,
+            body: payload.body,
+            url: payload.url || "/notifications",
+            icon: payload.icon || "/logo.png",
+            actions: payload.actions || [],
+          })
+        );
+        sentCount++;
+      } catch (error: unknown) {
+        console.error("Push notification error:", error);
+        // 410 Gone または 404 の場合は購読を削除
+        if (error && typeof error === "object" && "statusCode" in error) {
+          const statusCode = (error as { statusCode: number }).statusCode;
+          if (statusCode === 410 || statusCode === 404) {
+            failedEndpoints.push(subscription.endpoint);
+          }
+        }
+      }
+    }
+
+    // 無効な購読を削除
+    if (failedEndpoints.length > 0) {
+      for (const endpoint of failedEndpoints) {
+        db.run("DELETE FROM push_subscriptions WHERE endpoint = ?", [endpoint]);
+      }
+      await saveDb();
+    }
+
+    return NextResponse.json({
+      success: true,
+      sent: sentCount,
+      failed: failedEndpoints.length,
+    });
+  } catch (error) {
+    console.error("Send push notification error:", error);
+    return NextResponse.json(
+      { error: "Failed to send push notification" },
+      { status: 500 }
+    );
+  }
+}

@@ -1,0 +1,44 @@
+"use client";
+
+interface ReplyInputProps {
+  avatarUrl: string | null;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  isSubmitting: boolean;
+  placeholder?: string;
+}
+
+export function ReplyInput({
+  avatarUrl,
+  value,
+  onChange,
+  onSubmit,
+  isSubmitting,
+  placeholder = "返信をポスト",
+}: ReplyInputProps) {
+  return (
+    <div className="flex items-center gap-3 py-3 border-b border-border">
+      <img
+        src={avatarUrl || "/default-avatar.png"}
+        alt="あなた"
+        className="h-10 w-10 rounded-full object-cover"
+      />
+      <input
+        type="text"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="flex-1 text-foreground placeholder-muted-foreground outline-none text-[17px] bg-transparent"
+      />
+      <button
+        type="button"
+        disabled={!value.trim() || isSubmitting}
+        onClick={onSubmit}
+        className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {isSubmitting ? "送信中..." : "返信"}
+      </button>
+    </div>
+  );
+}

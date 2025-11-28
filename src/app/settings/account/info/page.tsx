@@ -1,0 +1,214 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+export default function AccountInfoPage() {
+  const router = useRouter();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [userInfo, setUserInfo] = useState<{
+    username: string;
+    email: string;
+    created_at: string;
+  } | null>(null);
+  const [editingUsername, setEditingUsername] = useState(false);
+  const [newUsername, setNewUsername] = useState("");
+  const [usernameError, setUsernameError] = useState("");
+  const [savingUsername, setSavingUsername] = useState(false);
+
+  const handleUsernameChange = async () => {
+    if (newUsername.length < 3 || newUsername.length > 20) {
+      setUsernameError("ユーザー名は3〜20文字で入力してください");
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]+$/.test(newUsername)) {
+      setUsernameError("英数字とアンダースコアのみ使用できます");
+      return;
+    }
+    
+    setSavingUsername(true);
+    setUsernameError("");
+    
+    try {
+      const userId = localStorage.getItem("userId");
+      const csrfToken = localStorage.getItem("csrfToken");
+      
+      const res = await fetch(`/api/users/${userId}`, {
+        method: "PATCH",
+        headers: { 
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken || "",
+        },
+        body: JSON.stringify({ username: newUsername }),
+      });
+      
+      if (res.ok) {
+        const data = await res.json();
+        setUserInfo({ ...userInfo!, username: data.user.username });
+        localStorage.setItem("username", data.user.username);
+        setEditingUsername(false);
+      } else {
+        const data = await res.json();
+        setUsernameError(data.error || "変更に失敗しました");
+      }
+    } catch {
+      setUsernameError("エラーが発生しました");
+    } finally {
+      setSavingUsername(false);
+    }
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      const userId = localStorage.getItem("userId");
+      if (!userId) {
+        router.push("/i/flow/login");
+        return;
+      }
+
+      const res = await fetch("/api/auth/verify-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, password }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setUserInfo(data.user);
+        setNewUsername(data.user.username);
+        setVerified(true);
+      } else {
+        const data = await res.json();
+        setError(data.error || "パスワードが正しくありません");
+      }
+    } catch {
+      setError("エラーが発生しました");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex-1 border-r border-border max-w-[550px]">
+      {/* Header */}
+      <div className="sticky top-0 bg-background/80 backdrop-blur z-10 flex items-center gap-6 px-4 py-3 border-b border-border">
+        <Link
+          href="/settings"
+          className="rounded-full p-2 hover:bg-secondary/80 transition-colors"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Link>
+        <h1 className="text-xl font-bold">アカウント情報</h1>
+      </div>
+
+      {!verified ? (
+        <div className="p-4">
+          <h2 className="text-2xl font-bold mb-2">パスワードを確認</h2>
+          <p className="text-muted-foreground mb-6">
+            入手するにはパスワードを入力してください。
+          </p>
+
+          <form onSubmit={handleVerify}>
+            <div className="relative mb-2">
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="パスワード"
+                className="w-full rounded-md border border-border bg-background px-4 py-4 text-base outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              />
+            </div>
+
+            {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
+
+            <Link
+              href="/i/flow/password-reset"
+              className="text-primary text-sm hover:underline"
+            >
+              パスワードをお忘れですか？
+            </Link>
+
+            <div className="flex justify-end mt-6">
+              <button
+                type="submit"
+                disabled={!password || loading}
+                className="rounded-full bg-[#1d9bf0] px-6 py-2.5 font-bold text-white hover:bg-[#1a8cd8] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {loading ? "確認中..." : "確認する"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : (
+        <div className="flex flex-col">
+          <div className="px-4 py-4 border-b border-border">
+            <p className="text-sm text-muted-foreground mb-1">ユーザー名</p>
+            {editingUsername ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">@</span>
+                  <input
+                    type="text"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ""))}
+                    maxLength={20}
+                    className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-base outline-none focus:border-primary"
+                    placeholder="新しいユーザー名"
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">3〜20文字の英数字とアンダースコアのみ</p>
+                {usernameError && <p className="text-xs text-red-500">{usernameError}</p>}
+                <div className="flex gap-2 justify-end">
+                  <button
+                    onClick={() => { setEditingUsername(false); setNewUsername(userInfo?.username || ""); setUsernameError(""); }}
+                    className="px-4 py-1.5 rounded-full border border-border hover:bg-secondary/50 text-sm"
+                  >
+                    キャンセル
+                  </button>
+                  <button
+                    onClick={handleUsernameChange}
+                    disabled={savingUsername || newUsername.length < 3}
+                    className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 text-sm"
+                  >
+                    {savingUsername ? "保存中..." : "保存"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between">
+                <p className="text-base">@{userInfo?.username}</p>
+                <button
+                  onClick={() => setEditingUsername(true)}
+                  className="text-primary text-sm hover:underline"
+                >
+                  変更
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="px-4 py-4 border-b border-border">
+            <p className="text-sm text-muted-foreground">メールアドレス</p>
+            <p className="text-base">{userInfo?.email}</p>
+          </div>
+          <div className="px-4 py-4 border-b border-border">
+            <p className="text-sm text-muted-foreground">アカウント作成日</p>
+            <p className="text-base">
+              {userInfo?.created_at
+                ? new Date(userInfo.created_at).toLocaleDateString("ja-JP")
+                : "-"}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

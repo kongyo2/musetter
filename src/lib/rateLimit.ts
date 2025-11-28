@@ -1,0 +1,165 @@
+/**
+ * レート制限モジュール
+ * 
+ * 本番環境ではRedisを使用し、開発環境ではインメモリにフォールバック
+ * 
+ * 環境変数:
+ * - REDIS_URL: Redis接続URL（本番環境で必須）
+ * - RATE_LIMIT_ENABLED: "false"で無効化（テスト用）
+ * 
+ * Redis実装例:
+ * - @upstash/ratelimit
+ * - rate-limiter-flexible with Redis store
+ */
+
+interface RateLimitEntry {
+  count: number;
+  resetTime: number;
+  blockedUntil?: number; // ブロック期間（連続違反時）
+}
+
+// インメモリストア（開発環境用フォールバック）
+const rateLimitStore = new Map<string, RateLimitEntry>();
+const violationCount = new Map<string, number>(); // 連続違反回数
+
+interface RateLimitConfig {
+  windowMs: number; // 時間枠（ミリ秒）
+  maxRequests: number; // 最大リクエスト数
+}
+
+const defaultConfig: RateLimitConfig = {
+  windowMs: 60 * 1000, // 1分
+  maxRequests: 60, // 1分あたり60リクエスト
+};
+
+// 本番環境での警告（起動時に1回だけ）
+let warnedAboutRedis = false;
+function warnIfNoRedis() {
+  if (!warnedAboutRedis && process.env.NODE_ENV === "production" && !process.env.REDIS_URL) {
+    console.warn(
+      "⚠️ SECURITY WARNING: Using in-memory rate limiting in production. " +
+      "This is NOT secure. Please configure REDIS_URL for rate limiting. " +
+      "In-memory rate limiting can be bypassed by server restarts or in distributed environments."
+    );
+    warnedAboutRedis = true;
+  }
+}
+
+// Redis接続（本番環境用）
+// TODO: 本番環境では以下のようにRedisを使用することを強く推奨
+// import { Ratelimit } from "@upstash/ratelimit";
+// import { Redis } from "@upstash/redis";
+// const redis = process.env.REDIS_URL ? new Redis({ url: process.env.REDIS_URL }) : null;
+
+/**
+ * レート制限をチェック
+ * 
+ * @param identifier - 識別子（例: `signin:${ipAddress}`, `post:${userId}`）
+ * @param config - レート制限設定
+ * @returns レート制限の結果
+ */
+export function checkRateLimit(
+  identifier: string,
+  config: Partial<RateLimitConfig> = {}
+): { allowed: boolean; remaining: number; resetTime: number; retryAfter?: number } {
+  // レート制限が無効化されている場合（テスト用）
+  if (process.env.RATE_LIMIT_ENABLED === "false") {
+    return { allowed: true, remaining: 999, resetTime: Date.now() + 60000 };
+  }
+
+  warnIfNoRedis();
+
+  const { windowMs, maxRequests } = { ...defaultConfig, ...config };
+  const now = Date.now();
+  const key = identifier;
+
+  // TODO: 本番環境ではRedisを使用
+  // if (redis) {
+  //   return checkRateLimitWithRedis(key, windowMs, maxRequests);
+  // }
+
+  let entry = rateLimitStore.get(key);
+
+  // ブロック中かチェック
+  if (entry?.blockedUntil && now < entry.blockedUntil) {
+    return {
+      allowed: false,
+      remaining: 0,
+      resetTime: entry.blockedUntil,
+      retryAfter: Math.ceil((entry.blockedUntil - now) / 1000),
+    };
+  }
+
+  // エントリがない、または時間枠が過ぎた場合はリセット
+  if (!entry || now > entry.resetTime) {
+    // 時間枠が過ぎたら違反カウントをリセット
+    if (entry && now > entry.resetTime) {
+      violationCount.delete(key);
+    }
+    entry = {
+      count: 0,
+      resetTime: now + windowMs,
+    };
+  }
+
+  entry.count++;
+  rateLimitStore.set(key, entry);
+
+  const allowed = entry.count <= maxRequests;
+  const remaining = Math.max(0, maxRequests - entry.count);
+
+  // レート制限を超えた場合、連続違反をカウント
+  if (!allowed) {
+    const violations = (violationCount.get(key) || 0) + 1;
+    violationCount.set(key, violations);
+
+    // 連続3回以上の違反で一時ブロック（違反回数に応じて増加）
+    if (violations >= 3) {
+      const blockDuration = Math.min(violations * 60 * 1000, 30 * 60 * 1000); // 最大30分
+      entry.blockedUntil = now + blockDuration;
+      rateLimitStore.set(key, entry);
+    }
+  }
+
+  return {
+    allowed,
+    remaining,
+    resetTime: entry.resetTime,
+  };
+}
+
+// 定期的に古いエントリをクリーンアップ（メモリリーク防止）
+const cleanupInterval = setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of rateLimitStore.entries()) {
+    // ブロック期間も過ぎていれば削除
+    const expireTime = entry.blockedUntil 
+      ? Math.max(entry.resetTime, entry.blockedUntil)
+      : entry.resetTime;
+    if (now > expireTime) {
+      rateLimitStore.delete(key);
+      violationCount.delete(key);
+    }
+  }
+}, 60 * 1000); // 1分ごとにクリーンアップ
+
+// プロセス終了時にクリーンアップ
+if (typeof process !== "undefined") {
+  process.on("beforeExit", () => {
+    clearInterval(cleanupInterval);
+  });
+}
+
+// レート制限設定のプリセット
+export const rateLimitPresets = {
+  // 認証関連（開発環境では緩め、本番では厳しく）
+  auth: { windowMs: 5 * 60 * 1000, maxRequests: 20 }, // 5分で20回
+  // 投稿作成
+  post: { windowMs: 60 * 1000, maxRequests: 10 }, // 1分で10回
+  // いいね・リツイート
+  engagement: { windowMs: 60 * 1000, maxRequests: 30 }, // 1分で30回
+  // 検索
+  search: { windowMs: 60 * 1000, maxRequests: 30 }, // 1分で30回
+  // API全般
+  api: { windowMs: 60 * 1000, maxRequests: 100 }, // 1分で100回
+};

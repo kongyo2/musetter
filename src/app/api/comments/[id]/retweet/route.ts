@@ -1,0 +1,108 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getDb, saveDb } from '@/lib/db';
+import { verifyAccessToken } from "@/lib/middleware/auth";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
+
+function validateId(id: string): number | null {
+  const num = parseInt(id);
+  if (isNaN(num) || num <= 0) return null;
+  return num;
+}
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    // JWTトークンから認証済みユーザーを取得
+    const authUser = await verifyAccessToken(request);
+    if (!authUser) {
+      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
+    }
+
+    const { id } = await params;
+    const commentId = validateId(id);
+    if (!commentId) {
+      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+    }
+
+    // レート制限チェック
+    const rateLimit = checkRateLimit(`comment-retweet:${authUser.userId}`, rateLimitPresets.engagement);
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
+        { status: 429 }
+      );
+    }
+
+    // 認証済みユーザーのIDを使用
+    const userId = authUser.userId;
+
+    const db = await getDb();
+
+    const existing = db.exec(
+      'SELECT id FROM comment_retweets WHERE comment_id = ? AND user_id = ?',
+      [commentId, userId]
+    );
+
+    if (existing.length > 0 && existing[0].values.length > 0) {
+      return NextResponse.json({ error: 'Already retweeted' }, { status: 400 });
+    }
+
+    db.run(
+      'INSERT INTO comment_retweets (comment_id, user_id) VALUES (?, ?)',
+      [commentId, userId]
+    );
+
+    db.run(
+      'UPDATE comments SET retweets_count = retweets_count + 1 WHERE id = ?',
+      [commentId]
+    );
+
+    await saveDb();
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Retweet comment error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    // JWTトークンから認証済みユーザーを取得
+    const authUser = await verifyAccessToken(request);
+    if (!authUser) {
+      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
+    }
+
+    const { id } = await params;
+    const commentId = validateId(id);
+    if (!commentId) {
+      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+    }
+
+    // 認証済みユーザーのIDを使用
+    const userId = authUser.userId;
+
+    const db = await getDb();
+
+    db.run(
+      'DELETE FROM comment_retweets WHERE comment_id = ? AND user_id = ?',
+      [commentId, userId]
+    );
+
+    db.run(
+      'UPDATE comments SET retweets_count = MAX(0, retweets_count - 1) WHERE id = ?',
+      [commentId]
+    );
+
+    await saveDb();
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Unretweet comment error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}

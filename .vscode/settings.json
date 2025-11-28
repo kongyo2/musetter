@@ -1,0 +1,7 @@
+{
+  "webhint.enableTelemetry": "off",
+  "webhint.ignoredHints": [
+    "no-inline-styles"
+  ],
+  "typescript.autoClosingTags": false
+}

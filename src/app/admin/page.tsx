@@ -1,0 +1,483 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { useToast } from "@/components/common/Toast";
+import { StatCard, ReportsTab, UsersTab } from "./components";
+
+interface Stats { totalUsers: number; totalPosts: number; totalReports: number; pendingReports: number; activeUsers24h: number; }
+interface Report { id: number; reporter_id: number; reporter_username: string; reported_user_id: number | null; reported_username: string | null; reported_post_id: number | null; reported_post_content: string | null; reason: string; description: string | null; status: string; created_at: string; }
+interface UserForCoins { id: number; username: string; display_name: string; avatar_url: string | null; balance: number; }
+
+export default function AdminPage() {
+  const { success, error: showError } = useToast();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins">("overview");
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(false);
+  
+  // 認証フォーム
+  const [adminId, setAdminId] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  
+  // コイン付与・没収
+  const [coinUsers, setCoinUsers] = useState<UserForCoins[]>([]);
+  const [coinSearch, setCoinSearch] = useState("");
+  const [selectedUser, setSelectedUser] = useState<UserForCoins | null>(null);
+  const [coinAmount, setCoinAmount] = useState("");
+  const [coinReason, setCoinReason] = useState("");
+  const [coinLoading, setCoinLoading] = useState(false);
+  const [coinAction, setCoinAction] = useState<"grant" | "confiscate">("grant");
+
+  // 認証トークンを取得
+  const getAdminToken = () => {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem('adminToken');
+  };
+
+  // 認証チェック
+  useEffect(() => {
+    const token = getAdminToken();
+    if (token) {
+      setIsAuthenticated(true);
+      fetchStats();
+    }
+    setLoading(false);
+  }, []);
+
+  // 管理者ログイン
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    
+    try {
+      // トークンを生成（Base64エンコード）
+      const token = btoa(`${adminId}:${adminPassword}`);
+      
+      // 検証のためにAPIを呼び出し
+      const res = await fetch('/api/admin/coins?search=test', {
+        headers: { 'X-Admin-Token': token }
+      });
+      
+      if (res.ok) {
+        localStorage.setItem('adminToken', token);
+        setIsAuthenticated(true);
+        fetchStats();
+        success('管理者としてログインしました');
+      } else {
+        showError('IDまたはパスワードが正しくありません');
+      }
+    } catch {
+      showError('ログインに失敗しました');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // ログアウト
+  const handleLogout = () => {
+    localStorage.removeItem('adminToken');
+    setIsAuthenticated(false);
+    setAdminId("");
+    setAdminPassword("");
+  };
+
+  const fetchStats = async () => {
+    try { const res = await fetch("/api/admin/stats"); if (res.ok) setStats(await res.json()); } catch { /* ignore */ }
+  };
+
+  const fetchReports = async () => {
+    setReportsLoading(true);
+    try { const res = await fetch("/api/admin/reports"); if (res.ok) setReports(await res.json()); } catch { /* ignore */ } finally { setReportsLoading(false); }
+  };
+
+  useEffect(() => { if (activeTab === "reports" && isAuthenticated) fetchReports(); }, [activeTab, isAuthenticated]);
+
+  const handleReportAction = async (reportId: number, action: "resolve" | "dismiss") => {
+    try {
+      const res = await fetch(`/api/admin/reports/${reportId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      if (res.ok) { setReports((prev) => prev.map((r) => r.id === reportId ? { ...r, status: action === "resolve" ? "resolved" : "dismissed" } : r)); success(action === "resolve" ? "報告を解決しました" : "報告を却下しました"); }
+      else { showError("処理に失敗しました"); }
+    } catch { showError("処理に失敗しました"); }
+  };
+
+  // コイン付与用ユーザー検索
+  const searchUsersForCoins = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+    
+    setCoinLoading(true);
+    try {
+      const res = await fetch(`/api/admin/coins?search=${encodeURIComponent(coinSearch)}`, {
+        headers: { 'X-Admin-Token': token }
+      });
+      if (res.ok) {
+        setCoinUsers(await res.json());
+      }
+    } catch {
+      showError('ユーザー検索に失敗しました');
+    } finally {
+      setCoinLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "coins" && isAuthenticated) {
+      searchUsersForCoins();
+    }
+  }, [activeTab, isAuthenticated]);
+
+  // コイン付与・没収実行
+  const handleCoinAction = async () => {
+    if (!selectedUser || !coinAmount) return;
+    
+    const token = getAdminToken();
+    if (!token) return;
+    
+    const amount = parseInt(coinAmount);
+    if (isNaN(amount) || amount <= 0) {
+      showError('有効な金額を入力してください');
+      return;
+    }
+    
+    // 没収の場合は確認
+    if (coinAction === "confiscate") {
+      if (!confirm(`${selectedUser.display_name}から${amount}コインを没収しますか？`)) {
+        return;
+      }
+    }
+    
+    setCoinLoading(true);
+    try {
+      const res = await fetch('/api/admin/coins', {
+        method: coinAction === "grant" ? 'POST' : 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Token': token,
+        },
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          amount,
+          reason: coinReason || (coinAction === "grant" ? '管理者からの付与' : '管理者による没収'),
+        }),
+      });
+      
+      if (res.ok) {
+        const data = await res.json();
+        success(data.message);
+        setSelectedUser(null);
+        setCoinAmount("");
+        setCoinReason("");
+        setCoinAction("grant");
+        searchUsersForCoins();
+      } else {
+        const data = await res.json();
+        showError(data.error || (coinAction === "grant" ? 'コイン付与に失敗しました' : 'コイン没収に失敗しました'));
+      }
+    } catch {
+      showError(coinAction === "grant" ? 'コイン付与に失敗しました' : 'コイン没収に失敗しました');
+    } finally {
+      setCoinLoading(false);
+    }
+  };
+
+  if (loading) return <div className="flex items-center justify-center min-h-screen"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>;
+
+  // 未認証の場合はログインフォームを表示
+  if (!isAuthenticated) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <div className="w-full max-w-md p-8 bg-card rounded-xl border border-border shadow-lg">
+          <div className="flex items-center justify-center gap-3 mb-6">
+            <Shield className="h-8 w-8 text-primary" />
+            <h1 className="text-2xl font-bold">管理者ログイン</h1>
+          </div>
+          
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium mb-2">管理者ID</label>
+              <input
+                type="text"
+                value={adminId}
+                onChange={(e) => setAdminId(e.target.value)}
+                className="w-full px-4 py-3 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+                placeholder="管理者IDを入力"
+                required
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium mb-2">パスワード</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  className="w-full px-4 py-3 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary pr-12"
+                  placeholder="パスワードを入力"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
+            </div>
+            
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full py-3 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {authLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogIn className="h-5 w-5" />}
+              ログイン
+            </button>
+          </form>
+          
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            この画面は管理者専用です
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="container mx-auto flex min-h-screen max-w-7xl">
+      <Sidebar />
+      <main className="flex-1 min-w-0 border-x border-border min-h-screen">
+        <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
+          <div className="flex items-center justify-between px-4 py-3">
+            <div className="flex items-center gap-4">
+              <Shield className="h-6 w-6 text-primary" />
+              <h1 className="text-xl font-bold">管理者ダッシュボード</h1>
+            </div>
+            <button onClick={handleLogout} className="text-sm text-muted-foreground hover:text-foreground">
+              ログアウト
+            </button>
+          </div>
+          <div className="flex border-b border-border">
+            {[
+              { id: "overview", label: "概要", icon: BarChart2 },
+              { id: "reports", label: "報告", icon: Flag },
+              { id: "users", label: "ユーザー", icon: Users },
+              { id: "coins", label: "コイン付与", icon: Coins },
+            ].map((tab) => (
+              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id as typeof activeTab)} className="flex-1 py-3 text-center hover:bg-secondary/50 transition-colors relative flex items-center justify-center gap-2">
+                <tab.icon className="h-4 w-4" /><span className={activeTab === tab.id ? "font-bold" : "text-muted-foreground"}>{tab.label}</span>
+                {activeTab === tab.id && <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-1 bg-primary rounded-full" />}
+              </button>
+            ))}
+          </div>
+        </div>
+        
+        {activeTab === "overview" && (
+          <div className="p-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <StatCard icon={<Users className="h-6 w-6" />} label="総ユーザー数" value={stats?.totalUsers || 0} color="text-blue-500" />
+              <StatCard icon={<FileText className="h-6 w-6" />} label="総投稿数" value={stats?.totalPosts || 0} color="text-green-500" />
+              <StatCard icon={<Flag className="h-6 w-6" />} label="未処理の報告" value={stats?.pendingReports || 0} color="text-red-500" />
+              <StatCard icon={<FileText className="h-6 w-6" />} label="総報告数" value={stats?.totalReports || 0} color="text-orange-500" />
+              <StatCard icon={<Users className="h-6 w-6" />} label="24時間アクティブ" value={stats?.activeUsers24h || 0} color="text-purple-500" />
+            </div>
+            <div className="mt-6">
+              <h2 className="text-lg font-semibold mb-3">管理ツール</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Link href="/admin/mirror" className="flex items-center gap-3 p-4 bg-secondary/30 hover:bg-secondary/50 rounded-lg transition-colors">
+                  <RefreshCw className="h-6 w-6 text-blue-400" />
+                  <div>
+                    <div className="font-medium">Twitter Mirror 管理</div>
+                    <div className="text-sm text-muted-foreground">Xツイートの自動転載を管理</div>
+                  </div>
+                </Link>
+                <button onClick={() => setActiveTab("coins")} className="flex items-center gap-3 p-4 bg-secondary/30 hover:bg-secondary/50 rounded-lg transition-colors text-left">
+                  <Coins className="h-6 w-6 text-yellow-400" />
+                  <div>
+                    <div className="font-medium">ヒカマコイン付与</div>
+                    <div className="text-sm text-muted-foreground">ユーザーにコインを付与</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {activeTab === "reports" && <ReportsTab reports={reports} loading={reportsLoading} onAction={handleReportAction} />}
+        {activeTab === "users" && <UsersTab />}
+        
+        {activeTab === "coins" && (
+          <div className="p-4">
+            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
+              <Coins className="h-5 w-5 text-yellow-400" />
+              ヒカマコイン付与
+            </h2>
+            
+            {/* ユーザー検索 */}
+            <div className="mb-4">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={coinSearch}
+                  onChange={(e) => setCoinSearch(e.target.value)}
+                  placeholder="ユーザー名で検索..."
+                  className="flex-1 px-4 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+                  onKeyDown={(e) => e.key === 'Enter' && searchUsersForCoins()}
+                />
+                <button
+                  onClick={searchUsersForCoins}
+                  disabled={coinLoading}
+                  className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50"
+                >
+                  検索
+                </button>
+              </div>
+            </div>
+            
+            {/* 選択中のユーザー */}
+            {selectedUser && (
+              <div className={`mb-4 p-4 rounded-lg border ${coinAction === "confiscate" ? "bg-red-500/10 border-red-500/30" : "bg-primary/10 border-primary/30"}`}>
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={selectedUser.avatar_url || '/default-avatar.png'}
+                      alt={selectedUser.display_name}
+                      className="h-10 w-10 rounded-full"
+                    />
+                    <div>
+                      <div className="font-medium">{selectedUser.display_name}</div>
+                      <div className="text-sm text-muted-foreground">@{selectedUser.username}</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm text-muted-foreground">現在の残高</div>
+                    <div className="font-bold text-yellow-500">{selectedUser.balance.toLocaleString()} コイン</div>
+                  </div>
+                </div>
+                
+                {/* 付与/没収切り替え */}
+                <div className="flex gap-2 mb-3">
+                  <button
+                    onClick={() => setCoinAction("grant")}
+                    className={`flex-1 py-2 rounded-lg font-medium transition-colors ${
+                      coinAction === "grant" 
+                        ? "bg-yellow-500 text-black" 
+                        : "bg-secondary text-muted-foreground hover:bg-secondary/80"
+                    }`}
+                  >
+                    付与
+                  </button>
+                  <button
+                    onClick={() => setCoinAction("confiscate")}
+                    className={`flex-1 py-2 rounded-lg font-medium transition-colors ${
+                      coinAction === "confiscate" 
+                        ? "bg-red-500 text-white" 
+                        : "bg-secondary text-muted-foreground hover:bg-secondary/80"
+                    }`}
+                  >
+                    没収
+                  </button>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium mb-1">
+                      {coinAction === "grant" ? "付与額" : "没収額"}
+                    </label>
+                    <input
+                      type="number"
+                      value={coinAmount}
+                      onChange={(e) => setCoinAmount(e.target.value)}
+                      placeholder={coinAction === "grant" ? "例: 1000" : `最大: ${selectedUser.balance}`}
+                      min="1"
+                      max={coinAction === "grant" ? 1000000 : selectedUser.balance}
+                      className="w-full px-3 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">理由（任意）</label>
+                    <input
+                      type="text"
+                      value={coinReason}
+                      onChange={(e) => setCoinReason(e.target.value)}
+                      placeholder={coinAction === "grant" ? "例: イベント報酬" : "例: 規約違反"}
+                      className="w-full px-3 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </div>
+                </div>
+                
+                <div className="flex gap-2 mt-3">
+                  <button
+                    onClick={handleCoinAction}
+                    disabled={coinLoading || !coinAmount}
+                    className={`flex-1 py-2 rounded-lg font-medium disabled:opacity-50 flex items-center justify-center gap-2 ${
+                      coinAction === "grant"
+                        ? "bg-yellow-500 text-black hover:bg-yellow-400"
+                        : "bg-red-500 text-white hover:bg-red-400"
+                    }`}
+                  >
+                    {coinLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
+                    {coinAction === "grant" ? "コインを付与" : "コインを没収"}
+                  </button>
+                  <button
+                    onClick={() => { setSelectedUser(null); setCoinAction("grant"); }}
+                    className="px-4 py-2 bg-secondary rounded-lg hover:bg-secondary/80"
+                  >
+                    キャンセル
+                  </button>
+                </div>
+              </div>
+            )}
+            
+            {/* ユーザー一覧 */}
+            <div className="space-y-2">
+              {coinLoading && !selectedUser ? (
+                <div className="flex justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : coinUsers.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  ユーザーが見つかりません
+                </div>
+              ) : (
+                coinUsers.map((user) => (
+                  <button
+                    key={user.id}
+                    onClick={() => setSelectedUser(user)}
+                    className={`w-full flex items-center justify-between p-3 rounded-lg transition-colors ${
+                      selectedUser?.id === user.id ? 'bg-primary/20' : 'bg-secondary/30 hover:bg-secondary/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={user.avatar_url || '/default-avatar.png'}
+                        alt={user.display_name}
+                        className="h-10 w-10 rounded-full"
+                      />
+                      <div className="text-left">
+                        <div className="font-medium">{user.display_name}</div>
+                        <div className="text-sm text-muted-foreground">@{user.username}</div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-yellow-500">{user.balance.toLocaleString()}</div>
+                      <div className="text-xs text-muted-foreground">コイン</div>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

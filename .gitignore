@@ -28,9 +28,8 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (can opt-in for commiting if needed)
 .env*
 
 # vercel
@@ -39,3 +38,23 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# SQLite database
+/data
+*.db
+*.db-shm
+*.db-wal
+
+# User uploaded files (keep directory structure)
+/public/uploads/avatar/*
+/public/uploads/header/*
+/public/uploads/post/*
+!/public/uploads/avatar/.gitkeep
+!/public/uploads/header/.gitkeep
+!/public/uploads/post/.gitkeep
+
+# Development/debug files
+check_users.js
+investigate.js
+check_large_files.py
+start.bat
