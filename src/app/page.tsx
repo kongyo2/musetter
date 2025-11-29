@@ -57,16 +57,16 @@ function AuthPageContent() {
   };
 
   return (
-    <div className="flex min-h-screen bg-black">
-      <div className="flex flex-1 items-center justify-center">
-        <img src="/logo.png" alt="Sikotter Logo" className="h-80 w-auto" />
+    <div className="flex flex-col md:flex-row min-h-screen bg-black">
+      <div className="flex md:flex-1 items-center justify-center py-8 md:py-0">
+        <img src="/logo.png" alt="Sikotter Logo" className="h-32 md:h-80 w-auto" />
       </div>
 
-      <div className="flex flex-1 items-center justify-center px-8">
-        <div className="w-full max-w-md space-y-12">
+      <div className="flex md:flex-1 items-center justify-center px-6 md:px-8 pb-8 md:pb-0">
+        <div className="w-full max-w-md space-y-6 md:space-y-12">
           <div>
-            <h1 className="text-6xl font-bold text-white mb-12">ヒカマニの話題が、ここに。</h1>
-            <h2 className="text-3xl font-bold text-white">今すぐ参加しましょう。</h2>
+            <h1 className="text-3xl md:text-6xl font-bold text-white mb-4 md:mb-12">ヒカマニの話題が、ここに。</h1>
+            <h2 className="text-xl md:text-3xl font-bold text-white">今すぐ参加しましょう。</h2>
           </div>
 
           <div className="space-y-4">
@@ -92,8 +92,8 @@ function AuthPageContent() {
             </p>
           </div>
 
-          <div className="space-y-5">
-            <p className="text-white font-bold text-lg">アカウントをお持ちの場合</p>
+          <div className="space-y-3 md:space-y-5">
+            <p className="text-white font-bold text-base md:text-lg">アカウントをお持ちの場合</p>
             <button
               type="button"
               onClick={() => openModal(true)}

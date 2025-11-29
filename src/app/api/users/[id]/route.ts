@@ -93,8 +93,10 @@ export async function PATCH(
     }
 
     if (avatar_url !== undefined) {
-      // avatar_urlの検証（内部URLのみ許可）
-      if (avatar_url && !avatar_url.startsWith("/uploads/")) {
+      // avatar_urlの検証（内部URLまたは既存の外部URLを許可）
+      // 新しいアップロードは /uploads/ で始まる必要がある
+      // 既存の外部URL（ミラーアカウントなど）はそのまま保持可能
+      if (avatar_url && !avatar_url.startsWith("/uploads/") && !avatar_url.startsWith("http")) {
         return NextResponse.json({ error: "Invalid avatar URL" }, { status: 400 });
       }
       updates.push("avatar_url = ?");
@@ -102,8 +104,8 @@ export async function PATCH(
     }
 
     if (header_url !== undefined) {
-      // header_urlの検証（内部URLのみ許可）
-      if (header_url && !header_url.startsWith("/uploads/")) {
+      // header_urlの検証（内部URLまたは既存の外部URLを許可）
+      if (header_url && !header_url.startsWith("/uploads/") && !header_url.startsWith("http")) {
         return NextResponse.json({ error: "Invalid header URL" }, { status: 400 });
       }
       updates.push("header_url = ?");

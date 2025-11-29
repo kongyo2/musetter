@@ -389,6 +389,42 @@ export function createMiscTables(db: SqlJsDatabase) {
   `);
 }
 
+// プロフィール閲覧履歴テーブル
+export function createProfileViewsTable(db: SqlJsDatabase) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS profile_views (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      profile_user_id INTEGER NOT NULL,
+      viewer_user_id INTEGER NOT NULL,
+      viewed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (profile_user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (viewer_user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  try {
+    db.run("CREATE INDEX IF NOT EXISTS idx_profile_views_profile ON profile_views(profile_user_id, viewed_at DESC)");
+    db.run("CREATE INDEX IF NOT EXISTS idx_profile_views_viewer ON profile_views(viewer_user_id, viewed_at DESC)");
+  } catch { /* ignore */ }
+
+  // 投稿閲覧履歴テーブル
+  db.run(`
+    CREATE TABLE IF NOT EXISTS post_views (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      post_id INTEGER NOT NULL,
+      viewer_user_id INTEGER NOT NULL,
+      viewed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+      FOREIGN KEY (viewer_user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+
+  try {
+    db.run("CREATE INDEX IF NOT EXISTS idx_post_views_post ON post_views(post_id, viewed_at DESC)");
+    db.run("CREATE INDEX IF NOT EXISTS idx_post_views_viewer ON post_views(viewer_user_id, viewed_at DESC)");
+  } catch { /* ignore */ }
+}
+
 // インデックス作成
 export function createIndexes(db: SqlJsDatabase) {
   try {

@@ -23,6 +23,7 @@ import { useCommentActions } from "@/lib/hooks";
 import { useAuth } from "@/lib/context/AuthContext";
 import { CommentItem } from "./CommentItem";
 import { parseDbDate } from "@/lib/utils/date";
+import { EngagementModal } from "./EngagementModal";
 
 interface PollOption {
   id: number;
@@ -105,6 +106,9 @@ export default function PostDetailPage({
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [quoteCommentId, setQuoteCommentId] = useState<number | null>(null);
   const [replySetting, setReplySetting] = useState<string>("everyone");
+  const [showEngagementModal, setShowEngagementModal] = useState(false);
+  const [engagementTab, setEngagementTab] = useState<"likes" | "dislikes" | "views">("likes");
+  const [isOwnPost, setIsOwnPost] = useState(false);
 
   const {
     isLiked,
@@ -145,6 +149,17 @@ export default function PostDetailPage({
         if (postRes.ok) {
           const data = await postRes.json();
           setPost(data);
+          // 自分の投稿かチェック
+          if (userId && data.user_id === parseInt(userId)) {
+            setIsOwnPost(true);
+          }
+          // 投稿閲覧を記録（自分の投稿以外）
+          if (userId && data.user_id !== parseInt(userId)) {
+            const accessToken = localStorage.getItem("accessToken");
+            const headers: Record<string, string> = { "Content-Type": "application/json" };
+            if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+            fetch(`/api/posts/${id}/views/users`, { method: "POST", headers }).catch(() => {});
+          }
         }
         if (commentsRes.ok) {
           setComments(await commentsRes.json());
@@ -409,13 +424,19 @@ export default function PostDetailPage({
           </div>
 
           {/* エンゲージメント */}
-          <button
-            type="button"
-            className="flex items-center gap-2 text-muted-foreground text-[15px] py-3 border-b border-border w-full hover:bg-secondary/50"
-          >
-            <BarChart2 className="h-5 w-5" />
-            <span>ポストのエンゲージメントを表示</span>
-          </button>
+          {isOwnPost && (
+            <button
+              type="button"
+              onClick={() => {
+                setEngagementTab("likes");
+                setShowEngagementModal(true);
+              }}
+              className="flex items-center gap-2 text-muted-foreground text-[15px] py-3 border-b border-border w-full hover:bg-secondary/50"
+            >
+              <BarChart2 className="h-5 w-5" />
+              <span>ポストのエンゲージメントを表示</span>
+            </button>
+          )}
 
           {/* アクションボタン */}
           <ActionButtons
@@ -529,6 +550,14 @@ export default function PostDetailPage({
           />
         );
       })()}
+
+      {/* エンゲージメントモーダル */}
+      <EngagementModal
+        isOpen={showEngagementModal}
+        onClose={() => setShowEngagementModal(false)}
+        postId={parseInt(id)}
+        initialTab={engagementTab}
+      />
     </div>
   );
 }

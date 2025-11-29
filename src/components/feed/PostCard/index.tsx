@@ -6,7 +6,7 @@ import { BadgeCheck, Pin, Repeat2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { QuoteModal } from "../QuoteModal";
-import { HashtagText, QuotedPostCard, PollDisplay, MediaDisplay } from "@/components/common";
+import { HashtagText, QuotedPostCard, PollDisplay, MediaDisplay, LinkCard } from "@/components/common";
 import { ActionButtons } from "@/components/common/ActionButtons";
 import { usePostActions } from "@/lib/hooks";
 import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
@@ -200,6 +200,11 @@ export function PostCard({
             <MoreMenu ref={moreMenuRef} isOpen={showMoreMenu} postId={id} onToggle={(e) => { e.stopPropagation(); setShowMoreMenu(!showMoreMenu); }} isOwnPost={!!isOwnPost} canEdit={canEdit()} showReplySettingMenu={showReplySettingMenu} setShowReplySettingMenu={setShowReplySettingMenu} onDelete={handleDelete} onPin={handlePin} onEdit={(e) => { e.stopPropagation(); setShowEditModal(true); setShowMoreMenu(false); }} onAddToList={(e) => { e.stopPropagation(); router.push(`/lists?addUser=${handle}`); setShowMoreMenu(false); }} onReplySetting={handleReplySetting} onShowEngagement={(e) => { e.stopPropagation(); router.push(`/post/${id}/quotes`); setShowMoreMenu(false); }} onEmbed={(e) => { e.stopPropagation(); setShowEmbedModal(true); setShowMoreMenu(false); }} onShowAnalytics={(e) => { e.stopPropagation(); setShowAnalyticsModal(true); setShowMoreMenu(false); }} />
           </div>
           <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words"><HashtagText content={content} /></p>
+          {/* URLからリンクカードを表示（画像がない場合のみ） */}
+          {!imageUrl && !quotedPost && (() => {
+            const urlMatch = content.match(/(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/);
+            return urlMatch ? <LinkCard url={urlMatch[1]} /> : null;
+          })()}
           {poll && <div className="mt-3"><PollDisplay poll={poll} onVote={handleVote} isVoting={isVoting} /></div>}
           {imageUrl && <div className="mt-3"><MediaDisplay url={imageUrl} /></div>}
           {quotedPost && <div className="mt-3"><QuotedPostCard quotedPost={quotedPost} /></div>}

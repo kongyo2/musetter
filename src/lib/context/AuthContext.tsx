@@ -91,12 +91,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // まずlocalStorageのデータで即座にユーザー状態を設定（UIブロックを防ぐ）
     const username = localStorage.getItem("username") || "";
     const displayName = localStorage.getItem("displayName") || username;
+    const avatarUrl = localStorage.getItem("avatarUrl");
     if (username) {
       setUser({
         id: parseInt(userId),
         username,
         displayName,
-        avatarUrl: null,
+        avatarUrl: avatarUrl || null,
       });
     }
     setIsLoading(false);
@@ -128,6 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             avatarUrl: data.avatar_url,
             email: data.email,
           });
+          // localStorageも更新
+          if (data.avatar_url) {
+            localStorage.setItem("avatarUrl", data.avatar_url);
+          }
         } else if (res.status === 404) {
           // ユーザーが見つからない場合のみログアウト
           localStorage.removeItem("userId");

@@ -29,7 +29,6 @@ export function Feed() {
     const [hasMore, setHasMore] = useState(true);
     const [page, setPage] = useState(1);
     const [showMirrorPosts, setShowMirrorPosts] = useState(true);
-    const observerRef = useRef<IntersectionObserver | null>(null);
     const loadMoreRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -105,14 +104,42 @@ export function Feed() {
                 startTransition(() => {
                     if (append) {
                         setPosts(prev => {
-                            const existingIds = new Set(prev.map(p => p.id));
-                            const newPosts = data.filter((p: Post) => !existingIds.has(p.id));
+                            // 投稿IDとリポストユーザーIDの組み合わせで重複チェック
+                            const existingKeys = new Set(prev.map(p => 
+                                p.reposted_by_user_id ? `repost-${p.id}-${p.reposted_by_user_id}` : `post-${p.id}`
+                            ));
+                            const newPosts = data.filter((p: Post) => {
+                                const key = p.reposted_by_user_id ? `repost-${p.id}-${p.reposted_by_user_id}` : `post-${p.id}`;
+                                return !existingKeys.has(key);
+                            });
+                            
+                            // 新しい投稿がない場合、既存の投稿をエンゲージメントスコアでソートして追加
+                            if (newPosts.length === 0 && prev.length > 0) {
+                                // エンゲージメントスコア計算（いいね + コメント*2 + リツイート*1.5）
+                                const scorePost = (p: Post) => {
+                                    const likes = p.likes_count || 0;
+                                    const comments = p.comments_count || 0;
+                                    const retweets = p.retweets_count || 0;
+                                    return likes + comments * 2 + retweets * 1.5;
+                                };
+                                
+                                // スコアでソートして上位を取得
+                                const sorted = [...prev].sort((a, b) => scorePost(b) - scorePost(a));
+                                const recycled = sorted.slice(0, Math.min(POSTS_PER_PAGE, prev.length));
+                                return [...prev, ...recycled];
+                            }
+                            
                             return [...prev, ...newPosts];
                         });
                     } else {
-                        const uniquePosts = data.filter((post: Post, index: number, self: Post[]) => 
-                            index === self.findIndex(p => p.id === post.id)
-                        );
+                        // 重複を除去（投稿IDとリポストユーザーIDの組み合わせで判定）
+                        const seen = new Set<string>();
+                        const uniquePosts = data.filter((post: Post) => {
+                            const key = post.reposted_by_user_id ? `repost-${post.id}-${post.reposted_by_user_id}` : `post-${post.id}`;
+                            if (seen.has(key)) return false;
+                            seen.add(key);
+                            return true;
+                        });
                         setPosts(uniquePosts);
                         // 1ページ目をキャッシュ
                         if (pageNum === 1) {
@@ -120,7 +147,8 @@ export function Feed() {
                         }
                     }
                 });
-                setHasMore(data.length === POSTS_PER_PAGE);
+                // 常にhasMoreをtrueにして無限スクロールを継続
+                setHasMore(true);
             } else {
                 if (!append) setPosts([]);
                 setHasMore(false);
@@ -141,24 +169,33 @@ export function Feed() {
         fetchPosts(1, false);
     }, [activeTab, showMirrorPosts, fetchPosts]);
 
+    // 状態をrefで管理（スクロールハンドラから参照するため）
+    const stateRef = useRef({ page, hasMore, loadingMore, loading });
+    stateRef.current = { page, hasMore, loadingMore, loading };
+    const fetchPostsRef = useRef(fetchPosts);
+    fetchPostsRef.current = fetchPosts;
+
+    // スクロールベースの無限スクロール
     useEffect(() => {
-        if (observerRef.current) observerRef.current.disconnect();
+        const handleScroll = () => {
+            const { hasMore, loadingMore, loading, page } = stateRef.current;
+            if (!hasMore || loadingMore || loading) return;
+            
+            // ページ下部から300px以内にスクロールしたら次のページを読み込む
+            const scrollTop = window.scrollY || document.documentElement.scrollTop;
+            const scrollHeight = document.documentElement.scrollHeight;
+            const clientHeight = window.innerHeight;
+            
+            if (scrollTop + clientHeight >= scrollHeight - 300) {
+                const nextPage = page + 1;
+                setPage(nextPage);
+                fetchPostsRef.current(nextPage, true);
+            }
+        };
 
-        observerRef.current = new IntersectionObserver(
-            (entries) => {
-                if (entries[0].isIntersecting && hasMore && !loadingMore && !loading) {
-                    const nextPage = page + 1;
-                    setPage(nextPage);
-                    fetchPosts(nextPage, true);
-                }
-            },
-            { threshold: 0.1 }
-        );
-
-        if (loadMoreRef.current) observerRef.current.observe(loadMoreRef.current);
-
-        return () => { if (observerRef.current) observerRef.current.disconnect(); };
-    }, [hasMore, loadingMore, loading, page, fetchPosts]);
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
 
     useEffect(() => {
         if (posts.length > 0) {
@@ -214,7 +251,7 @@ export function Feed() {
                 ) : (
                     <>
                         {posts.map((post, index) => (
-                            <div key={post.reposted_by_user_id ? `repost-${post.id}-${post.reposted_by_user_id}` : post.id}>
+                            <div key={`${index}-${post.reposted_by_user_id ? `repost-${post.id}-${post.reposted_by_user_id}` : post.id}`}>
                                 <MemoizedPostCard
                                     id={post.id}
                                     userId={post.user_id}

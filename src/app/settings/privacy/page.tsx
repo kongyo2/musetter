@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ChevronRight, Lock, UserX, VolumeX, MessageSquareOff, Loader2, ArrowLeft } from "lucide-react";
+import { ChevronRight, Lock, UserX, VolumeX, MessageSquareOff, Loader2, ArrowLeft, ShieldOff, Eye } from "lucide-react";
 import Link from "next/link";
 
 export default function PrivacyPage() {
@@ -164,6 +164,19 @@ export default function PrivacyPage() {
           <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
         </Link>
 
+        {/* ブロックされているアカウント */}
+        <Link
+          href="/settings/privacy/blocked-by"
+          className="flex items-center gap-4 px-4 py-4 hover:bg-secondary/50 transition-colors"
+        >
+          <ShieldOff className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="font-medium">ブロックされているアカウント</p>
+            <p className="text-sm text-muted-foreground">あなたをブロックしているアカウントを確認します。</p>
+          </div>
+          <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+        </Link>
+
         {/* ミュート */}
         <Link
           href="/settings/privacy/muted"
@@ -173,6 +186,19 @@ export default function PrivacyPage() {
           <div className="flex-1 min-w-0">
             <p className="font-medium">ミュートしたアカウント</p>
             <p className="text-sm text-muted-foreground">ミュートしたアカウントを管理します。</p>
+          </div>
+          <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+        </Link>
+
+        {/* プロフィール閲覧者 */}
+        <Link
+          href="/settings/privacy/profile-viewers"
+          className="flex items-center gap-4 px-4 py-4 hover:bg-secondary/50 transition-colors"
+        >
+          <Eye className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="font-medium">プロフィールの閲覧者</p>
+            <p className="text-sm text-muted-foreground">あなたのプロフィールを閲覧したユーザーを確認します。</p>
           </div>
           <ChevronRight className="h-5 w-5 text-muted-foreground flex-shrink-0" />
         </Link>

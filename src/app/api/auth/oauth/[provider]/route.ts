@@ -104,10 +104,11 @@ export async function GET(
     }
 
     const response = NextResponse.redirect(`${config.authUrl}?${authParams}`);
+    // Google/Discordの場合はsameSite: "lax"で十分（同一サイトへのリダイレクトなので）
     response.cookies.set("oauth_state", stateToken, {
       httpOnly: true,
-      secure: true,
-      sameSite: "none",
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
       maxAge: 600,
       path: "/",
     });
@@ -307,10 +308,11 @@ export async function GET(
       const response = NextResponse.redirect(`${baseUrl}/home?oauth_success=true`);
       
       // リフレッシュトークンをHttpOnly Cookieに設定
+      // sameSite: "lax" でないとリダイレクト後のページでCookieが読めない
       response.cookies.set("refreshToken", refreshToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
+        sameSite: "lax",
         maxAge: 7 * 24 * 60 * 60, // 7日
         path: "/",
       });
@@ -319,16 +321,17 @@ export async function GET(
       response.cookies.set("csrfToken", csrfToken, {
         httpOnly: false,
         secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
+        sameSite: "lax",
         maxAge: 7 * 24 * 60 * 60,
         path: "/",
       });
 
       // アクセストークンとユーザー情報を一時的なCookieで渡す（httpOnly=trueで安全に）
+      // sameSite: "lax" でないとリダイレクト後のページでCookieが読めない
       response.cookies.set("oauth_access_token", jwtAccessToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
+        sameSite: "lax",
         maxAge: 60, // 1分で削除
         path: "/",
       });
@@ -337,7 +340,7 @@ export async function GET(
       response.cookies.set("oauth_user_id", String(user.id), {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
+        sameSite: "lax",
         maxAge: 60,
         path: "/",
       });

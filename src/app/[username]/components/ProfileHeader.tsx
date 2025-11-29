@@ -39,11 +39,11 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
         </div>
       </div>
       <div className="h-48 bg-gradient-to-r from-gray-300 to-gray-400 relative overflow-hidden">
-        {user.header_url?.startsWith("/uploads/") && <img src={user.header_url} alt="ヘッダー画像" className="absolute inset-0 w-full h-full object-cover" />}
+        {user.header_url && (user.header_url.startsWith("/uploads/") || user.header_url.startsWith("http")) && <img src={user.header_url} alt="ヘッダー画像" className="absolute inset-0 w-full h-full object-cover" />}
       </div>
       <div className="px-4 pb-4">
         <div className="flex justify-between items-start -mt-16 mb-4">
-          <img src={user.avatar_url?.startsWith("/uploads/") ? user.avatar_url : "/default-avatar.png"} alt={user.display_name} className="h-32 w-32 rounded-full border-4 border-background object-cover relative z-10" />
+          <img src={user.avatar_url && (user.avatar_url.startsWith("/uploads/") || user.avatar_url.startsWith("http")) ? user.avatar_url : "/default-avatar.png"} alt={user.display_name} className="h-32 w-32 rounded-full border-4 border-background object-cover relative z-10" />
           <div className="flex gap-2 mt-20">
             <div className="relative">
               <button type="button" onClick={() => setShowMoreMenu(!showMoreMenu)} className="rounded-full p-2 border border-border hover:bg-secondary/50" aria-label="その他"><MoreHorizontal className="h-5 w-5" /></button>

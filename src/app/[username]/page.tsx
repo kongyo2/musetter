@@ -66,12 +66,21 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         
         // 返信といいねは遅延読み込み（タブ切り替え時に取得）
         if (storedUserId && currentUsername !== username) {
+          const accessToken = localStorage.getItem("accessToken");
+          const authHeaders: Record<string, string> = {};
+          if (accessToken) authHeaders["Authorization"] = `Bearer ${accessToken}`;
           const [muteRes, blockRes] = await Promise.all([
-            fetch(`/api/users/${foundUser.id}/mute?userId=${storedUserId}`),
-            fetch(`/api/users/${foundUser.id}/block?userId=${storedUserId}`)
+            fetch(`/api/users/${foundUser.id}/mute?userId=${storedUserId}`, { headers: authHeaders }),
+            fetch(`/api/users/${foundUser.id}/block?userId=${storedUserId}`, { headers: authHeaders })
           ]);
           if (muteRes.ok) { const muteData = await muteRes.json(); setIsMuted(muteData.muted); }
           if (blockRes.ok) { const blockData = await blockRes.json(); setIsBlocked(blockData.blocked); }
+          
+          // プロフィール閲覧を記録
+          fetch(`/api/users/${foundUser.id}/profile-views`, {
+            method: "POST",
+            headers: authHeaders,
+          }).catch(() => {});
         }
       } catch { /* ignore */ } finally { setLoading(false); }
     };
@@ -100,25 +109,59 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const handleFollow = async () => {
     if (!user || !currentUserId) return;
     setIsFollowLoading(true);
-    try { const response = await fetch(`/api/users/${user.id}/follow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followerId: currentUserId }) }); if (response.ok) { const data = await response.json(); setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: true }); } } catch { /* ignore */ } finally { setIsFollowLoading(false); }
+    try {
+      const accessToken = localStorage.getItem("accessToken");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      const response = await fetch(`/api/users/${user.id}/follow`, { method: "POST", headers });
+      if (response.ok) {
+        const data = await response.json();
+        setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: true });
+      }
+    } catch { /* ignore */ } finally { setIsFollowLoading(false); }
   };
 
   const handleUnfollow = async () => {
     if (!user || !currentUserId) return;
     setIsFollowLoading(true);
-    try { const response = await fetch(`/api/users/${user.id}/follow`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followerId: currentUserId }) }); if (response.ok) { const data = await response.json(); setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: false }); } } catch { /* ignore */ } finally { setIsFollowLoading(false); }
+    try {
+      const accessToken = localStorage.getItem("accessToken");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      const response = await fetch(`/api/users/${user.id}/follow`, { method: "DELETE", headers });
+      if (response.ok) {
+        const data = await response.json();
+        setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: false });
+      }
+    } catch { /* ignore */ } finally { setIsFollowLoading(false); }
   };
 
   const handleMute = async () => {
     if (!currentUserId || !user) return;
-    try { const res = await fetch(`/api/users/${user.id}/mute`, { method: isMuted ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: currentUserId }) }); if (res.ok) setIsMuted(!isMuted); } catch { /* ignore */ }
+    try {
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+      const accessToken = localStorage.getItem("accessToken");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      const res = await fetch(`/api/users/${user.id}/mute`, { method: isMuted ? "DELETE" : "POST", headers, body: JSON.stringify({ userId: currentUserId }) });
+      if (res.ok) setIsMuted(!isMuted);
+    } catch { /* ignore */ }
     setShowMoreMenu(false);
   };
 
   const handleBlock = async () => {
     if (!currentUserId || !user) return;
     if (!isBlocked && !confirm(`@${user.username}さんをブロックしますか？`)) return;
-    try { const res = await fetch(`/api/users/${user.id}/block`, { method: isBlocked ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: currentUserId }) }); if (res.ok) { setIsBlocked(!isBlocked); if (!isBlocked) setFollowStats({ ...followStats, isFollowing: false }); } } catch { /* ignore */ }
+    try {
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+      const accessToken = localStorage.getItem("accessToken");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      const res = await fetch(`/api/users/${user.id}/block`, { method: isBlocked ? "DELETE" : "POST", headers, body: JSON.stringify({ userId: currentUserId }) });
+      if (res.ok) { setIsBlocked(!isBlocked); if (!isBlocked) setFollowStats({ ...followStats, isFollowing: false }); }
+    } catch { /* ignore */ }
     setShowMoreMenu(false);
   };
 

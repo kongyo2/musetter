@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,15 +11,52 @@ export default function AccountInfoPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [isOAuthUser, setIsOAuthUser] = useState(false);
+  const [checkingOAuth, setCheckingOAuth] = useState(true);
   const [userInfo, setUserInfo] = useState<{
     username: string;
     email: string;
     created_at: string;
+    oauth_provider?: string;
   } | null>(null);
   const [editingUsername, setEditingUsername] = useState(false);
   const [newUsername, setNewUsername] = useState("");
   const [usernameError, setUsernameError] = useState("");
   const [savingUsername, setSavingUsername] = useState(false);
+
+  // OAuthユーザーかどうかをチェック
+  useEffect(() => {
+    const checkOAuthStatus = async () => {
+      try {
+        const userId = localStorage.getItem("userId");
+        if (!userId) {
+          router.push("/i/flow/login");
+          return;
+        }
+
+        const accessToken = localStorage.getItem("accessToken");
+        const headers: Record<string, string> = {};
+        if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+
+        const res = await fetch(`/api/users/${userId}/oauth-status`, { headers });
+        if (res.ok) {
+          const data = await res.json();
+          setIsOAuthUser(data.isOAuthUser);
+          if (data.isOAuthUser && data.user) {
+            // OAuthユーザーはパスワード確認なしで情報を表示
+            setUserInfo(data.user);
+            setNewUsername(data.user.username);
+            setVerified(true);
+          }
+        }
+      } catch {
+        // エラー時は通常のパスワード確認フローへ
+      } finally {
+        setCheckingOAuth(false);
+      }
+    };
+    checkOAuthStatus();
+  }, [router]);
 
   const handleUsernameChange = async () => {
     if (newUsername.length < 3 || newUsername.length > 20) {
@@ -110,7 +147,9 @@ export default function AccountInfoPage() {
         <h1 className="text-xl font-bold">アカウント情報</h1>
       </div>
 
-      {!verified ? (
+      {checkingOAuth ? (
+        <div className="p-4 text-center text-muted-foreground">読み込み中...</div>
+      ) : !verified ? (
         <div className="p-4">
           <h2 className="text-2xl font-bold mb-2">パスワードを確認</h2>
           <p className="text-muted-foreground mb-6">
@@ -207,6 +246,15 @@ export default function AccountInfoPage() {
                 : "-"}
             </p>
           </div>
+          {isOAuthUser && userInfo?.oauth_provider && (
+            <div className="px-4 py-4 border-b border-border">
+              <p className="text-sm text-muted-foreground">ログイン方法</p>
+              <p className="text-base capitalize">{userInfo.oauth_provider}でログイン</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                パスワードを設定するには、設定 &gt; セキュリティ &gt; パスワード変更から行えます
+              </p>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -5,23 +5,51 @@ import { sanitizeContent, isValidPostContent } from '@/lib/sanitize';
 import { getPollsByPostIds } from '@/lib/models/poll';
 import { checkRateLimit, rateLimitPresets } from '@/lib/rateLimit';
 
-// 投稿キャッシュ（60秒間有効）- 頻繁なリクエストを軽減
-let postsCache: { data: PostWithUser[]; timestamp: number; key: string } | null = null;
-const POSTS_CACHE_TTL = 60 * 1000;
-
 // ユーザー状態キャッシュ（いいね/ブックマーク等）- 10秒間有効
 const userStatusCache = new Map<string, { data: any; timestamp: number }>();
 const USER_STATUS_CACHE_TTL = 10 * 1000;
 
+// 文字列の類似度を計算（Jaccard係数ベース）
+function calculateSimilarity(str1: string, str2: string): number {
+  if (!str1 || !str2) return 0;
+  if (str1 === str2) return 1;
+  
+  // 2-gramに分割
+  const ngrams1 = new Set<string>();
+  const ngrams2 = new Set<string>();
+  
+  for (let i = 0; i < str1.length - 1; i++) {
+    ngrams1.add(str1.slice(i, i + 2));
+  }
+  for (let i = 0; i < str2.length - 1; i++) {
+    ngrams2.add(str2.slice(i, i + 2));
+  }
+  
+  if (ngrams1.size === 0 || ngrams2.size === 0) return 0;
+  
+  // 共通要素を計算
+  let intersection = 0;
+  ngrams1.forEach(ng => {
+    if (ngrams2.has(ng)) intersection++;
+  });
+  
+  // Jaccard係数
+  const union = ngrams1.size + ngrams2.size - intersection;
+  return union > 0 ? intersection / union : 0;
+}
+
 // 超軽量スコア計算（インライン）
-function quickScore(post: PostWithUser, now: number, seenIds: Set<number>): number {
+function quickScore(post: PostWithUser & { spam_score?: number }, now: number, seenIds: Set<number>): number {
   const ageHours = Math.max((now - new Date(post.created_at).getTime()) / 3600000, 0.1);
   const engagement = (post.likes_count || 0) + (post.comments_count || 0) * 2 + (post.retweets_count || 0);
   const timeDecay = 1 / (1 + ageHours / 12); // 12時間で半減
   const isMirror = post.username?.startsWith('x_');
   const mirrorPenalty = isMirror ? 0.02 : (ageHours < 1 ? 3 : ageHours < 2 ? 2 : 1);
   const seenPenalty = seenIds.has(post.id) ? 0.3 : 1;
-  return (engagement + 1) * timeDecay * mirrorPenalty * seenPenalty;
+  // スパムペナルティ
+  const spamScore = post.spam_score || 0;
+  const spamPenalty = spamScore >= 80 ? 0.01 : spamScore >= 50 ? 0.1 : spamScore >= 30 ? 0.5 : 1;
+  return (engagement + 1) * timeDecay * mirrorPenalty * seenPenalty * spamPenalty;
 }
 
 export async function GET(request: NextRequest) {
@@ -35,8 +63,6 @@ export async function GET(request: NextRequest) {
     const userIdNum = userId ? parseInt(userId) : undefined;
     const hideMirror = searchParams.get('hideMirror') === 'true';
     
-    // キャッシュキー生成
-    const cacheKey = `${filter || 'all'}-${hideMirror}-${userIdNum || 'anon'}`;
     const now = Date.now();
     
     const db = await getDb();
@@ -75,24 +101,17 @@ export async function GET(request: NextRequest) {
       }
     }
     
-    // キャッシュチェック（同じ条件のリクエストは10秒間キャッシュ）
-    let posts: PostWithUser[];
-    if (postsCache && postsCache.key === cacheKey && now - postsCache.timestamp < POSTS_CACHE_TTL && page === 1) {
-      posts = postsCache.data;
-    } else {
-      // SQLレベルでフィルタリングして投稿を取得（必要な分だけ）
-      posts = await getAllPosts({
-        limit: limit * 3, // ページネーション用に少し多めに
-        excludeUserIds: excludeUserIds.length > 0 ? excludeUserIds : undefined,
-        followingUserIds,
-        hideMirror,
-      });
-      
-      // 1ページ目のみキャッシュ
-      if (page === 1) {
-        postsCache = { data: posts, timestamp: now, key: cacheKey };
-      }
-    }
+    // ページネーション用のoffset計算
+    const offset = (page - 1) * limit;
+    
+    // SQLレベルでフィルタリングして投稿を取得
+    const posts = await getAllPosts({
+      limit,
+      offset,
+      excludeUserIds: excludeUserIds.length > 0 ? excludeUserIds : undefined,
+      followingUserIds,
+      hideMirror,
+    });
     
     // 閲覧済み投稿ID
     const seenIdsParam = searchParams.get('seenIds');
@@ -120,59 +139,57 @@ export async function GET(request: NextRequest) {
     
     // ユーザーIDがある場合、いいね・ブックマーク状態を取得（キャッシュ付き）
     if (userId && userIdNum && !isNaN(userIdNum) && userIdNum > 0) {
-      const postIdsStr = postIds.join(',');
-      const statusCacheKey = `${userIdNum}-${postIdsStr.slice(0, 100)}`;
-      const cachedStatus = userStatusCache.get(statusCacheKey);
+      let likedPostIds = new Set<number>();
+      let bookmarkedPostIds = new Set<number>();
+      let retweetedPostIds = new Set<number>();
+      let dislikedPostIds = new Set<number>();
       
-      let likedPostIds: Set<number>;
-      let bookmarkedPostIds: Set<number>;
-      let retweetedPostIds: Set<number>;
-      let dislikedPostIds: Set<number>;
-      
-      if (cachedStatus && now - cachedStatus.timestamp < USER_STATUS_CACHE_TTL) {
-        // キャッシュから取得
-        likedPostIds = cachedStatus.data.liked;
-        bookmarkedPostIds = cachedStatus.data.bookmarked;
-        retweetedPostIds = cachedStatus.data.retweeted;
-        dislikedPostIds = cachedStatus.data.disliked;
-      } else {
-        // 1クエリで全ての状態を取得
-        const statusResult = db.exec(`
-          SELECT 
-            'like' as type, post_id FROM likes WHERE user_id = ? AND post_id IN (${postIdsStr})
-          UNION ALL
-          SELECT 'bookmark' as type, post_id FROM bookmarks WHERE user_id = ? AND post_id IN (${postIdsStr})
-          UNION ALL
-          SELECT 'retweet' as type, post_id FROM retweets WHERE user_id = ? AND post_id IN (${postIdsStr})
-          UNION ALL
-          SELECT 'dislike' as type, post_id FROM dislikes WHERE user_id = ? AND post_id IN (${postIdsStr})
-        `, [userIdNum, userIdNum, userIdNum, userIdNum]);
+      // 投稿がある場合のみ状態を取得
+      if (postIds.length > 0) {
+        const postIdsStr = postIds.join(',');
+        const statusCacheKey = `${userIdNum}-${postIdsStr.slice(0, 100)}`;
+        const cachedStatus = userStatusCache.get(statusCacheKey);
         
-        likedPostIds = new Set<number>();
-        bookmarkedPostIds = new Set<number>();
-        retweetedPostIds = new Set<number>();
-        dislikedPostIds = new Set<number>();
-        
-        if (statusResult.length > 0) {
-          statusResult[0].values.forEach((row: any) => {
-            const [type, postId] = row;
-            if (type === 'like') likedPostIds.add(postId);
-            else if (type === 'bookmark') bookmarkedPostIds.add(postId);
-            else if (type === 'retweet') retweetedPostIds.add(postId);
-            else if (type === 'dislike') dislikedPostIds.add(postId);
+        if (cachedStatus && now - cachedStatus.timestamp < USER_STATUS_CACHE_TTL) {
+          // キャッシュから取得
+          likedPostIds = cachedStatus.data.liked;
+          bookmarkedPostIds = cachedStatus.data.bookmarked;
+          retweetedPostIds = cachedStatus.data.retweeted;
+          dislikedPostIds = cachedStatus.data.disliked;
+        } else {
+          // 1クエリで全ての状態を取得
+          const statusResult = db.exec(`
+            SELECT 
+              'like' as type, post_id FROM likes WHERE user_id = ? AND post_id IN (${postIdsStr})
+            UNION ALL
+            SELECT 'bookmark' as type, post_id FROM bookmarks WHERE user_id = ? AND post_id IN (${postIdsStr})
+            UNION ALL
+            SELECT 'retweet' as type, post_id FROM retweets WHERE user_id = ? AND post_id IN (${postIdsStr})
+            UNION ALL
+            SELECT 'dislike' as type, post_id FROM dislikes WHERE user_id = ? AND post_id IN (${postIdsStr})
+          `, [userIdNum, userIdNum, userIdNum, userIdNum]);
+          
+          if (statusResult.length > 0) {
+            statusResult[0].values.forEach((row: any) => {
+              const [type, postId] = row;
+              if (type === 'like') likedPostIds.add(postId);
+              else if (type === 'bookmark') bookmarkedPostIds.add(postId);
+              else if (type === 'retweet') retweetedPostIds.add(postId);
+              else if (type === 'dislike') dislikedPostIds.add(postId);
+            });
+          }
+          
+          // キャッシュに保存
+          userStatusCache.set(statusCacheKey, {
+            data: { liked: likedPostIds, bookmarked: bookmarkedPostIds, retweeted: retweetedPostIds, disliked: dislikedPostIds },
+            timestamp: now,
           });
-        }
-        
-        // キャッシュに保存
-        userStatusCache.set(statusCacheKey, {
-          data: { liked: likedPostIds, bookmarked: bookmarkedPostIds, retweeted: retweetedPostIds, disliked: dislikedPostIds },
-          timestamp: now,
-        });
-        
-        // 古いキャッシュを削除（100件以上になったら）
-        if (userStatusCache.size > 100) {
-          const oldestKey = userStatusCache.keys().next().value;
-          if (oldestKey) userStatusCache.delete(oldestKey);
+          
+          // 古いキャッシュを削除（100件以上になったら）
+          if (userStatusCache.size > 100) {
+            const oldestKey = userStatusCache.keys().next().value;
+            if (oldestKey) userStatusCache.delete(oldestKey);
+          }
         }
       }
       
@@ -185,11 +202,7 @@ export async function GET(request: NextRequest) {
         poll: pollsMap.get(post.id) || null,
       }));
       
-      // ページネーション
-      const startIndex = (page - 1) * limit;
-      const paginatedPosts = postsWithStatus.slice(startIndex, startIndex + limit);
-      
-      return NextResponse.json(paginatedPosts);
+      return NextResponse.json(postsWithStatus);
     }
     
     // ユーザーIDがない場合も投票データを含める
@@ -198,14 +211,11 @@ export async function GET(request: NextRequest) {
       poll: pollsMap.get(post.id) || null,
     }));
     
-    // ページネーション
-    const startIndex = (page - 1) * limit;
-    const paginatedPosts = postsWithPolls.slice(startIndex, startIndex + limit);
-    
-    return NextResponse.json(paginatedPosts);
+    return NextResponse.json(postsWithPolls);
   } catch (error) {
     console.error('Error fetching posts:', error);
-    return NextResponse.json({ error: 'Failed to fetch posts' }, { status: 500 });
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    return NextResponse.json({ error: 'Failed to fetch posts', details: errorMessage }, { status: 500 });
   }
 }
 
@@ -259,6 +269,46 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Content must be 280 characters or less' }, { status: 400 });
     }
 
+    // スパムチェック
+    let spamScore = 0;
+    if (sanitizedContent) {
+      const { checkSpam } = await import('@/lib/spam');
+      const spamResult = checkSpam(sanitizedContent);
+      spamScore = spamResult.score;
+      
+      // スコアが90以上の場合は投稿を拒否
+      if (spamResult.score >= 90) {
+        return NextResponse.json({ 
+          error: 'スパムと判定されました。投稿内容を見直してください。',
+          reasons: spamResult.reasons 
+        }, { status: 400 });
+      }
+      
+      // 直近5分以内の同一・類似投稿をチェック（連投スパム防止）
+      const db = await getDb();
+      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      const recentPosts = db.exec(
+        `SELECT content FROM posts WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 5`,
+        [userId, fiveMinutesAgo]
+      );
+      
+      if (recentPosts.length > 0 && recentPosts[0].values.length > 0) {
+        for (const row of recentPosts[0].values) {
+          const recentContent = row[0] as string;
+          // 完全一致チェック
+          if (recentContent === sanitizedContent) {
+            spamScore = Math.max(spamScore, 50); // 同一投稿は報酬対象外
+            break;
+          }
+          // 類似度チェック（80%以上類似なら報酬対象外）
+          const similarity = calculateSimilarity(recentContent, sanitizedContent);
+          if (similarity > 0.8) {
+            spamScore = Math.max(spamScore, 40);
+          }
+        }
+      }
+    }
+
     // imageUrlの検証（存在する場合）
     let safeImageUrl: string | undefined;
     if (imageUrl) {
@@ -303,7 +353,7 @@ export async function POST(request: NextRequest) {
     // 通知なし引用フラグ
     const safeSilentQuote = silentQuote === true;
 
-    const post = await createPost(userId, sanitizedContent, safeImageUrl, pollData, safeQuotePostId, safeScheduledAt, safeImageAlt, safeSilentQuote);
+    const post = await createPost(userId, sanitizedContent, safeImageUrl, pollData, safeQuotePostId, safeScheduledAt, safeImageAlt, safeSilentQuote, spamScore);
     
     // 引用投稿の通知を送信（silentQuoteがfalseの場合のみ）
     if (safeQuotePostId && !safeSilentQuote && !safeScheduledAt) {
@@ -322,25 +372,33 @@ export async function POST(request: NextRequest) {
       }
     }
     
-    // 投稿報酬を付与（予約投稿でない場合のみ、1日10回まで）
-    if (!safeScheduledAt) {
+    // 投稿報酬を付与（予約投稿でない場合のみ、1日10回まで、スパムスコア30未満のみ）
+    if (!safeScheduledAt && spamScore < 30) {
       try {
-        const { addCoins, getTodayRewardCount } = await import('@/lib/models/wallet');
+        const { addCoins, getTodayRewardCount, hasReceivedReward } = await import('@/lib/models/wallet');
         const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
         
-        const MAX_DAILY_POST_REWARDS = 10; // 1日最大10回まで報酬
-        const todayPostRewards = await getTodayRewardCount(userId, TRANSACTION_TYPES.POST_REWARD);
+        // この投稿に対して既に報酬を受け取っていないかチェック（重複防止）
+        const alreadyRewarded = await hasReceivedReward(userId, TRANSACTION_TYPES.POST_REWARD, undefined, post.id);
         
-        if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
-          await addCoins(userId, COIN_REWARDS.POST_CREATED, TRANSACTION_TYPES.POST_REWARD, '投稿作成報酬', undefined, post.id);
+        if (!alreadyRewarded) {
+          const MAX_DAILY_POST_REWARDS = 10; // 1日最大10回まで報酬
+          const todayPostRewards = await getTodayRewardCount(userId, TRANSACTION_TYPES.POST_REWARD);
+          
+          if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
+            await addCoins(userId, COIN_REWARDS.POST_CREATED, TRANSACTION_TYPES.POST_REWARD, '投稿作成報酬', undefined, post.id);
+          }
         }
         
         // 投票作成報酬（こちらも1日5回まで）
         if (pollData) {
-          const MAX_DAILY_POLL_REWARDS = 5;
-          const todayPollRewards = await getTodayRewardCount(userId, TRANSACTION_TYPES.POLL_CREATED_REWARD);
-          if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
-            await addCoins(userId, COIN_REWARDS.POLL_CREATED, TRANSACTION_TYPES.POLL_CREATED_REWARD, '投票作成報酬', undefined, post.id);
+          const alreadyPollRewarded = await hasReceivedReward(userId, TRANSACTION_TYPES.POLL_CREATED_REWARD, undefined, post.id);
+          if (!alreadyPollRewarded) {
+            const MAX_DAILY_POLL_REWARDS = 5;
+            const todayPollRewards = await getTodayRewardCount(userId, TRANSACTION_TYPES.POLL_CREATED_REWARD);
+            if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
+              await addCoins(userId, COIN_REWARDS.POLL_CREATED, TRANSACTION_TYPES.POLL_CREATED_REWARD, '投票作成報酬', undefined, post.id);
+            }
           }
         }
       } catch (e) {

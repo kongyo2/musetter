@@ -70,7 +70,127 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
   // 予約投稿の公開チェック（頻度制限付き）
   await publishScheduledPosts(db);
   
-  // WHERE句を構築
+  // spam_scoreカラムが存在するか確認
+  let hasSpamScore = false;
+  try {
+    db.exec('SELECT spam_score FROM posts LIMIT 1');
+    hasSpamScore = true;
+  } catch {
+    try {
+      db.run('ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0');
+      hasSpamScore = true;
+    } catch { /* ignore */ }
+  }
+
+  const spamScoreCol = hasSpamScore ? 'COALESCE(posts.spam_score, 0)' : '0';
+  
+  // フォロー中フィルターでリポストも含める場合はUNION ALLを使用
+  if (options?.followingUserIds?.length) {
+    const followingPlaceholders = options.followingUserIds.map(() => '?').join(',');
+    const excludePlaceholders = options.excludeUserIds?.length 
+      ? options.excludeUserIds.map(() => '?').join(',') 
+      : '';
+    const mirrorCondition = options.hideMirror ? "AND users.username NOT LIKE 'x_%'" : '';
+    const mirrorConditionPost = options.hideMirror ? "AND post_users.username NOT LIKE 'x_%'" : '';
+    const excludeCondition = excludePlaceholders ? `AND posts.user_id NOT IN (${excludePlaceholders})` : '';
+    
+    const params: (string | number)[] = [];
+    
+    // 通常投稿のパラメータ
+    params.push(...options.followingUserIds);
+    if (options.excludeUserIds?.length) params.push(...options.excludeUserIds);
+    
+    // リポストのパラメータ
+    params.push(...options.followingUserIds);
+    if (options.excludeUserIds?.length) params.push(...options.excludeUserIds);
+    
+    // LIMIT, OFFSET
+    params.push(limit, offset);
+    
+    const result = db.exec(`
+      SELECT * FROM (
+        SELECT 
+          posts.id, posts.user_id, posts.content, posts.image_url, posts.quote_post_id,
+          posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
+          posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
+          users.username, users.display_name, users.avatar_url, users.is_verified,
+          NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
+          posts.created_at as sort_time,
+          'post' as item_type
+        FROM posts
+        JOIN users ON posts.user_id = users.id
+        WHERE (posts.is_published = 1 OR posts.is_published IS NULL)
+          AND posts.user_id IN (${followingPlaceholders})
+          ${excludeCondition}
+          ${mirrorCondition}
+        
+        UNION ALL
+        
+        SELECT 
+          posts.id, posts.user_id, posts.content, posts.image_url, posts.quote_post_id,
+          posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
+          posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
+          post_users.username, post_users.display_name, post_users.avatar_url, post_users.is_verified,
+          retweets.user_id as reposted_by_user_id, 
+          repost_users.username as reposted_by_username, 
+          repost_users.display_name as reposted_by_display_name,
+          retweets.created_at as sort_time,
+          'repost' as item_type
+        FROM retweets
+        JOIN posts ON retweets.post_id = posts.id
+        JOIN users AS post_users ON posts.user_id = post_users.id
+        JOIN users AS repost_users ON retweets.user_id = repost_users.id
+        WHERE (posts.is_published = 1 OR posts.is_published IS NULL)
+          AND retweets.user_id IN (${followingPlaceholders})
+          ${excludeCondition}
+          ${mirrorConditionPost}
+      ) combined
+      ORDER BY sort_time DESC
+      LIMIT ? OFFSET ?
+    `, params);
+    
+    if (!result.length) return [];
+    
+    const columns = result[0].columns;
+    const allPosts: PostWithUser[] = [];
+    const seenPostIds = new Set<number>();
+    
+    result[0].values.forEach((row: any) => {
+      const post: any = {};
+      columns.forEach((col: string, idx: number) => {
+        post[col] = row[idx];
+      });
+      
+      // リポストの場合は同じ投稿IDでも追加（リポストユーザーが異なる）
+      // 通常投稿の場合は重複を避ける
+      const isRepost = post.item_type === 'repost';
+      if (isRepost) {
+        post.reposted_at = post.sort_time;
+        allPosts.push(post as PostWithUser);
+      } else if (!seenPostIds.has(post.id)) {
+        seenPostIds.add(post.id);
+        allPosts.push(post as PostWithUser);
+      }
+    });
+    
+    // 引用投稿のデータを取得
+    const quotePostIds = allPosts
+      .filter(p => p.quote_post_id)
+      .map(p => p.quote_post_id as number);
+    
+    if (quotePostIds.length > 0) {
+      const quotedPostsMap = await getQuotedPostsByIds(quotePostIds);
+      allPosts.forEach(post => {
+        if (post.quote_post_id) {
+          post.quoted_post = quotedPostsMap.get(post.quote_post_id) || null;
+        }
+      });
+    }
+    
+    return allPosts;
+  }
+  
+  // フォロー中フィルターでない場合は通常の投稿のみ
   const conditions: string[] = ['(posts.is_published = 1 OR posts.is_published IS NULL)'];
   const params: (string | number)[] = [];
   
@@ -79,87 +199,35 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     params.push(...options.excludeUserIds);
   }
   
-  if (options?.followingUserIds?.length) {
-    conditions.push(`posts.user_id IN (${options.followingUserIds.map(() => '?').join(',')})`);
-    params.push(...options.followingUserIds);
-  }
-  
   if (options?.hideMirror) {
     conditions.push(`users.username NOT LIKE 'x_%'`);
   }
   
   const whereClause = conditions.join(' AND ');
   
-  // リポストが少ない場合は単純なクエリで高速化
-  const retweetCountResult = db.exec('SELECT COUNT(*) FROM retweets');
-  const retweetCount = retweetCountResult[0]?.values[0]?.[0] as number || 0;
+  const postsResult = db.exec(`
+    SELECT 
+      posts.id, posts.user_id, posts.content, posts.image_url, posts.quote_post_id,
+      posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
+      posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
+      users.username, users.display_name, users.avatar_url, users.is_verified,
+      NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
+      posts.created_at as sort_time
+    FROM posts
+    JOIN users ON posts.user_id = users.id
+    WHERE ${whereClause}
+    ORDER BY posts.created_at DESC
+    LIMIT ? OFFSET ?
+  `, [...params, limit, offset]);
   
-  let result;
-  if (retweetCount < 50) {
-    // リポストが少ない場合は単純なクエリ
-    result = db.exec(`
-      SELECT 
-        posts.id, posts.user_id, posts.content, posts.image_url, posts.quote_post_id,
-        posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
-        posts.retweets_count, posts.created_at,
-        users.username, users.display_name, users.avatar_url, users.is_verified,
-        NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
-        posts.created_at as sort_time
-      FROM posts
-      JOIN users ON posts.user_id = users.id
-      WHERE ${whereClause}
-      ORDER BY posts.created_at DESC
-      LIMIT ? OFFSET ?
-    `, [...params, limit, offset]);
-  } else {
-    // UNION ALLで1クエリに統合（より効率的）
-    result = db.exec(`
-      SELECT * FROM (
-        SELECT 
-          posts.id, posts.user_id, posts.content, posts.image_url, posts.quote_post_id,
-          posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
-          posts.retweets_count, posts.created_at,
-          users.username, users.display_name, users.avatar_url, users.is_verified,
-          NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
-          posts.created_at as sort_time
-        FROM posts
-        JOIN users ON posts.user_id = users.id
-        WHERE ${whereClause}
-        
-        UNION ALL
-        
-        SELECT 
-          posts.id, posts.user_id, posts.content, posts.image_url, posts.quote_post_id,
-          posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count,
-          posts.retweets_count, posts.created_at,
-          post_users.username, post_users.display_name, post_users.avatar_url, post_users.is_verified,
-          retweets.user_id as reposted_by_user_id, repost_users.username as reposted_by_username,
-          repost_users.display_name as reposted_by_display_name,
-          retweets.created_at as sort_time
-        FROM retweets
-        JOIN posts ON retweets.post_id = posts.id
-        JOIN users AS post_users ON posts.user_id = post_users.id
-        JOIN users AS repost_users ON retweets.user_id = repost_users.id
-        WHERE (posts.is_published = 1 OR posts.is_published IS NULL)
-        ${options?.excludeUserIds?.length ? `AND posts.user_id NOT IN (${options.excludeUserIds.map(() => '?').join(',')})` : ''}
-        ${options?.hideMirror ? `AND post_users.username NOT LIKE 'x_%'` : ''}
-      ) combined
-      ORDER BY sort_time DESC
-      LIMIT ? OFFSET ?
-    `, [...params, ...(options?.excludeUserIds || []), limit, offset]);
-  }
+  if (!postsResult.length) return [];
   
-  if (!result.length) return [];
-  
-  const columns = result[0].columns;
-  const allPosts: PostWithUser[] = result[0].values.map((row: any) => {
+  const columns = postsResult[0].columns;
+  const allPosts: PostWithUser[] = postsResult[0].values.map((row: any) => {
     const post: any = {};
     columns.forEach((col: string, idx: number) => {
       post[col] = row[idx];
     });
-    if (post.reposted_by_user_id) {
-      post.reposted_at = post.sort_time;
-    }
     return post as PostWithUser;
   });
 
@@ -258,7 +326,8 @@ export async function createPost(
   quotePostId?: number,
   scheduledAt?: string,
   imageAlt?: string,
-  silentQuote?: boolean
+  silentQuote?: boolean,
+  spamScore?: number
 ): Promise<PostWithUser> {
   const db = await getDb();
   
@@ -280,10 +349,17 @@ export async function createPost(
   // 予約投稿かどうか
   const isPublished = scheduledAt ? 0 : 1;
   
+  // spam_scoreカラムが存在するか確認し、なければ追加
+  try {
+    db.exec('SELECT spam_score FROM posts LIMIT 1');
+  } catch {
+    db.run('ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0');
+  }
+  
   // 投稿を作成
   db.run(
-    'INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [userId, content, imageUrl || null, imageAlt || null, quotePostId || null, scheduledAt || null, isPublished, silentQuote ? 1 : 0]
+    'INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote, spam_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [userId, content, imageUrl || null, imageAlt || null, quotePostId || null, scheduledAt || null, isPublished, silentQuote ? 1 : 0, spamScore || 0]
   );
   
   const maxIdResult = db.exec('SELECT MAX(id) as id FROM posts');

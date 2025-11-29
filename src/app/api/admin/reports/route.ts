@@ -1,38 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { verifyAccessToken } from "@/lib/middleware/auth";
-import { checkRateLimit } from "@/lib/rateLimit";
 
-// 管理者チェック（is_adminフラグで検証）
-async function isAdmin(userId: number): Promise<boolean> {
-  const db = await getDb();
-  const result = db.exec(
-    "SELECT id FROM users WHERE id = ? AND is_admin = 1",
-    [userId]
-  );
-  return result.length > 0 && result[0].values.length > 0;
+// 管理者トークン検証
+function verifyAdminToken(token: string): boolean {
+  const validId = process.env.ADMIN_DASHBOARD_ID;
+  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
+
+  try {
+    const decoded = Buffer.from(token, "base64").toString("utf-8");
+    const [id, password] = decoded.split(":");
+    return id === validId && password === validPassword;
+  } catch {
+    return false;
+  }
 }
 
 export async function GET(request: NextRequest) {
   try {
-    // JWTトークンから認証済みユーザーを取得
-    const user = await verifyAccessToken(request);
-    if (!user) {
+    // 管理者トークンで認証
+    const token = request.headers.get("X-Admin-Token");
+    if (!token || !verifyAdminToken(token)) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    // 認証済みユーザーが管理者かチェック
-    if (!(await isAdmin(user.userId))) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-    }
-
-    // レート制限（管理者APIは1分に30回まで）
-    const rateLimit = checkRateLimit(`admin:${user.userId}`, { windowMs: 60 * 1000, maxRequests: 30 });
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: "リクエストが多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
-      );
     }
 
     const db = await getDb();

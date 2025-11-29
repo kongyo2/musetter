@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAccessToken } from '@/lib/middleware/auth';
-import { getOrCreateWallet, getTransactions, claimDailyBonus, getWalletRanking } from '@/lib/models/wallet';
+import { getOrCreateWallet, getTransactions, claimDailyBonus, getWalletRanking, hasDailyBonusClaimed } from '@/lib/models/wallet';
 import { COIN_REWARDS } from '@/lib/db/schema-economy';
 
 // ウォレット情報取得
@@ -28,9 +28,11 @@ export async function GET(request: NextRequest) {
     }
 
     const wallet = await getOrCreateWallet(auth.userId);
+    const dailyBonusClaimed = await hasDailyBonusClaimed(auth.userId);
     return NextResponse.json({ 
       wallet,
-      rewards: COIN_REWARDS
+      rewards: COIN_REWARDS,
+      dailyBonusClaimed
     });
   } catch (error) {
     console.error('Wallet GET error:', error);

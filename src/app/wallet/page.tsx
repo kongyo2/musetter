@@ -82,7 +82,11 @@ export default function WalletPage() {
   const fetchWallet = async () => {
     try {
       const res = await fetch('/api/wallet', { headers: getAuthHeaders() });
-      if (res.ok) setWallet((await res.json()).wallet);
+      if (res.ok) {
+        const data = await res.json();
+        setWallet(data.wallet);
+        setDailyBonusClaimed(data.dailyBonusClaimed || false);
+      }
     } catch (error) {
       console.error('Failed to fetch wallet:', error);
     } finally {

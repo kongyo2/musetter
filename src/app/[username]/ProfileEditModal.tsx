@@ -129,6 +129,11 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
           birth_date: editBirthDate || null,
         });
         localStorage.setItem("displayName", editName);
+        if (editAvatarUrl) {
+          localStorage.setItem("avatarUrl", editAvatarUrl);
+        } else {
+          localStorage.removeItem("avatarUrl");
+        }
         onClose();
       } else {
         const data = await response.json();

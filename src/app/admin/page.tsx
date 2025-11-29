@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff } from "lucide-react";
+import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { useToast } from "@/components/common/Toast";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { StatCard, ReportsTab, UsersTab } from "./components";
 
 interface Stats { totalUsers: number; totalPosts: number; totalReports: number; pendingReports: number; activeUsers24h: number; }
@@ -34,6 +35,8 @@ export default function AdminPage() {
   const [coinReason, setCoinReason] = useState("");
   const [coinLoading, setCoinLoading] = useState(false);
   const [coinAction, setCoinAction] = useState<"grant" | "confiscate">("grant");
+  const [resetLoading, setResetLoading] = useState(false);
+  const [showResetDialog, setShowResetDialog] = useState(false);
 
   // 認証トークンを取得
   const getAdminToken = () => {
@@ -89,19 +92,39 @@ export default function AdminPage() {
   };
 
   const fetchStats = async () => {
-    try { const res = await fetch("/api/admin/stats"); if (res.ok) setStats(await res.json()); } catch { /* ignore */ }
+    const token = getAdminToken();
+    if (!token) return;
+    try { 
+      const res = await fetch("/api/admin/stats", {
+        headers: { 'X-Admin-Token': token }
+      }); 
+      if (res.ok) setStats(await res.json()); 
+    } catch { /* ignore */ }
   };
 
   const fetchReports = async () => {
+    const token = getAdminToken();
+    if (!token) return;
     setReportsLoading(true);
-    try { const res = await fetch("/api/admin/reports"); if (res.ok) setReports(await res.json()); } catch { /* ignore */ } finally { setReportsLoading(false); }
+    try { 
+      const res = await fetch("/api/admin/reports", {
+        headers: { 'X-Admin-Token': token }
+      }); 
+      if (res.ok) setReports(await res.json()); 
+    } catch { /* ignore */ } finally { setReportsLoading(false); }
   };
 
   useEffect(() => { if (activeTab === "reports" && isAuthenticated) fetchReports(); }, [activeTab, isAuthenticated]);
 
   const handleReportAction = async (reportId: number, action: "resolve" | "dismiss") => {
+    const token = getAdminToken();
+    if (!token) return;
     try {
-      const res = await fetch(`/api/admin/reports/${reportId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const res = await fetch(`/api/admin/reports/${reportId}`, { 
+        method: "PATCH", 
+        headers: { "Content-Type": "application/json", "X-Admin-Token": token }, 
+        body: JSON.stringify({ action }) 
+      });
       if (res.ok) { setReports((prev) => prev.map((r) => r.id === reportId ? { ...r, status: action === "resolve" ? "resolved" : "dismissed" } : r)); success(action === "resolve" ? "報告を解決しました" : "報告を却下しました"); }
       else { showError("処理に失敗しました"); }
     } catch { showError("処理に失敗しました"); }
@@ -184,6 +207,38 @@ export default function AdminPage() {
       showError(coinAction === "grant" ? 'コイン付与に失敗しました' : 'コイン没収に失敗しました');
     } finally {
       setCoinLoading(false);
+    }
+  };
+
+  // 経済リセット
+  const handleEconomyReset = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+    
+    setResetLoading(true);
+    try {
+      const res = await fetch('/api/admin/coins', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Token': token,
+        },
+        body: JSON.stringify({ resetAmount: 100 }),
+      });
+      
+      if (res.ok) {
+        const data = await res.json();
+        success(data.message);
+        searchUsersForCoins();
+      } else {
+        const data = await res.json();
+        showError(data.error || '経済リセットに失敗しました');
+      }
+    } catch {
+      showError('経済リセットに失敗しました');
+    } finally {
+      setResetLoading(false);
+      setShowResetDialog(false);
     }
   };
 
@@ -316,10 +371,21 @@ export default function AdminPage() {
         
         {activeTab === "coins" && (
           <div className="p-4">
-            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-              <Coins className="h-5 w-5 text-yellow-400" />
-              ヒカマコイン付与
-            </h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <Coins className="h-5 w-5 text-yellow-400" />
+                ヒカマコイン管理
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowResetDialog(true)}
+                disabled={resetLoading}
+                className="flex items-center gap-2 px-4 py-2 bg-red-500/10 text-red-500 border border-red-500/30 rounded-lg hover:bg-red-500/20 disabled:opacity-50"
+              >
+                {resetLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+                経済リセット
+              </button>
+            </div>
             
             {/* ユーザー検索 */}
             <div className="mb-4">
@@ -478,6 +544,18 @@ export default function AdminPage() {
           </div>
         )}
       </main>
+      
+      <ConfirmDialog
+        isOpen={showResetDialog}
+        onClose={() => setShowResetDialog(false)}
+        onConfirm={handleEconomyReset}
+        title="経済リセット"
+        message="全ユーザーの残高を100コインにリセットします。トランザクション履歴も削除されます。この操作は取り消せません。"
+        confirmText="リセット実行"
+        cancelText="キャンセル"
+        variant="danger"
+        isLoading={resetLoading}
+      />
     </div>
   );
 }

@@ -165,11 +165,21 @@ export async function getWalletRanking(limit = 10): Promise<Array<Wallet & { use
 // 今日の特定タイプの報酬回数を取得（日次制限用）
 export async function getTodayRewardCount(userId: number, type: string): Promise<number> {
   const db = await getDb();
+  // JST（UTC+9）で今日の開始時刻と終了時刻を計算
+  const now = new Date();
+  const jstOffset = 9 * 60 * 60 * 1000;
+  const jstNow = new Date(now.getTime() + jstOffset);
+  const todayStr = jstNow.toISOString().split('T')[0];
+  
+  // JSTの今日の開始時刻（UTC表記）
+  const todayStartUTC = new Date(todayStr + 'T00:00:00+09:00').toISOString();
+  const todayEndUTC = new Date(todayStr + 'T23:59:59+09:00').toISOString();
+  
   const result = db.exec(
     `SELECT COUNT(*) as count FROM transactions 
      WHERE user_id = ? AND type = ? AND amount > 0
-     AND date(created_at) = date('now')`,
-    [userId, type]
+     AND created_at >= ? AND created_at <= ?`,
+    [userId, type, todayStartUTC, todayEndUTC]
   );
   
   if (result.length === 0 || result[0].values.length === 0) return 0;

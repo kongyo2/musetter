@@ -36,18 +36,28 @@ export function UsersTab() {
   const [totalPages, setTotalPages] = useState(1);
   const [showActionMenu, setShowActionMenu] = useState<number | null>(null);
 
+  const getAdminToken = () => {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem("adminToken");
+  };
+
   const fetchUsers = useCallback(async () => {
     setLoading(true);
-    const adminId = localStorage.getItem("userId");
+    const token = getAdminToken();
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     try {
       const params = new URLSearchParams({
-        adminId: adminId || "",
         page: page.toString(),
         limit: "20",
         filter,
       });
       if (searchQuery) params.set("search", searchQuery);
-      const res = await fetch(`/api/admin/users?${params}`);
+      const res = await fetch(`/api/admin/users?${params}`, {
+        headers: { "X-Admin-Token": token },
+      });
       if (res.ok) {
         const data = await res.json();
         setUsers(data.users);
@@ -69,13 +79,16 @@ export function UsersTab() {
     action: string,
     data?: Record<string, unknown>
   ) => {
-    const adminId = localStorage.getItem("userId");
+    const token = getAdminToken();
+    if (!token) return;
     try {
       const res = await fetch("/api/admin/users", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Token": token,
+        },
         body: JSON.stringify({
-          adminId: parseInt(adminId || "0"),
           userId,
           action,
           data,

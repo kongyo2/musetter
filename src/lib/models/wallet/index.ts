@@ -21,7 +21,7 @@ export {
 export { transferCoins, sendTip } from './transfer';
 
 // ボーナス
-export { claimDailyBonus } from './bonus';
+export { claimDailyBonus, hasDailyBonusClaimed } from './bonus';
 
 // ベット
 export { placeBet, settleBets, getUserBets, getPostBets } from './betting';

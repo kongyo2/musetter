@@ -116,6 +116,63 @@ export async function POST(request: NextRequest) {
   }
 }
 
+// 経済リセット（全員一律100コインに）
+export async function PUT(request: NextRequest) {
+  try {
+    const token = request.headers.get('X-Admin-Token');
+    if (!token || !verifyAdminToken(token)) {
+      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
+    }
+    
+    const { resetAmount = 100 } = await request.json();
+    
+    if (typeof resetAmount !== 'number' || resetAmount < 0) {
+      return NextResponse.json({ error: '有効なリセット金額を指定してください' }, { status: 400 });
+    }
+    
+    const db = await getDb();
+    const { saveDb } = await import('@/lib/db');
+    
+    // 全ユーザーのウォレットを取得
+    const usersResult = db.exec('SELECT id FROM users');
+    if (usersResult.length === 0) {
+      return NextResponse.json({ error: 'ユーザーが見つかりません' }, { status: 404 });
+    }
+    
+    const userIds = usersResult[0].values.map(row => row[0] as number);
+    let resetCount = 0;
+    
+    for (const userId of userIds) {
+      // ウォレットが存在するか確認
+      const walletCheck = db.exec('SELECT id FROM wallets WHERE user_id = ?', [userId]);
+      
+      if (walletCheck.length > 0 && walletCheck[0].values.length > 0) {
+        // 既存のウォレットを更新
+        db.run('UPDATE wallets SET balance = ? WHERE user_id = ?', [resetAmount, userId]);
+      } else {
+        // ウォレットを作成
+        db.run('INSERT INTO wallets (user_id, balance) VALUES (?, ?)', [userId, resetAmount]);
+      }
+      resetCount++;
+    }
+    
+    // トランザクション履歴をクリア（オプション）
+    db.run('DELETE FROM transactions');
+    
+    await saveDb();
+    
+    return NextResponse.json({
+      success: true,
+      message: `${resetCount}人のユーザーの残高を${resetAmount}コインにリセットしました`,
+      resetCount,
+      resetAmount,
+    });
+  } catch (error) {
+    console.error('Economy reset error:', error);
+    return NextResponse.json({ error: '経済リセットに失敗しました' }, { status: 500 });
+  }
+}
+
 // コイン没収
 export async function DELETE(request: NextRequest) {
   try {

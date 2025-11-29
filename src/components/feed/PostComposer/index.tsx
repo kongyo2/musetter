@@ -136,7 +136,7 @@ export function PostComposer({ onPostCreated }: PostComposerProps) {
     if (editorRef.current) setContent(editorRef.current.innerText);
   };
 
-  // プレーンテキストのみペースト
+  // プレーンテキストのみペースト（改行を保持）
   const handlePaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
     const text = e.clipboardData.getData("text/plain");
@@ -144,12 +144,25 @@ export function PostComposer({ onPostCreated }: PostComposerProps) {
     if (selection && selection.rangeCount > 0) {
       const range = selection.getRangeAt(0);
       range.deleteContents();
-      range.insertNode(document.createTextNode(text));
+      
+      // 改行を<br>に変換して挿入
+      const lines = text.split('\n');
+      const fragment = document.createDocumentFragment();
+      lines.forEach((line, index) => {
+        fragment.appendChild(document.createTextNode(line));
+        if (index < lines.length - 1) {
+          fragment.appendChild(document.createElement('br'));
+        }
+      });
+      range.insertNode(fragment);
       range.collapse(false);
       selection.removeAllRanges();
       selection.addRange(range);
     }
-    if (editorRef.current) setContent(editorRef.current.innerText);
+    if (editorRef.current) {
+      // innerTextは<br>を改行として認識する
+      setContent(editorRef.current.innerText);
+    }
   };
 
   const fetchDrafts = async () => {

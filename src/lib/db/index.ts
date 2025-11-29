@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { createBackup } from '../backup';
 import { createUsersTable, createSessionsTable, createPostsTable, createEngagementTables } from './schema';
-import { createPollTables, createAuditTables, createListTables, createMessageTables, createSocialTables, createMiscTables, createIndexes } from './schema-extended';
+import { createPollTables, createAuditTables, createListTables, createMessageTables, createSocialTables, createMiscTables, createProfileViewsTable, createIndexes } from './schema-extended';
 import { createEconomyTables, createAdTables, createShopTables, createHandleMarketTables } from './schema-economy';
 import { createMirrorTables } from './schema-mirror';
 
@@ -74,6 +74,7 @@ function initializeDatabase(database: SqlJsDatabase) {
   createShopTables(database);
   createHandleMarketTables(database);
   createMirrorTables(database);
+  createProfileViewsTable(database);
   createIndexes(database);
 }
 

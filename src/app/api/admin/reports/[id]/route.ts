@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
-import { verifyAccessToken } from "@/lib/middleware/auth";
 
-// 管理者チェック（is_adminフラグで検証）
-async function isAdmin(userId: number): Promise<boolean> {
-  const db = await getDb();
-  const result = db.exec(
-    "SELECT id FROM users WHERE id = ? AND is_admin = 1",
-    [userId]
-  );
-  return result.length > 0 && result[0].values.length > 0;
+// 管理者トークン検証
+function verifyAdminToken(token: string): boolean {
+  const validId = process.env.ADMIN_DASHBOARD_ID;
+  const validPassword = process.env.ADMIN_DASHBOARD_PASSWORD;
+
+  try {
+    const decoded = Buffer.from(token, "base64").toString("utf-8");
+    const [id, password] = decoded.split(":");
+    return id === validId && password === validPassword;
+  } catch {
+    return false;
+  }
 }
 
 export async function PATCH(
@@ -18,20 +21,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
-    const { requireCSRF } = await import("@/lib/middleware/auth");
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-    
-    // JWTトークンから認証済みユーザーを取得
-    const user = await verifyAccessToken(request);
-    if (!user) {
+    // 管理者トークンで認証
+    const token = request.headers.get("X-Admin-Token");
+    if (!token || !verifyAdminToken(token)) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    // 認証済みユーザーが管理者かチェック
-    if (!(await isAdmin(user.userId))) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
     const { id } = await params;

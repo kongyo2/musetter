@@ -6,6 +6,35 @@ import { getDb, saveDb } from '../../db';
 import { COIN_REWARDS, TRANSACTION_TYPES } from '../../db/schema-economy';
 import { addCoins } from './core';
 
+// JSTで今日の日付を取得
+function getJSTToday(): string {
+  const now = new Date();
+  const jstOffset = 9 * 60 * 60 * 1000;
+  const jstDate = new Date(now.getTime() + jstOffset);
+  return jstDate.toISOString().split('T')[0];
+}
+
+// JSTで昨日の日付を取得
+function getJSTYesterday(): string {
+  const now = new Date();
+  const jstOffset = 9 * 60 * 60 * 1000;
+  const jstDate = new Date(now.getTime() + jstOffset - 24 * 60 * 60 * 1000);
+  return jstDate.toISOString().split('T')[0];
+}
+
+// 今日のボーナスが受け取り済みかチェック
+export async function hasDailyBonusClaimed(userId: number): Promise<boolean> {
+  const db = await getDb();
+  const today = getJSTToday();
+  
+  const result = db.exec(
+    `SELECT id FROM daily_bonuses WHERE user_id = ? AND date(claimed_at) = date(?)`,
+    [userId, today]
+  );
+  
+  return result.length > 0 && result[0].values.length > 0;
+}
+
 // デイリーボーナス取得
 export async function claimDailyBonus(userId: number): Promise<{ success: boolean; amount?: number; streak?: number; error?: string }> {
   const db = await getDb();
@@ -15,8 +44,7 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
     [userId]
   );
   
-  const now = new Date();
-  const today = now.toISOString().split('T')[0];
+  const today = getJSTToday();
   
   if (lastBonus.length > 0 && lastBonus[0].values.length > 0) {
     const row = lastBonus[0].values[0];
@@ -30,9 +58,7 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
       return { success: false, error: '本日のボーナスは既に受け取り済みです' };
     }
     
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    const yesterdayStr = getJSTYesterday();
     
     let streak = 1;
     if (lastClaimDate === yesterdayStr) {
