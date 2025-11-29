@@ -4,9 +4,11 @@ import { useState, useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/context/AuthContext";
 
 export default function AccountInfoPage() {
   const router = useRouter();
+  const { getAuthHeaders } = useAuth();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -73,13 +75,12 @@ export default function AccountInfoPage() {
     
     try {
       const userId = localStorage.getItem("userId");
-      const csrfToken = localStorage.getItem("csrfToken");
       
       const res = await fetch(`/api/users/${userId}`, {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "X-CSRF-Token": csrfToken || "",
+          ...getAuthHeaders(),
         },
         body: JSON.stringify({ username: newUsername }),
       });

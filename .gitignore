@@ -58,3 +58,14 @@ check_users.js
 investigate.js
 check_large_files.py
 start.bat
+
+# Capacitor
+/android/.gradle
+/android/app/build
+/android/build
+/android/.idea
+/android/local.properties
+/ios/App/Pods
+/ios/App/App.xcworkspace/xcuserdata
+/ios/App/App.xcodeproj/xcuserdata
+*.xcuserstate

@@ -118,6 +118,60 @@ data/                 # SQLiteデータベース（自動生成）
 1. [Twitter Developer Portal](https://developer.twitter.com/en/portal/dashboard) でアプリを作成
 2. OAuth 2.0設定でコールバックURLに `{YOUR_DOMAIN}/api/auth/oauth/twitter` を追加
 
+## モバイルアプリ（Capacitor）
+
+SikotterはCapacitorを使ってiOS/Androidネイティブアプリとしてビルドできます。
+
+### 必要条件
+
+- Android: Android Studio
+- iOS: Xcode（macOSのみ）
+
+### セットアップ
+
+```bash
+# Capacitorプロジェクトを同期
+pnpm cap:sync
+```
+
+### 開発
+
+1. まずNext.jsサーバーを起動:
+```bash
+pnpm dev
+```
+
+2. `capacitor.config.ts` の `server.url` をサーバーのURLに設定
+
+3. アプリを実行:
+```bash
+# Android
+pnpm cap:open:android   # Android Studioで開く
+pnpm cap:run:android    # 直接実行
+
+# iOS（macOSのみ）
+pnpm cap:open:ios       # Xcodeで開く
+pnpm cap:run:ios        # 直接実行
+```
+
+### 本番ビルド
+
+本番環境では `capacitor.config.ts` の `server.url` を本番サーバーのURLに変更してください。
+
+```typescript
+server: {
+  url: 'https://your-sikotter-domain.com',
+  cleartext: false,
+}
+```
+
+### アイコン・スプラッシュスクリーン
+
+アイコンやスプラッシュスクリーンを変更する場合:
+
+- Android: `android/app/src/main/res/` 内の画像を差し替え
+- iOS: `ios/App/App/Assets.xcassets/` 内の画像を差し替え
+
 ## ライセンス
 
 MIT License - 詳細は [LICENSE](LICENSE) を参照してください。
