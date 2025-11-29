@@ -5,10 +5,8 @@ const config: CapacitorConfig = {
   appName: 'Sikotter',
   webDir: 'out',
   server: {
-    // 開発時はローカルサーバーを指定
-    // 本番時はここをあなたのサーバーURLに変更
-    url: 'http://localhost',
-    cleartext: true, // HTTP許可（開発用）
+    url: 'https://sikotter.f5.si',
+    cleartext: false,
   },
   plugins: {
     SplashScreen: {

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Search, MoreHorizontal, Coins, Megaphone, ExternalLink } from "lucide-react";
+import { Search, MoreHorizontal, Coins, Megaphone, ExternalLink, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/context/AuthContext";
 
@@ -351,6 +351,20 @@ export function RightSidebar() {
                     </div>
                 </div>
             )}
+
+            {/* App Download Banner */}
+            <Link 
+                href="/download" 
+                className="flex items-center gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-4 hover:bg-primary/20 transition-colors flex-shrink-0"
+            >
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
+                    <Smartphone className="h-5 w-5 text-primary" />
+                </div>
+                <div className="flex-1">
+                    <p className="font-bold text-sm">Sikotterアプリ</p>
+                    <p className="text-xs text-muted-foreground">Android版をダウンロード</p>
+                </div>
+            </Link>
 
             {/* Footer Links */}
             <nav className="flex flex-wrap gap-x-3 gap-y-1 px-4 text-xs text-muted-foreground flex-shrink-0">
