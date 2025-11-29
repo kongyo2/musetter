@@ -7,7 +7,7 @@ import { ProfileHeader, ProfileTabs } from "./components";
 import { parseDbDate } from "@/lib/utils/date";
 
 interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; birth_date: string | null; is_verified?: number; created_at: string; }
-interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; }
+interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; isFollowedBy?: boolean; }
 interface QuotedPost { id: number; username: string; display_name: string; avatar_url: string | null; content: string; created_at: string; }
 interface Post { id: number; user_id: number; username: string; display_name: string; avatar_url: string | null; is_verified?: number; content: string; image_url: string | null; quoted_post?: QuotedPost | null; created_at: string; likes_count: number; comments_count: number; views_count: number; retweets_count: number; is_pinned?: number; reposted_by_user_id?: number; reposted_by_username?: string; reposted_by_display_name?: string; reposted_at?: string; }
 interface Comment { id: number; post_id: number; user_id: number; content: string; created_at: string; likes_count: number; retweets_count: number; views_count: number; username: string; display_name: string; avatar_url: string | null; parent_post?: Post; }

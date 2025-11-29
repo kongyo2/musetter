@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { formatJoinDate } from "@/lib/utils/format";
 
 interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; is_verified?: number; created_at: string; }
-interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; }
+interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; isFollowedBy?: boolean; }
 
 interface ProfileHeaderProps {
   user: User;
@@ -66,7 +66,17 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
             )}
           </div>
         </div>
-        <div className="mb-3"><h2 className="text-xl font-bold flex items-center gap-1">{user.display_name}{user.is_verified === 1 && <BadgeCheck className="h-5 w-5 text-[#1d9bf0] fill-[#1d9bf0]" />}</h2><p className="text-muted-foreground">@{user.username}</p></div>
+        <div className="mb-3">
+          <h2 className="text-xl font-bold flex items-center gap-1">{user.display_name}{user.is_verified === 1 && <BadgeCheck className="h-5 w-5 text-[#1d9bf0] fill-[#1d9bf0]" />}</h2>
+          <div className="flex items-center gap-2">
+            <p className="text-muted-foreground">@{user.username}</p>
+            {!isOwnProfile && followStats.isFollowedBy && (
+              <span className="text-xs bg-secondary text-muted-foreground px-1.5 py-0.5 rounded">
+                フォローされています
+              </span>
+            )}
+          </div>
+        </div>
         {user.bio && <p className="mb-3 text-foreground">{user.bio}</p>}
         <div className="flex flex-wrap gap-4 text-muted-foreground text-sm mb-3">
           {user.location && <div className="flex items-center gap-1"><MapPin className="h-4 w-4" /><span>{user.location}</span></div>}

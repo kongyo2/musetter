@@ -26,13 +26,18 @@ export async function GET(
     
     // 現在のユーザーがフォローしているかチェック
     let isFollowingUser = false;
+    let isFollowedByUser = false;
     if (currentUserId) {
-      isFollowingUser = await isFollowing(parseInt(currentUserId), targetUserId);
+      const currentUserIdNum = parseInt(currentUserId);
+      isFollowingUser = await isFollowing(currentUserIdNum, targetUserId);
+      // 相手が自分をフォローしているかチェック
+      isFollowedByUser = await isFollowing(targetUserId, currentUserIdNum);
     }
 
     return NextResponse.json({
       ...stats,
       isFollowing: isFollowingUser,
+      isFollowedBy: isFollowedByUser,
     });
   } catch (error) {
     console.error("Failed to get follow status:", error);

@@ -24,12 +24,22 @@ export async function GET(
       return NextResponse.json([]);
     }
 
+    // プロフィール主がフォローしているユーザーを取得（相互判定用）
+    const profileFollowingResult = db.exec(
+      "SELECT following_id FROM follows WHERE follower_id = ?",
+      [userId]
+    );
+    const profileFollowingIds = new Set(
+      profileFollowingResult.length > 0 ? profileFollowingResult[0].values.map((v) => v[0]) : []
+    );
+
     const followers = result[0].values.map((row) => ({
       id: row[0],
       username: row[1],
       display_name: row[2],
       avatar_url: row[3],
       bio: row[4],
+      isMutual: profileFollowingIds.has(row[0]), // 相互フォローかどうか
     }));
 
     // 現在のユーザーがフォローしているか確認

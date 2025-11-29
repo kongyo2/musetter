@@ -14,6 +14,7 @@ interface User {
   avatar_url: string | null;
   bio: string | null;
   isFollowing?: boolean;
+  isMutual?: boolean;
 }
 
 export default function FollowersPage({
@@ -167,7 +168,14 @@ export default function FollowersPage({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <Link href={`/${user.username}`}>
-                    <span className="font-bold hover:underline">{user.display_name}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold hover:underline">{user.display_name}</span>
+                      {user.isMutual && (
+                        <span className="text-xs bg-secondary text-muted-foreground px-1.5 py-0.5 rounded">
+                          相互
+                        </span>
+                      )}
+                    </div>
                     <p className="text-muted-foreground text-sm">@{user.username}</p>
                   </Link>
                   <button
