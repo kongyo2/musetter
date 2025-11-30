@@ -99,25 +99,35 @@ export default function ExplorePage() {
               <div className="text-muted-foreground">トレンドがありません</div>
             </div>
           ) : (
-            trends.map((trend, index) => (
-              <div
-                key={trend.id || index}
-                className="px-4 py-3 hover:bg-secondary/50 transition-colors cursor-pointer flex items-start justify-between border-b border-border"
-              >
-                <div>
-                  <p className="text-muted-foreground text-[13px]">{trend.category}</p>
-                  <p className="text-foreground font-bold text-[15px]">{trend.title}</p>
-                  {trend.posts && <p className="text-muted-foreground text-[13px]">{trend.posts}</p>}
-                </div>
+            trends.map((trend, index) => {
+              const handleTrendClick = () => {
+                router.push(`/search?q=${encodeURIComponent(trend.title)}`);
+              };
+              return (
                 <button
+                  key={trend.id || index}
                   type="button"
-                  className="p-2 rounded-full hover:bg-primary/10 hover:text-primary transition-colors text-muted-foreground"
-                  aria-label="その他"
+                  onClick={handleTrendClick}
+                  className="w-full text-left px-4 py-3 hover:bg-secondary/50 active:bg-secondary/70 transition-colors cursor-pointer flex items-start justify-between border-b border-border"
                 >
-                  <MoreHorizontal className="h-5 w-5" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-muted-foreground text-[13px]">{trend.category}</p>
+                    <p className="text-foreground font-bold text-[15px]">{trend.title}</p>
+                    {trend.posts && <p className="text-muted-foreground text-[13px]">{trend.posts}</p>}
+                  </div>
+                  <span
+                    role="button"
+                    tabIndex={-1}
+                    className="p-2 rounded-full hover:bg-primary/10 hover:text-primary transition-colors text-muted-foreground flex-shrink-0"
+                    aria-label="その他"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <MoreHorizontal className="h-5 w-5" />
+                  </span>
                 </button>
-              </div>
-            ))
+              );
+            }))
           )}
         </div>
       </main>
