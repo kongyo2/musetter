@@ -54,9 +54,11 @@ export function createEconomyTables(db: SqlJsDatabase) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
       claimed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      claimed_date TEXT NOT NULL,
       streak INTEGER DEFAULT 1,
       amount INTEGER NOT NULL,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      UNIQUE(user_id, claimed_date)
     )
   `);
 
@@ -95,6 +97,38 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
+  // 既存のdaily_bonusesテーブルにclaimed_dateカラムを追加（マイグレーション）
+  try {
+    // カラムが存在するかチェック
+    const tableInfo = db.exec("PRAGMA table_info(daily_bonuses)");
+    const hasClaimedDate = tableInfo.length > 0 && 
+      tableInfo[0].values.some((row: unknown[]) => row[1] === 'claimed_date');
+    
+    if (!hasClaimedDate) {
+      // claimed_dateカラムを追加
+      db.run("ALTER TABLE daily_bonuses ADD COLUMN claimed_date TEXT");
+      
+      // 既存レコードのclaimed_dateを設定（claimed_atから日付部分を抽出）
+      db.run(`
+        UPDATE daily_bonuses 
+        SET claimed_date = date(claimed_at, '+9 hours')
+        WHERE claimed_date IS NULL
+      `);
+      
+      // ユニークインデックスを作成（重複がある場合は失敗するので、重複を先に削除）
+      // 同じuser_idとclaimed_dateの組み合わせで最初のレコード以外を削除
+      db.run(`
+        DELETE FROM daily_bonuses 
+        WHERE id NOT IN (
+          SELECT MIN(id) FROM daily_bonuses GROUP BY user_id, claimed_date
+        )
+      `);
+      
+      // ユニークインデックスを作成
+      db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_bonuses_user_date ON daily_bonuses(user_id, claimed_date)");
+    }
+  } catch { /* ignore - table might not exist yet */ }
+
   // インデックス作成
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_wallets_user ON wallets(user_id)");
@@ -104,6 +138,7 @@ export function createEconomyTables(db: SqlJsDatabase) {
     db.run("CREATE INDEX IF NOT EXISTS idx_transfers_receiver ON transfers(receiver_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_tips_receiver ON tips(receiver_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_daily_bonuses_user ON daily_bonuses(user_id)");
+    db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_bonuses_user_date ON daily_bonuses(user_id, claimed_date)");
     db.run("CREATE INDEX IF NOT EXISTS idx_bets_user ON bets(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_bets_post ON bets(post_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_bets_status ON bets(status)");
