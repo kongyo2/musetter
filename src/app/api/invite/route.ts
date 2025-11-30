@@ -5,38 +5,44 @@ import crypto from 'crypto';
 
 // 招待コードを取得または生成
 export async function GET(request: NextRequest) {
-  const auth = await verifyAccessToken(request);
-  if (!auth) {
-    return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-  }
-
-  const db = await getDb();
-
-  // 既存の招待コードを確認
-  const existing = db.exec(
-    'SELECT invite_code, invited_count FROM users WHERE id = ?',
-    [auth.userId]
-  );
-
-  if (existing.length > 0 && existing[0].values.length > 0) {
-    let inviteCode = existing[0].values[0][0] as string | null;
-    const invitedCount = (existing[0].values[0][1] as number) || 0;
-
-    // 招待コードがなければ生成
-    if (!inviteCode) {
-      inviteCode = crypto.randomBytes(4).toString('hex').toUpperCase();
-      db.run('UPDATE users SET invite_code = ? WHERE id = ?', [inviteCode, auth.userId]);
-      await saveDb();
+  try {
+    const auth = await verifyAccessToken(request);
+    if (!auth) {
+      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    return NextResponse.json({
-      inviteCode,
-      invitedCount,
-      bonusPerInvite: 50,
-    });
-  }
+    const db = await getDb();
 
-  return NextResponse.json({ error: 'ユーザーが見つかりません' }, { status: 404 });
+    // 既存の招待コードを確認
+    const stmt = db.prepare('SELECT invite_code, invited_count FROM users WHERE id = ?');
+    stmt.bind([auth.userId]);
+    
+    if (stmt.step()) {
+      const row = stmt.get();
+      let inviteCode = row[0] as string | null;
+      const invitedCount = (row[1] as number) || 0;
+      stmt.free();
+
+      // 招待コードがなければ生成
+      if (!inviteCode) {
+        inviteCode = crypto.randomBytes(4).toString('hex').toUpperCase();
+        db.run('UPDATE users SET invite_code = ? WHERE id = ?', [inviteCode, auth.userId]);
+        await saveDb();
+      }
+
+      return NextResponse.json({
+        inviteCode,
+        invitedCount,
+        bonusPerInvite: 50,
+      });
+    }
+    
+    stmt.free();
+    return NextResponse.json({ error: 'ユーザーが見つかりません' }, { status: 404 });
+  } catch (error) {
+    console.error('Invite GET error:', error);
+    return NextResponse.json({ error: '招待情報の取得に失敗しました' }, { status: 500 });
+  }
 }
 
 // 招待コードを使用して登録（サインアップ時に呼ばれる）
@@ -51,24 +57,25 @@ export async function POST(request: NextRequest) {
     const db = await getDb();
 
     // 招待コードの所有者を検索
-    const inviter = db.exec(
-      'SELECT id, username FROM users WHERE invite_code = ? AND id != ?',
-      [inviteCode.toUpperCase(), newUserId]
-    );
-
-    if (inviter.length === 0 || inviter[0].values.length === 0) {
+    const inviterStmt = db.prepare('SELECT id, username FROM users WHERE invite_code = ? AND id != ?');
+    inviterStmt.bind([inviteCode.toUpperCase(), newUserId]);
+    
+    if (!inviterStmt.step()) {
+      inviterStmt.free();
       return NextResponse.json({ error: '無効な招待コードです' }, { status: 400 });
     }
-
-    const inviterId = inviter[0].values[0][0] as number;
+    
+    const inviterRow = inviterStmt.get();
+    const inviterId = inviterRow[0] as number;
+    inviterStmt.free();
 
     // 既に招待済みかチェック
-    const alreadyInvited = db.exec(
-      'SELECT id FROM users WHERE id = ? AND invited_by = ?',
-      [newUserId, inviterId]
-    );
+    const checkStmt = db.prepare('SELECT id FROM users WHERE id = ? AND invited_by = ?');
+    checkStmt.bind([newUserId, inviterId]);
+    const alreadyInvited = checkStmt.step();
+    checkStmt.free();
 
-    if (alreadyInvited.length > 0 && alreadyInvited[0].values.length > 0) {
+    if (alreadyInvited) {
       return NextResponse.json({ error: '既に招待済みです' }, { status: 400 });
     }
 

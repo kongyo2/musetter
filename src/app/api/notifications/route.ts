@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
             existing.grouped_count = 1;
           }
           // 同じアクターは追加しない
-          const actors = existing.grouped_actors as Array<{ id: unknown }>;
+          const actors = existing.grouped_actors as Array<{ id: unknown; username: unknown; display_name: unknown; avatar_url: unknown }>;
           if (!actors.some((a) => a.id === notif.actor_id)) {
             actors.push({
               id: notif.actor_id,

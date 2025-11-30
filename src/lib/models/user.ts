@@ -27,7 +27,7 @@ export interface UserInternal {
   created_at: string;
 }
 
-// 公開用 - 機密情報を含まない
+// 公開用 - 機密情報を含まない（birth_dateは非公開のため除外）
 export interface User {
   id: number;
   username: string;
@@ -37,7 +37,6 @@ export interface User {
   bio: string | null;
   location: string | null;
   website: string | null;
-  birth_date: string | null;
   is_verified: number;
   created_at: string;
 }
@@ -51,9 +50,9 @@ export interface UserAuthResponse {
   email_verified: number;
 }
 
-// 公開可能なカラムのみ（パスワード、メール、トークンを除外）
+// 公開可能なカラムのみ（パスワード、メール、トークン、birth_dateを除外）
 const PUBLIC_COLUMNS =
-  "id, username, display_name, avatar_url, header_url, bio, location, website, birth_date, is_verified, created_at";
+  "id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, created_at";
 
 // DBの行データをオブジェクトに変換するヘルパー
 function rowToObject<T>(columns: string[], row: unknown[]): T {

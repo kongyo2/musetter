@@ -43,18 +43,41 @@ export async function GET(request: NextRequest) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
 
-    const response = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; OGPBot/1.0)",
-        "Accept": "text/html",
-      },
-      signal: controller.signal,
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "ja,en;q=0.9",
+        },
+        signal: controller.signal,
+      });
+    } catch (fetchError) {
+      clearTimeout(timeout);
+      // フェッチ失敗時は空のOGPデータを返す（エラーではなく）
+      return NextResponse.json({
+        url,
+        title: null,
+        description: null,
+        image: null,
+        siteName: parsedUrl.hostname,
+        favicon: `${parsedUrl.origin}/favicon.ico`,
+      });
+    }
 
     clearTimeout(timeout);
 
     if (!response.ok) {
-      return NextResponse.json({ error: "Failed to fetch URL" }, { status: 502 });
+      // 取得失敗時は空のOGPデータを返す（502ではなく）
+      return NextResponse.json({
+        url,
+        title: null,
+        description: null,
+        image: null,
+        siteName: parsedUrl.hostname,
+        favicon: `${parsedUrl.origin}/favicon.ico`,
+      });
     }
 
     const contentType = response.headers.get("content-type") || "";
@@ -94,11 +117,27 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(ogpData);
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      return NextResponse.json({ error: "Request timeout" }, { status: 504 });
+    // エラー時は空のOGPデータを返す（コンソールエラーを防ぐ）
+    const url = request.nextUrl.searchParams.get("url") || "";
+    let hostname = "";
+    try {
+      hostname = new URL(url).hostname;
+    } catch {
+      hostname = "";
     }
-    console.error("OGP fetch error:", error);
-    return NextResponse.json({ error: "Failed to fetch OGP" }, { status: 500 });
+    
+    if (error instanceof Error && error.name !== "AbortError") {
+      console.error("OGP fetch error:", error);
+    }
+    
+    return NextResponse.json({
+      url,
+      title: null,
+      description: null,
+      image: null,
+      siteName: hostname || null,
+      favicon: null,
+    });
   }
 }
 

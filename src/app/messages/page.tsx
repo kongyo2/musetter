@@ -44,7 +44,11 @@ export default function MessagesPage() {
 
   const fetchConversations = async (userId: string) => {
     try {
-      const res = await fetch(`/api/messages?userId=${userId}`);
+      const accessToken = localStorage.getItem("accessToken") || "";
+      const headers: Record<string, string> = {};
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      
+      const res = await fetch(`/api/messages?userId=${userId}`, { headers });
       if (res.ok) setConversations(await res.json());
     } catch { /* ignore */ } finally { setLoading(false); }
   };
@@ -85,11 +89,15 @@ export default function MessagesPage() {
   const fetchMessages = async (conversationId: number) => {
     if (!currentUserId) return;
     try {
-      const res = await fetch(`/api/messages/${conversationId}?userId=${currentUserId}`);
+      const accessToken = localStorage.getItem("accessToken") || "";
+      const headers: Record<string, string> = {};
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      
+      const res = await fetch(`/api/messages/${conversationId}?userId=${currentUserId}`, { headers });
       if (res.ok) {
         const data = await res.json();
         const messagesWithReactions = await Promise.all(data.map(async (msg: Message) => {
-          try { const reactRes = await fetch(`/api/messages/${msg.id}/reactions`); if (reactRes.ok) return { ...msg, reactions: await reactRes.json() }; } catch { /* ignore */ }
+          try { const reactRes = await fetch(`/api/messages/${msg.id}/reactions`, { headers }); if (reactRes.ok) return { ...msg, reactions: await reactRes.json() }; } catch { /* ignore */ }
           return msg;
         }));
         setMessages(messagesWithReactions);
@@ -99,7 +107,16 @@ export default function MessagesPage() {
 
   const handleReaction = async (messageId: number, emoji: string) => {
     if (!currentUserId) return;
-    try { await fetch(`/api/messages/${messageId}/reactions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: currentUserId, emoji }) }); if (selectedConversation) fetchMessages(selectedConversation.id); } catch { /* ignore */ }
+    try {
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1] || "";
+      const accessToken = localStorage.getItem("accessToken") || "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      
+      await fetch(`/api/messages/${messageId}/reactions`, { method: "POST", headers, body: JSON.stringify({ userId: currentUserId, emoji }) });
+      if (selectedConversation) fetchMessages(selectedConversation.id);
+    } catch { /* ignore */ }
   };
 
   const handleSelectConversation = (conv: Conversation) => { setSelectedConversation(conv); fetchMessages(conv.id); };
@@ -107,7 +124,13 @@ export default function MessagesPage() {
   const handleSendMessage = async (content: string, imageUrl: string | null) => {
     if (!selectedConversation || !currentUserId) return;
     try {
-      const res = await fetch(`/api/messages/${selectedConversation.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: currentUserId, content, imageUrl }) });
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1] || "";
+      const accessToken = localStorage.getItem("accessToken") || "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      
+      const res = await fetch(`/api/messages/${selectedConversation.id}`, { method: "POST", headers, body: JSON.stringify({ userId: currentUserId, content, imageUrl }) });
       if (res.ok) { fetchMessages(selectedConversation.id); fetchConversations(currentUserId.toString()); }
     } catch { /* ignore */ }
   };
@@ -115,7 +138,13 @@ export default function MessagesPage() {
   const handleDeleteMessage = async (messageId: number) => {
     if (!selectedConversation || !currentUserId) return;
     try {
-      const res = await fetch(`/api/messages/${selectedConversation.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: currentUserId, messageId }) });
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1] || "";
+      const accessToken = localStorage.getItem("accessToken") || "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      
+      const res = await fetch(`/api/messages/${selectedConversation.id}`, { method: "DELETE", headers, body: JSON.stringify({ userId: currentUserId, messageId }) });
       if (res.ok) setMessages((prev) => prev.filter((m) => m.id !== messageId));
     } catch { /* ignore */ }
   };

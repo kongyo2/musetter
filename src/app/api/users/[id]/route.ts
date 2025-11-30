@@ -214,7 +214,7 @@ export async function GET(
 
     const db = await getDb();
     const result = db.exec(
-      "SELECT id, username, display_name, bio, avatar_url, header_url, location, website, birth_date, is_private, dm_setting, totp_enabled, is_verified, created_at FROM users WHERE id = ?",
+      "SELECT id, username, display_name, bio, avatar_url, header_url, location, website, is_private, dm_setting, totp_enabled, is_verified, created_at FROM users WHERE id = ?",
       [userId]
     );
 
