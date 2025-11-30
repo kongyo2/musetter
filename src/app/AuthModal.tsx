@@ -224,6 +224,16 @@ function LoginForm({
           </svg>
           Discordでログイン
         </button>
+        <button
+          type="button"
+          onClick={() => handleOAuthLogin("twitter")}
+          className="w-full flex items-center justify-center gap-2 md:gap-3 rounded-full bg-black border border-gray-700 px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white hover:bg-gray-900"
+        >
+          <svg className="h-4 w-4 md:h-5 md:w-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+          </svg>
+          Xでログイン
+        </button>
       </div>
 
       <div className="flex items-center gap-4 mb-4 md:mb-6">

@@ -18,7 +18,20 @@ const MemoizedPostCard = memo(PostCard);
 
 // 投稿データのローカルキャッシュ（タブ切り替え時の再取得を防ぐ）
 const postsLocalCache = new Map<string, { posts: Post[]; timestamp: number }>();
-const LOCAL_CACHE_TTL = 30 * 1000; // 30秒
+const LOCAL_CACHE_TTL = 3 * 1000; // 3秒（短縮してリフレッシュ感を向上）
+
+// ページロード時にキャッシュをクリア
+let initialForceRefresh = false;
+if (typeof window !== 'undefined') {
+    // ページロード時のタイムスタンプを記録
+    const pageLoadTime = Date.now();
+    // 古いキャッシュをクリア（リロード時は常にクリア）
+    postsLocalCache.clear();
+    seenPostsRef.current.clear();
+    // リロード時は常に強制リフレッシュ（フラグを直接設定）
+    initialForceRefresh = true;
+    sessionStorage.setItem('feedLoadTime', String(pageLoadTime));
+}
 
 export function Feed() {
     const [activeTab, setActiveTab] = useState<TabType>("foryou");
@@ -55,12 +68,24 @@ export function Feed() {
         return () => clearTimeout(timer);
     }, []);
 
+    // 初回ロード時の強制リフレッシュフラグ
+    const [isInitialLoad, setIsInitialLoad] = useState(initialForceRefresh);
+    
     const fetchPosts = useCallback(async (pageNum: number, append = false, forceRefresh = false) => {
         const cacheKey = `${activeTab}-${showMirrorPosts}-${pageNum}`;
         const now = Date.now();
         
+        // 初回ロードまたは強制リフレッシュの場合はキャッシュをクリア
+        const shouldForceRefresh = forceRefresh || isInitialLoad;
+        if (shouldForceRefresh) {
+            postsLocalCache.clear();
+            if (isInitialLoad) {
+                setIsInitialLoad(false);
+            }
+        }
+        
         // ローカルキャッシュをチェック（1ページ目のみ、強制リフレッシュでない場合）
-        if (!forceRefresh && pageNum === 1 && !append) {
+        if (!shouldForceRefresh && pageNum === 1 && !append) {
             const cached = postsLocalCache.get(cacheKey);
             if (cached && now - cached.timestamp < LOCAL_CACHE_TTL) {
                 setPosts(cached.posts);
@@ -92,8 +117,13 @@ export function Feed() {
             params.set('page', String(pageNum));
             params.set('limit', String(POSTS_PER_PAGE));
             if (!showMirrorPosts) params.set('hideMirror', 'true');
+            // キャッシュバスター（ブラウザキャッシュを完全に回避）
+            params.set('_t', String(now));
             
-            const response = await fetch(`/api/posts?${params.toString()}`);
+            const response = await fetch(`/api/posts?${params.toString()}`, {
+                cache: 'no-store',
+                headers: { 'Cache-Control': 'no-cache' }
+            });
             const data = await response.json();
             
             if (data.error) {
@@ -163,11 +193,28 @@ export function Feed() {
     }, [activeTab, showMirrorPosts]);
 
 
+    // タブ変更時のリフレッシュ用カウンター
+    const [refreshCounter, setRefreshCounter] = useState(0);
+
     useEffect(() => {
         setPage(1);
         setHasMore(true);
-        fetchPosts(1, false);
-    }, [activeTab, showMirrorPosts, fetchPosts]);
+        // キャッシュをクリアして強制リフレッシュ
+        postsLocalCache.clear();
+        fetchPosts(1, false, true);
+    }, [activeTab, showMirrorPosts, refreshCounter, fetchPosts]);
+
+    // 同じタブをクリックした時にリフレッシュするためのハンドラー
+    const handleTabChange = useCallback((tab: TabType) => {
+        if (tab === activeTab) {
+            // 同じタブをクリックした場合は強制リフレッシュ
+            setRefreshCounter(c => c + 1);
+            // スクロールを上に戻す
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+            setActiveTab(tab);
+        }
+    }, [activeTab]);
 
     // 状態をrefで管理（スクロールハンドラから参照するため）
     const stateRef = useRef({ page, hasMore, loadingMore, loading });
@@ -238,7 +285,7 @@ export function Feed() {
             <MobileHeader showLogo />
             
             <nav className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur-md md:top-0" aria-label="フィードタブ">
-                <FeedTabs activeTab={activeTab} onTabChange={setActiveTab} />
+                <FeedTabs activeTab={activeTab} onTabChange={handleTabChange} />
             </nav>
 
             <PostComposer onPostCreated={() => fetchPosts(1, false)} />

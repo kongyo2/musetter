@@ -83,7 +83,7 @@ export default function FollowingPage({
     <div className="container mx-auto flex min-h-screen max-w-7xl">
       <Sidebar />
 
-      <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px]">
+      <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] overflow-hidden">
         <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="flex items-center gap-6 px-4 py-3">
             <button

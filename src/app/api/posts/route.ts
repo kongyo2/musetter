@@ -5,9 +5,9 @@ import { sanitizeContent, isValidPostContent } from '@/lib/sanitize';
 import { getPollsByPostIds } from '@/lib/models/poll';
 import { checkRateLimit, rateLimitPresets } from '@/lib/rateLimit';
 
-// ユーザー状態キャッシュ（いいね/ブックマーク等）- 10秒間有効
+// ユーザー状態キャッシュ（いいね/ブックマーク等）- 2秒間有効
 const userStatusCache = new Map<string, { data: any; timestamp: number }>();
-const USER_STATUS_CACHE_TTL = 10 * 1000;
+const USER_STATUS_CACHE_TTL = 2 * 1000;
 
 // 文字列の類似度を計算（Jaccard係数ベース）
 function calculateSimilarity(str1: string, str2: string): number {
@@ -38,8 +38,8 @@ function calculateSimilarity(str1: string, str2: string): number {
   return union > 0 ? intersection / union : 0;
 }
 
-// 超軽量スコア計算（インライン）
-function quickScore(post: PostWithUser & { spam_score?: number }, now: number, seenIds: Set<number>): number {
+// 超軽量スコア計算（インライン）- ランダム性を追加してリロード時に異なる順序を実現
+function quickScore(post: PostWithUser & { spam_score?: number }, now: number, seenIds: Set<number>, randomSeed: number): number {
   const ageHours = Math.max((now - new Date(post.created_at).getTime()) / 3600000, 0.1);
   const engagement = (post.likes_count || 0) + (post.comments_count || 0) * 2 + (post.retweets_count || 0);
   const timeDecay = 1 / (1 + ageHours / 12); // 12時間で半減
@@ -49,7 +49,10 @@ function quickScore(post: PostWithUser & { spam_score?: number }, now: number, s
   // スパムペナルティ
   const spamScore = post.spam_score || 0;
   const spamPenalty = spamScore >= 80 ? 0.01 : spamScore >= 50 ? 0.1 : spamScore >= 30 ? 0.5 : 1;
-  return (engagement + 1) * timeDecay * mirrorPenalty * seenPenalty * spamPenalty;
+  // 投稿IDとシードを組み合わせた決定的だが変化するランダム係数（0.7〜1.3の範囲）
+  const hash = ((post.id * 2654435761) ^ randomSeed) >>> 0;
+  const randomFactor = 0.7 + (hash % 1000) / 1666;
+  return (engagement + 1) * timeDecay * mirrorPenalty * seenPenalty * spamPenalty * randomFactor;
 }
 
 export async function GET(request: NextRequest) {
@@ -104,9 +107,12 @@ export async function GET(request: NextRequest) {
     // ページネーション用のoffset計算
     const offset = (page - 1) * limit;
     
+    // おすすめタブの場合、より多くの投稿を取得してランダムソートで多様性を確保
+    const fetchLimit = algorithm === 'unified' && page === 1 ? limit * 3 : limit;
+    
     // SQLレベルでフィルタリングして投稿を取得
     const posts = await getAllPosts({
-      limit,
+      limit: fetchLimit,
       offset,
       excludeUserIds: excludeUserIds.length > 0 ? excludeUserIds : undefined,
       followingUserIds,
@@ -126,10 +132,23 @@ export async function GET(request: NextRequest) {
       sortedPosts = posts;
     } else {
       // 軽量スコア計算でソート
-      const now = Date.now();
-      const scored = posts.map(p => ({ post: p, score: quickScore(p, now, seenPostIds) }));
+      // リクエストごとに真にランダムなシードを使用
+      const randomSeed = (Math.floor(Math.random() * 0x7FFFFFFF) ^ (userIdNum || 0) ^ now) >>> 0;
+      const scored = posts.map(p => ({ post: p, score: quickScore(p, now, seenPostIds, randomSeed) }));
       scored.sort((a, b) => b.score - a.score);
-      sortedPosts = scored.map(s => s.post);
+      
+      // 上位投稿をより広範囲にシャッフルして多様性を確保
+      // スコアが近い投稿群をグループ化してシャッフル
+      const shuffleRange = Math.min(Math.max(15, Math.floor(scored.length * 0.5)), scored.length);
+      const toShuffle = scored.slice(0, shuffleRange);
+      for (let i = toShuffle.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [toShuffle[i], toShuffle[j]] = [toShuffle[j], toShuffle[i]];
+      }
+      const shuffledScored = [...toShuffle, ...scored.slice(shuffleRange)];
+      
+      // 必要な数だけ取得（多めに取得した場合はトリム）
+      sortedPosts = shuffledScored.slice(0, limit).map(s => s.post);
     }
     
     const postIds = sortedPosts.map(p => p.id);
@@ -202,7 +221,12 @@ export async function GET(request: NextRequest) {
         poll: pollsMap.get(post.id) || null,
       }));
       
-      return NextResponse.json(postsWithStatus);
+      return NextResponse.json(postsWithStatus, {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+          'Pragma': 'no-cache',
+        },
+      });
     }
     
     // ユーザーIDがない場合も投票データを含める
@@ -211,7 +235,12 @@ export async function GET(request: NextRequest) {
       poll: pollsMap.get(post.id) || null,
     }));
     
-    return NextResponse.json(postsWithPolls);
+    return NextResponse.json(postsWithPolls, {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'Pragma': 'no-cache',
+      },
+    });
   } catch (error) {
     console.error('Error fetching posts:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';

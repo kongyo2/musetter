@@ -24,14 +24,31 @@ export async function GET(
       return NextResponse.json([]);
     }
 
-    // プロフィール主がフォローしているユーザーを取得（相互判定用）
-    const profileFollowingResult = db.exec(
-      "SELECT following_id FROM follows WHERE follower_id = ?",
-      [userId]
-    );
-    const profileFollowingIds = new Set(
-      profileFollowingResult.length > 0 ? profileFollowingResult[0].values.map((v) => v[0]) : []
-    );
+    // 現在のユーザーとの相互判定用
+    let currentUserFollowingIds = new Set<number | string>();
+    let currentUserFollowerIds = new Set<number | string>();
+    
+    if (currentUserId) {
+      const parsedCurrentUserId = parseInt(currentUserId);
+      
+      // 現在のユーザーがフォローしているユーザー
+      const followingResult = db.exec(
+        "SELECT following_id FROM follows WHERE follower_id = ?",
+        [parsedCurrentUserId]
+      );
+      currentUserFollowingIds = new Set(
+        followingResult.length > 0 ? followingResult[0].values.map((v) => v[0] as number | string) : []
+      );
+      
+      // 現在のユーザーをフォローしているユーザー
+      const followerResult = db.exec(
+        "SELECT follower_id FROM follows WHERE following_id = ?",
+        [parsedCurrentUserId]
+      );
+      currentUserFollowerIds = new Set(
+        followerResult.length > 0 ? followerResult[0].values.map((v) => v[0] as number | string) : []
+      );
+    }
 
     const followers = result[0].values.map((row) => ({
       id: row[0],
@@ -39,23 +56,9 @@ export async function GET(
       display_name: row[2],
       avatar_url: row[3],
       bio: row[4],
-      isMutual: profileFollowingIds.has(row[0]), // 相互フォローかどうか
+      isFollowing: currentUserFollowingIds.has(row[0] as number | string),
+      isMutual: currentUserFollowingIds.has(row[0] as number | string) && currentUserFollowerIds.has(row[0] as number | string),
     }));
-
-    // 現在のユーザーがフォローしているか確認
-    if (currentUserId) {
-      const followingResult = db.exec(
-        "SELECT following_id FROM follows WHERE follower_id = ?",
-        [parseInt(currentUserId)]
-      );
-      const followingIds = new Set(
-        followingResult.length > 0 ? followingResult[0].values.map((v) => v[0]) : []
-      );
-
-      followers.forEach((user: any) => {
-        user.isFollowing = followingIds.has(user.id);
-      });
-    }
 
     return NextResponse.json(followers);
   } catch (error) {
