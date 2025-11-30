@@ -76,12 +76,16 @@ export default function AccountInfoPage() {
     try {
       const userId = localStorage.getItem("userId");
       
+      // 認証ヘッダーを構築
+      const accessToken = localStorage.getItem("accessToken");
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      
       const res = await fetch(`/api/users/${userId}`, {
         method: "PATCH",
-        headers: { 
-          "Content-Type": "application/json",
-          ...getAuthHeaders(),
-        },
+        headers,
         body: JSON.stringify({ username: newUsername }),
       });
       
