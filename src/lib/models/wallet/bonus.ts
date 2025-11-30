@@ -27,13 +27,10 @@ export async function hasDailyBonusClaimed(userId: number): Promise<boolean> {
   const db = await getDb();
   const today = getJSTToday();
   
-  // JSTの今日の開始時刻と終了時刻をUTCで計算
-  const todayStartUTC = new Date(`${today}T00:00:00+09:00`).toISOString();
-  const todayEndUTC = new Date(`${today}T23:59:59.999+09:00`).toISOString();
-  
+  // claimed_dateカラムで直接チェック（ユニーク制約と一致）
   const result = db.exec(
-    `SELECT id FROM daily_bonuses WHERE user_id = ? AND claimed_at >= ? AND claimed_at <= ?`,
-    [userId, todayStartUTC, todayEndUTC]
+    `SELECT id FROM daily_bonuses WHERE user_id = ? AND claimed_date = ?`,
+    [userId, today]
   );
   
   return result.length > 0 && result[0].values.length > 0;
@@ -68,13 +65,10 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
     
     try {
       // 今日のボーナスが受け取り済みかチェック（トランザクション内で再確認）
-      // JSTの今日の開始時刻と終了時刻をUTCで計算
-      const todayStartUTC = new Date(`${today}T00:00:00+09:00`).toISOString();
-      const todayEndUTC = new Date(`${today}T23:59:59.999+09:00`).toISOString();
-      
+      // claimed_dateカラムで直接チェック（ユニーク制約と一致）
       const alreadyClaimed = db.exec(
-        `SELECT id FROM daily_bonuses WHERE user_id = ? AND claimed_at >= ? AND claimed_at <= ?`,
-        [userId, todayStartUTC, todayEndUTC]
+        `SELECT id FROM daily_bonuses WHERE user_id = ? AND claimed_date = ?`,
+        [userId, today]
       );
       
       if (alreadyClaimed.length > 0 && alreadyClaimed[0].values.length > 0) {
@@ -106,30 +100,72 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
         amount = COIN_REWARDS.DAILY_LOGIN + (streak - 1) * COIN_REWARDS.DAILY_STREAK_BONUS;
       }
       
-      // ボーナス記録を先に挿入（重複防止のため）
+      // ボーナス記録を挿入（重複防止のため）
       // claimed_dateにユニーク制約があるため、同じ日に2回挿入しようとするとエラーになる
-      try {
-        db.run(
-          `INSERT INTO daily_bonuses (user_id, streak, amount, claimed_date) VALUES (?, ?, ?, ?)`,
-          [userId, streak, amount, today]
-        );
-      } catch (insertError) {
-        // ユニーク制約違反の場合は既に受け取り済み
+      // INSERT OR IGNOREを使用し、挿入が成功したかを確認する
+      db.run(
+        `INSERT OR IGNORE INTO daily_bonuses (user_id, streak, amount, claimed_date) VALUES (?, ?, ?, ?)`,
+        [userId, streak, amount, today]
+      );
+      
+      // 挿入が成功したか確認（changes()が0なら重複で挿入されなかった）
+      const changesResult = db.exec('SELECT changes()');
+      const rowsInserted = changesResult.length > 0 && changesResult[0].values.length > 0 
+        ? changesResult[0].values[0][0] as number 
+        : 0;
+      
+      if (rowsInserted === 0) {
+        // 挿入されなかった = 既に受け取り済み
         db.run('ROLLBACK');
         return { success: false, error: '本日のボーナスは既に受け取り済みです' };
       }
       
-      db.run('COMMIT');
-      
-      // コイン付与（トランザクション外で実行）
+      // コイン付与もトランザクション内で実行
       const description = streak > 1 ? `デイリーボーナス (${streak}日連続)` : 'デイリーボーナス (1日目)';
-      await addCoins(userId, amount, TRANSACTION_TYPES.DAILY_BONUS, description);
       
+      // ウォレット取得
+      const walletResult = db.exec(`SELECT * FROM wallets WHERE user_id = ?`, [userId]);
+      let currentBalance = 0;
+      
+      if (walletResult.length > 0 && walletResult[0].values.length > 0) {
+        const cols = walletResult[0].columns;
+        const balanceIdx = cols.indexOf('balance');
+        currentBalance = walletResult[0].values[0][balanceIdx] as number;
+      } else {
+        // ウォレットがない場合は作成
+        db.run(
+          `INSERT INTO wallets (user_id, balance, total_earned) VALUES (?, ?, ?)`,
+          [userId, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS]
+        );
+        currentBalance = COIN_REWARDS.SIGNUP_BONUS;
+      }
+      
+      const newBalance = currentBalance + amount;
+      
+      // ウォレット更新
+      db.run(
+        `UPDATE wallets SET balance = ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+        [newBalance, amount, userId]
+      );
+      
+      // 取引記録追加
+      db.run(
+        `INSERT INTO transactions (user_id, type, amount, balance_after, description)
+         VALUES (?, ?, ?, ?, ?)`,
+        [userId, TRANSACTION_TYPES.DAILY_BONUS, amount, newBalance, description]
+      );
+      
+      db.run('COMMIT');
       await saveDb();
+      
       return { success: true, amount, streak };
       
     } catch (error) {
-      db.run('ROLLBACK');
+      try {
+        db.run('ROLLBACK');
+      } catch {
+        // ロールバック失敗は無視
+      }
       throw error;
     }
   } finally {
