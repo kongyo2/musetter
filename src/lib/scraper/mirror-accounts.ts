@@ -249,7 +249,17 @@ export async function mirrorTweet(
         [mirrorAccount.sikotter_user_id, content, imageUrl, createdAt]
       );
       
-      const postResult = db.exec('SELECT last_insert_rowid()');
+      // 並行処理で正しいIDを取得するため、contentとcreated_atで特定
+      // last_insert_rowid()は同一接続内で共有されるため、並行処理では信頼できない
+      const postResult = db.exec(
+        `SELECT id FROM posts WHERE user_id = ? AND content = ? AND created_at = ? ORDER BY id DESC LIMIT 1`,
+        [mirrorAccount.sikotter_user_id, content, createdAt]
+      );
+      
+      if (postResult.length === 0 || postResult[0].values.length === 0) {
+        throw new Error('Failed to retrieve created post ID');
+      }
+      
       const postId = postResult[0].values[0][0] as number;
       
       // mirror_postsのsikotter_post_idを更新
