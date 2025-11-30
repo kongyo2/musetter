@@ -176,6 +176,9 @@ export async function isTweetMirrored(tweetId: string): Promise<boolean> {
   return result.length > 0 && result[0].values.length > 0;
 }
 
+// 処理中のツイートIDを追跡（並行処理での重複防止）
+const processingTweets = new Set<string>();
+
 // ツイートをSikotterに転載
 export async function mirrorTweet(
   mirrorAccount: MirrorAccount,
@@ -183,75 +186,96 @@ export async function mirrorTweet(
 ): Promise<number | null> {
   const db = await getDb();
   
+  // 既に処理中かチェック（メモリ上でのロック）
+  if (processingTweets.has(tweet.id)) {
+    return null;
+  }
+  
   // 既に転載済みかチェック
   if (await isTweetMirrored(tweet.id)) {
     return null;
   }
   
-  // 投稿内容を作成
-  let content = tweet.displayText;
+  // 処理中としてマーク
+  processingTweets.add(tweet.id);
   
-  // 元ツイートへのリンクを追加
-  content += `\n\n🔗 元ツイート: https://x.com/${tweet.userId}/status/${tweet.id}`;
-  
-  // メディアURLを抽出（image_urlカラムに保存）
-  let imageUrl: string | null = null;
-  if (tweet.media && tweet.media.length > 0) {
-    // mediaUrl または thumbnailImageUrl を使用
-    const mediaUrls: string[] = [];
-    for (const m of tweet.media) {
-      const url = m.mediaUrl || m.thumbnailImageUrl || m.url;
-      if (url && url.startsWith('http')) {
-        mediaUrls.push(url);
+  try {
+    // 投稿内容を作成
+    let content = tweet.displayText;
+    
+    // 元ツイートへのリンクを追加
+    content += `\n\n🔗 元ツイート: https://x.com/${tweet.userId}/status/${tweet.id}`;
+    
+    // メディアURLを抽出（image_urlカラムに保存）
+    let imageUrl: string | null = null;
+    if (tweet.media && tweet.media.length > 0) {
+      // mediaUrl または thumbnailImageUrl を使用
+      const mediaUrls: string[] = [];
+      for (const m of tweet.media) {
+        const url = m.mediaUrl || m.thumbnailImageUrl || m.url;
+        if (url && url.startsWith('http')) {
+          mediaUrls.push(url);
+        }
+      }
+      
+      if (mediaUrls.length > 0) {
+        // 複数画像はカンマ区切りで保存
+        imageUrl = mediaUrls.join(',');
       }
     }
     
-    if (mediaUrls.length > 0) {
-      // 複数画像はカンマ区切りで保存
-      imageUrl = mediaUrls.join(',');
+    // 投稿を作成
+    const createdAt = tweet.createdDateTime 
+      ? tweet.createdDateTime.toISOString() 
+      : new Date().toISOString();
+    
+    // トランザクションを使用
+    db.run('BEGIN IMMEDIATE');
+    
+    try {
+      // 先にmirror_postsに仮レコードを挿入して一意性を確保
+      // twitter_tweet_idにUNIQUE制約があるため、重複は自動的に防がれる
+      // sikotter_post_idは後で更新するため、一時的に0を設定
+      db.run(
+        `INSERT INTO mirror_posts (mirror_account_id, twitter_tweet_id, sikotter_post_id)
+         VALUES (?, ?, 0)`,
+        [mirrorAccount.id, tweet.id]
+      );
+      
+      // 投稿を作成
+      db.run(
+        `INSERT INTO posts (user_id, content, image_url, created_at, is_published)
+         VALUES (?, ?, ?, ?, 1)`,
+        [mirrorAccount.sikotter_user_id, content, imageUrl, createdAt]
+      );
+      
+      const postResult = db.exec('SELECT last_insert_rowid()');
+      const postId = postResult[0].values[0][0] as number;
+      
+      // mirror_postsのsikotter_post_idを更新
+      db.run(
+        `UPDATE mirror_posts SET sikotter_post_id = ? WHERE twitter_tweet_id = ?`,
+        [postId, tweet.id]
+      );
+      
+      // 最終同期情報を更新
+      db.run(
+        `UPDATE mirror_accounts SET last_tweet_id = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [tweet.id, mirrorAccount.id]
+      );
+      
+      db.run('COMMIT');
+      
+      await saveDb();
+      
+      return postId;
+    } catch (error) {
+      db.run('ROLLBACK');
+      throw error;
     }
-  }
-  
-  // 投稿を作成
-  const createdAt = tweet.createdDateTime 
-    ? tweet.createdDateTime.toISOString() 
-    : new Date().toISOString();
-  
-  // トランザクションを使用して、INSERTとlast_insert_rowid()の取得をアトミックに行う
-  // これにより、他のリクエストのINSERTが間に入ることを防ぐ
-  db.run('BEGIN IMMEDIATE');
-  
-  try {
-    db.run(
-      `INSERT INTO posts (user_id, content, image_url, created_at, is_published)
-       VALUES (?, ?, ?, ?, 1)`,
-      [mirrorAccount.sikotter_user_id, content, imageUrl, createdAt]
-    );
-    
-    const postResult = db.exec('SELECT last_insert_rowid()');
-    const postId = postResult[0].values[0][0] as number;
-    
-    // ミラー投稿を記録
-    db.run(
-      `INSERT INTO mirror_posts (mirror_account_id, twitter_tweet_id, sikotter_post_id)
-       VALUES (?, ?, ?)`,
-      [mirrorAccount.id, tweet.id, postId]
-    );
-    
-    // 最終同期情報を更新
-    db.run(
-      `UPDATE mirror_accounts SET last_tweet_id = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [tweet.id, mirrorAccount.id]
-    );
-    
-    db.run('COMMIT');
-    
-    await saveDb();
-    
-    return postId;
-  } catch (error) {
-    db.run('ROLLBACK');
-    throw error;
+  } finally {
+    // 処理完了後にマークを解除
+    processingTweets.delete(tweet.id);
   }
 }
 
