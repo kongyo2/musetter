@@ -5,6 +5,8 @@ import { PostCard } from "@/components/feed/PostCard";
 import { ProfileEditModal } from "./ProfileEditModal";
 import { ProfileHeader, ProfileTabs } from "./components";
 import { parseDbDate } from "@/lib/utils/date";
+import { useAuth } from "@/lib/context/AuthContext";
+import { AuthModal } from "@/app/AuthModal";
 
 interface User { id: number; username: string; display_name: string; avatar_url: string | null; header_url: string | null; bio: string | null; location: string | null; website: string | null; birth_date: string | null; is_verified?: number; created_at: string; }
 interface FollowStats { followingCount: number; followersCount: number; isFollowing: boolean; isFollowedBy?: boolean; }
@@ -14,6 +16,7 @@ interface Comment { id: number; post_id: number; user_id: number; content: strin
 
 export default function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = use(params);
+  const { user: authUser, isAuthenticated } = useAuth();
   const [user, setUser] = useState<User | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [replies, setReplies] = useState<Comment[]>([]);
@@ -28,6 +31,19 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authModalIsLogin, setAuthModalIsLogin] = useState(true);
+
+  // authUserが変わったらcurrentUserIdを更新
+  useEffect(() => {
+    if (authUser) {
+      setCurrentUserId(authUser.id);
+      setIsOwnProfile(authUser.username === username);
+    } else {
+      setCurrentUserId(null);
+      setIsOwnProfile(false);
+    }
+  }, [authUser, username]);
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -45,8 +61,8 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         }
         
         setUser(foundUser);
-        const currentUsername = localStorage.getItem("username");
-        const storedUserId = localStorage.getItem("userId");
+        const currentUsername = authUser?.username || localStorage.getItem("username");
+        const storedUserId = authUser?.id?.toString() || localStorage.getItem("userId");
         setIsOwnProfile(currentUsername === username);
         if (storedUserId) setCurrentUserId(parseInt(storedUserId));
         
@@ -107,33 +123,118 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   }, [activeTab, user, replies.length, likedPosts.length]);
 
   const handleFollow = async () => {
-    if (!user || !currentUserId) return;
+    console.log("handleFollow called", { user: user?.id, isAuthenticated, currentUserId, isFollowLoading });
+    if (!user) return;
+    // ログインしていない場合はログインモーダルを表示
+    if (!isAuthenticated || !currentUserId) {
+      console.log("Not authenticated, showing auth modal");
+      setAuthModalIsLogin(true);
+      setShowAuthModal(true);
+      return;
+    }
+    // 既にローディング中なら何もしない
+    if (isFollowLoading) {
+      console.log("Already loading, skipping");
+      return;
+    }
+    
+    // トークンを直接localStorageから取得（getAuthHeadersのstale closure問題を回避）
+    const token = localStorage.getItem("accessToken");
+    console.log("Token from localStorage:", token ? "exists" : "missing");
+    if (!token) {
+      // トークンがない場合は再ログインを促す
+      console.log("No token, showing auth modal");
+      setAuthModalIsLogin(true);
+      setShowAuthModal(true);
+      return;
+    }
+    
+    // CSRFトークンも取得
+    const csrfToken = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("csrfToken="))
+      ?.split("=")[1];
+    
     setIsFollowLoading(true);
     try {
-      const accessToken = localStorage.getItem("accessToken");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-      const response = await fetch(`/api/users/${user.id}/follow`, { method: "POST", headers });
-      if (response.ok) {
-        const data = await response.json();
-        setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: true });
+      const headers: Record<string, string> = { 
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      };
+      if (csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
       }
-    } catch { /* ignore */ } finally { setIsFollowLoading(false); }
+      console.log("Follow request headers:", Object.keys(headers));
+      const response = await fetch(`/api/users/${user.id}/follow`, { method: "POST", headers });
+      console.log("Follow response status:", response.status);
+      const data = await response.json();
+      console.log("Follow response data:", data);
+      if (response.ok) {
+        setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: true });
+      } else if (response.status === 401) {
+        // 認証エラーの場合は再ログインを促す
+        console.log("401 error, showing auth modal");
+        setAuthModalIsLogin(true);
+        setShowAuthModal(true);
+      } else {
+        console.error("Follow failed:", data.error);
+        alert(data.error || "フォローに失敗しました");
+      }
+    } catch (e) {
+      console.error("Follow error:", e);
+      alert("ネットワークエラーが発生しました。再度お試しください。");
+    } finally { setIsFollowLoading(false); }
   };
 
   const handleUnfollow = async () => {
-    if (!user || !currentUserId) return;
+    if (!user) return;
+    // ログインしていない場合はログインモーダルを表示
+    if (!isAuthenticated || !currentUserId) {
+      setAuthModalIsLogin(true);
+      setShowAuthModal(true);
+      return;
+    }
+    // 既にローディング中なら何もしない
+    if (isFollowLoading) return;
+    
+    // トークンを直接localStorageから取得
+    const token = localStorage.getItem("accessToken");
+    if (!token) {
+      setAuthModalIsLogin(true);
+      setShowAuthModal(true);
+      return;
+    }
+    
+    // CSRFトークンも取得
+    const csrfToken = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("csrfToken="))
+      ?.split("=")[1];
+    
     setIsFollowLoading(true);
     try {
-      const accessToken = localStorage.getItem("accessToken");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-      const response = await fetch(`/api/users/${user.id}/follow`, { method: "DELETE", headers });
-      if (response.ok) {
-        const data = await response.json();
-        setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: false });
+      const headers: Record<string, string> = { 
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      };
+      if (csrfToken) {
+        headers["X-CSRF-Token"] = csrfToken;
       }
-    } catch { /* ignore */ } finally { setIsFollowLoading(false); }
+      const response = await fetch(`/api/users/${user.id}/follow`, { method: "DELETE", headers });
+      const data = await response.json();
+      if (response.ok) {
+        setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: false });
+      } else if (response.status === 401) {
+        setAuthModalIsLogin(true);
+        setShowAuthModal(true);
+      } else {
+        console.error("Unfollow failed:", data.error);
+        alert(data.error || "フォロー解除に失敗しました");
+      }
+    } catch (e) {
+      console.error("Unfollow error:", e);
+      alert("ネットワークエラーが発生しました。再度お試しください。");
+    } finally { setIsFollowLoading(false); }
   };
 
   const handleMute = async () => {
@@ -183,6 +284,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
   return (
     <div className="min-h-screen bg-background">
+      {showAuthModal && <AuthModal isLogin={authModalIsLogin} onClose={() => setShowAuthModal(false)} onToggleMode={() => setAuthModalIsLogin(!authModalIsLogin)} />}
       {showEditModal && <ProfileEditModal user={user} onClose={() => setShowEditModal(false)} onSave={handleProfileUpdate} />}
       <ProfileHeader user={user} postsCount={posts.length} followStats={followStats} isOwnProfile={isOwnProfile} currentUserId={currentUserId} isMuted={isMuted} isBlocked={isBlocked} showMoreMenu={showMoreMenu} setShowMoreMenu={setShowMoreMenu} onFollow={handleFollow} onUnfollow={handleUnfollow} onEdit={() => setShowEditModal(true)} onMute={handleMute} onBlock={handleBlock} onReport={handleReport} isFollowLoading={isFollowLoading} />
       <ProfileTabs activeTab={activeTab} setActiveTab={setActiveTab} />

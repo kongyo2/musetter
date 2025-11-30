@@ -54,6 +54,7 @@ export async function POST(
     // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
+      console.log("Follow API: 認証失敗 - トークンなしまたは無効");
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
@@ -67,6 +68,7 @@ export async function POST(
     // レート制限チェック
     const rateLimit = checkRateLimit(`follow:${authUser.userId}`, rateLimitPresets.engagement);
     if (!rateLimit.allowed) {
+      console.log("Follow API: レート制限 - userId:", authUser.userId);
       return NextResponse.json(
         { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
         { status: 429 }
@@ -87,7 +89,19 @@ export async function POST(
       return NextResponse.json({ error: "自分自身をフォローすることはできません" }, { status: 400 });
     }
 
-    await followUser(followerId, targetUserId);
+    const result = await followUser(followerId, targetUserId);
+    console.log("Follow API: followUser result:", result, "follower:", followerId, "target:", targetUserId);
+    
+    if (!result) {
+      // 既にフォロー済みの場合
+      const stats = await getFollowStats(targetUserId);
+      return NextResponse.json({
+        success: true,
+        ...stats,
+        isFollowing: true,
+        message: "既にフォロー済みです"
+      });
+    }
     
     // フォロー通知を送る
     await createNotification(targetUserId, followerId, "follow");

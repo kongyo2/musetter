@@ -127,7 +127,7 @@ export default function ExplorePage() {
                   </span>
                 </button>
               );
-            }))
+            })
           )}
         </div>
       </main>

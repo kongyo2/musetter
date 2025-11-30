@@ -229,6 +229,23 @@ export async function GET(
       user[col] = row[idx];
     });
 
+    // フォロー数・フォロワー数を取得
+    const followingResult = db.exec(
+      "SELECT COUNT(*) as count FROM follows WHERE follower_id = ?",
+      [userId]
+    );
+    const followersResult = db.exec(
+      "SELECT COUNT(*) as count FROM follows WHERE following_id = ?",
+      [userId]
+    );
+    
+    user.following_count = followingResult.length > 0 && followingResult[0].values.length > 0 
+      ? followingResult[0].values[0][0] 
+      : 0;
+    user.followers_count = followersResult.length > 0 && followersResult[0].values.length > 0 
+      ? followersResult[0].values[0][0] 
+      : 0;
+
     // キャッシュを更新
     userCache.set(userId, { data: user, timestamp: now });
     

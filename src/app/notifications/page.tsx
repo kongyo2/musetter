@@ -98,9 +98,17 @@ export default function NotificationsPage() {
           });
         }
       } else if (res.status === 401 || res.status === 403) {
-        // 認証エラーの場合、ローカルストレージをクリアしてログインページへ
+        // 認証エラーの場合、リトライ（トークンリフレッシュ待ち）
         console.error("Authentication error:", res.status);
-        setCurrentUserId(null);
+        // 一度だけリトライ
+        if (pageNum === 1) {
+          setTimeout(() => {
+            const newToken = localStorage.getItem("accessToken");
+            if (newToken) {
+              fetchNotifications(userId, 1);
+            }
+          }, 1000);
+        }
       }
     } catch (error) {
       console.error("Failed to fetch notifications:", error);
@@ -111,13 +119,32 @@ export default function NotificationsPage() {
   }, []);
 
   useEffect(() => {
-    const userId = localStorage.getItem("userId");
-    if (userId) {
-      setCurrentUserId(userId);
-      fetchNotifications(userId, 1);
-    } else {
-      setLoading(false);
-    }
+    // 少し遅延させてlocalStorageの値が確実に読み込まれるようにする
+    const checkAuth = () => {
+      const userId = localStorage.getItem("userId");
+      if (userId) {
+        setCurrentUserId(userId);
+        fetchNotifications(userId, 1);
+      } else {
+        setLoading(false);
+      }
+    };
+    
+    // 即座にチェック
+    checkAuth();
+    
+    // 念のため少し遅延してもう一度チェック（トークンリフレッシュ待ち）
+    const timeout = setTimeout(() => {
+      if (!currentUserId) {
+        const userId = localStorage.getItem("userId");
+        if (userId && !currentUserId) {
+          setCurrentUserId(userId);
+          fetchNotifications(userId, 1);
+        }
+      }
+    }, 500);
+    
+    return () => clearTimeout(timeout);
   }, [fetchNotifications]);
 
   useEffect(() => {

@@ -61,8 +61,13 @@ export default function MessagesPage() {
   const handleStartConversation = async (targetUserId: number) => {
     if (!currentUserId) return;
     try {
-      const csrfToken = localStorage.getItem("csrfToken") || "";
-      const res = await fetch("/api/messages", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify({ userId: currentUserId, targetUserId }) });
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1] || "";
+      const accessToken = localStorage.getItem("accessToken") || "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      
+      const res = await fetch("/api/messages", { method: "POST", headers, body: JSON.stringify({ userId: currentUserId, targetUserId }) });
       if (res.ok) {
         const data = await res.json();
         const conversationId = data.id || data.conversationId;
@@ -70,8 +75,11 @@ export default function MessagesPage() {
         fetchConversations(currentUserId.toString());
         setSelectedConversation({ id: conversationId, participants: [{ id: targetUserId }] } as Conversation);
         fetchMessages(conversationId);
+      } else {
+        const errorData = await res.json().catch(() => ({}));
+        console.error("Failed to start conversation:", errorData);
       }
-    } catch { /* ignore */ }
+    } catch (error) { console.error("Error starting conversation:", error); }
   };
 
   const fetchMessages = async (conversationId: number) => {
@@ -115,8 +123,13 @@ export default function MessagesPage() {
   const handleCreateGroup = async () => {
     if (!currentUserId || selectedGroupMembers.length < 2) return;
     try {
-      const csrfToken = localStorage.getItem("csrfToken") || "";
-      const res = await fetch("/api/messages", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify({ userId: currentUserId, isGroup: true, groupName: groupName || `グループ(${selectedGroupMembers.length + 1}人)`, memberIds: selectedGroupMembers.map((m) => m.id) }) });
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1] || "";
+      const accessToken = localStorage.getItem("accessToken") || "";
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      
+      const res = await fetch("/api/messages", { method: "POST", headers, body: JSON.stringify({ userId: currentUserId, isGroup: true, groupName: groupName || `グループ(${selectedGroupMembers.length + 1}人)`, memberIds: selectedGroupMembers.map((m) => m.id) }) });
       if (res.ok) { setShowNewGroupModal(false); setGroupName(""); setSelectedGroupMembers([]); fetchConversations(currentUserId.toString()); }
     } catch { /* ignore */ }
   };

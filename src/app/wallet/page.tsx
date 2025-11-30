@@ -56,7 +56,7 @@ interface Bet {
 }
 
 export default function WalletPage() {
-  const { user, isLoading: authLoading, getAuthHeaders } = useAuth();
+  const { user, isLoading: authLoading, getAuthHeaders, accessToken } = useAuth();
   const router = useRouter();
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -65,27 +65,46 @@ export default function WalletPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<WalletTab>('overview');
   const [dailyBonusClaimed, setDailyBonusClaimed] = useState(false);
+  const [dataFetched, setDataFetched] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !user) router.push('/');
   }, [user, authLoading, router]);
 
   useEffect(() => {
-    if (user) {
+    // ユーザーがいて、まだデータを取得していない場合にフェッチ
+    if (user && !dataFetched) {
+      setDataFetched(true);
       fetchWallet();
       fetchTransactions();
       fetchRanking();
       fetchBets();
     }
-  }, [user]);
+  }, [user, dataFetched]);
+  
+  // accessTokenが更新されたら再フェッチ（初回ロード時にトークンが遅れて設定される場合）
+  useEffect(() => {
+    if (user && accessToken && wallet === null) {
+      fetchWallet();
+      fetchRanking();
+    }
+  }, [accessToken]);
 
   const fetchWallet = async () => {
     try {
-      const res = await fetch('/api/wallet', { headers: getAuthHeaders() });
+      const headers = getAuthHeaders();
+      // 認証ヘッダーがない場合は少し待ってリトライ
+      if (!headers['Authorization']) {
+        setTimeout(() => fetchWallet(), 500);
+        return;
+      }
+      const res = await fetch('/api/wallet', { headers });
+      const data = await res.json();
       if (res.ok) {
-        const data = await res.json();
         setWallet(data.wallet);
         setDailyBonusClaimed(data.dailyBonusClaimed || false);
+      } else {
+        console.error('Wallet API error:', data.error);
       }
     } catch (error) {
       console.error('Failed to fetch wallet:', error);
@@ -105,8 +124,18 @@ export default function WalletPage() {
 
   const fetchRanking = async () => {
     try {
-      const res = await fetch('/api/wallet?action=ranking&limit=10', { headers: getAuthHeaders() });
-      if (res.ok) setRanking((await res.json()).ranking);
+      const headers = getAuthHeaders();
+      if (!headers['Authorization']) {
+        setTimeout(() => fetchRanking(), 500);
+        return;
+      }
+      const res = await fetch('/api/wallet?action=ranking&limit=10', { headers });
+      const data = await res.json();
+      if (res.ok) {
+        setRanking(data.ranking || []);
+      } else {
+        console.error('Ranking API error:', data.error);
+      }
     } catch (error) {
       console.error('Failed to fetch ranking:', error);
     }
@@ -184,7 +213,7 @@ export default function WalletPage() {
         <MobileHeader title="ヒカマコイン" />
         <WalletHeader />
         
-        {wallet && (
+        {wallet ? (
           <BalanceCard
             balance={wallet.balance}
             totalEarned={wallet.total_earned}
@@ -192,6 +221,12 @@ export default function WalletPage() {
             dailyBonusClaimed={dailyBonusClaimed}
             onClaimBonus={claimDailyBonus}
           />
+        ) : (
+          <div className="p-4">
+            <div className="bg-secondary/50 rounded-2xl p-6 text-center text-muted-foreground">
+              ウォレット情報を読み込み中...
+            </div>
+          </div>
         )}
 
         <WalletTabs activeTab={activeTab} onTabChange={setActiveTab} />

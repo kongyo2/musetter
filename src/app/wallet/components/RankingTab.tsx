@@ -15,6 +15,14 @@ interface RankingTabProps {
 }
 
 export function RankingTab({ ranking }: RankingTabProps) {
+  if (!ranking || ranking.length === 0) {
+    return (
+      <div className="text-center py-8 text-muted-foreground">
+        <p>ランキングデータがありません</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2">
       {ranking.map((rankUser, index) => (
