@@ -61,20 +61,24 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
   const today = getJSTToday();
   
   try {
-    // まず今日のボーナスを先に挿入を試みる（ユニーク制約で重複防止）
+    // 先に今日のボーナスが既に受け取り済みかチェック
+    const existingBonus = db.exec(
+      `SELECT id FROM daily_bonuses WHERE user_id = ? AND claimed_date = ?`,
+      [userId, today]
+    );
+    
+    if (existingBonus.length > 0 && existingBonus[0].values.length > 0) {
+      return { success: false, error: '本日のボーナスは既に受け取り済みです' };
+    }
+    
+    // 今日のボーナスを挿入（ユニーク制約で重複防止）
     // streak=1, amount=基本額で仮挿入し、後で更新する
     const baseAmount = COIN_REWARDS.DAILY_LOGIN;
     
     db.run(
-      `INSERT OR IGNORE INTO daily_bonuses (user_id, streak, amount, claimed_date) VALUES (?, 1, ?, ?)`,
+      `INSERT INTO daily_bonuses (user_id, streak, amount, claimed_date) VALUES (?, 1, ?, ?)`,
       [userId, baseAmount, today]
     );
-    
-    // 挿入が成功したか確認（0なら重複で挿入されなかった）
-    const rowsModified = db.getRowsModified();
-    if (rowsModified === 0) {
-      return { success: false, error: '本日のボーナスは既に受け取り済みです' };
-    }
     
     // 挿入成功 - 連続ログイン日数を計算して更新
     const yesterdayStr = getJSTYesterday();
