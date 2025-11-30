@@ -21,6 +21,15 @@ function AuthPageContent() {
     const modal = searchParams.get("modal");
     const verified = searchParams.get("verified");
     const verifyError = searchParams.get("verify_error");
+    const refCode = searchParams.get("ref");
+
+    // 招待コードを保存
+    if (refCode) {
+      sessionStorage.setItem("inviteCode", refCode.toUpperCase());
+      // 新規登録モーダルを開く
+      setIsLogin(false);
+      setShowModal(true);
+    }
 
     // メール認証成功
     if (verified === "true") {

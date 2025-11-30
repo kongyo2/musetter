@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { ToastProvider, KeyboardShortcuts } from "@/components/common";
+import { ToastProvider, KeyboardShortcuts, DebugConsole } from "@/components/common";
 import { AuthProvider } from "@/lib/context/AuthContext";
 
 const geistSans = Geist({
@@ -128,6 +128,7 @@ export default function RootLayout({
           <ToastProvider>
             <KeyboardShortcuts />
             {children}
+            <DebugConsole />
           </ToastProvider>
         </AuthProvider>
       </body>

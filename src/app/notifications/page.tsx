@@ -77,7 +77,10 @@ export default function NotificationsPage() {
       if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
       
+      console.log("fetchNotifications - userId:", userId, "hasToken:", !!accessToken);
+      
       const res = await fetch(`/api/notifications?userId=${userId}&page=${pageNum}&limit=${ITEMS_PER_PAGE}`, { headers });
+      console.log("fetchNotifications - response status:", res.status);
       
       if (res.ok) {
         const data = await res.json();

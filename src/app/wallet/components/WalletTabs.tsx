@@ -1,6 +1,6 @@
 'use client';
 
-export type WalletTab = 'overview' | 'history' | 'bets' | 'ranking' | 'transfer';
+export type WalletTab = 'overview' | 'history' | 'bets' | 'ranking' | 'transfer' | 'invite';
 
 interface WalletTabsProps {
   activeTab: WalletTab;
@@ -13,6 +13,7 @@ const TABS: { id: WalletTab; label: string }[] = [
   { id: 'bets', label: 'ベット' },
   { id: 'ranking', label: 'ランキング' },
   { id: 'transfer', label: '送金' },
+  { id: 'invite', label: '招待' },
 ];
 
 export function WalletTabs({ activeTab, onTabChange }: WalletTabsProps) {

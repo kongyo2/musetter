@@ -17,6 +17,7 @@ import {
   BetsTab,
   RankingTab,
   TransferTab,
+  InviteTab,
 } from './components';
 
 interface Wallet {
@@ -84,27 +85,43 @@ export default function WalletPage() {
   
   // accessTokenが更新されたら再フェッチ（初回ロード時にトークンが遅れて設定される場合）
   useEffect(() => {
-    if (user && accessToken && wallet === null) {
-      fetchWallet();
-      fetchRanking();
+    if (user && accessToken) {
+      if (wallet === null) {
+        fetchWallet();
+      }
+      if (ranking.length === 0) {
+        fetchRanking();
+      }
     }
   }, [accessToken]);
 
-  const fetchWallet = async () => {
+  const fetchWallet = async (retryCount = 0) => {
     try {
       const headers = getAuthHeaders();
+      console.log('fetchWallet called, retryCount:', retryCount, 'hasAuth:', !!headers['Authorization']);
       // 認証ヘッダーがない場合は少し待ってリトライ
+      if (!headers['Authorization'] && retryCount < 5) {
+        setTimeout(() => fetchWallet(retryCount + 1), 500);
+        return;
+      }
       if (!headers['Authorization']) {
-        setTimeout(() => fetchWallet(), 500);
+        console.error('No auth header after retries');
+        setLoading(false);
         return;
       }
       const res = await fetch('/api/wallet', { headers });
       const data = await res.json();
+      console.log('Wallet API response:', res.status, data);
       if (res.ok) {
         setWallet(data.wallet);
         setDailyBonusClaimed(data.dailyBonusClaimed || false);
       } else {
         console.error('Wallet API error:', data.error);
+        // 認証エラーの場合、リトライ
+        if (res.status === 401 && retryCount < 5) {
+          setTimeout(() => fetchWallet(retryCount + 1), 1000);
+          return;
+        }
       }
     } catch (error) {
       console.error('Failed to fetch wallet:', error);
@@ -122,19 +139,25 @@ export default function WalletPage() {
     }
   };
 
-  const fetchRanking = async () => {
+  const fetchRanking = async (retryCount = 0) => {
     try {
       const headers = getAuthHeaders();
-      if (!headers['Authorization']) {
-        setTimeout(() => fetchRanking(), 500);
+      console.log('fetchRanking called, retryCount:', retryCount, 'hasAuth:', !!headers['Authorization']);
+      if (!headers['Authorization'] && retryCount < 3) {
+        setTimeout(() => fetchRanking(retryCount + 1), 500);
         return;
       }
       const res = await fetch('/api/wallet?action=ranking&limit=10', { headers });
       const data = await res.json();
+      console.log('Ranking API response:', res.status, data);
       if (res.ok) {
         setRanking(data.ranking || []);
       } else {
         console.error('Ranking API error:', data.error);
+        // 認証エラーの場合、リトライ
+        if (res.status === 401 && retryCount < 3) {
+          setTimeout(() => fetchRanking(retryCount + 1), 1000);
+        }
       }
     } catch (error) {
       console.error('Failed to fetch ranking:', error);
@@ -237,6 +260,7 @@ export default function WalletPage() {
           {activeTab === 'bets' && <BetsTab bets={bets} />}
           {activeTab === 'ranking' && <RankingTab ranking={ranking} />}
           {activeTab === 'transfer' && <TransferTab onTransfer={handleTransfer} />}
+          {activeTab === 'invite' && <InviteTab />}
         </div>
       </main>
       <RightSidebar />

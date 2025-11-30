@@ -31,6 +31,12 @@ if (typeof window !== 'undefined') {
     // リロード時は常に強制リフレッシュ（フラグを直接設定）
     initialForceRefresh = true;
     sessionStorage.setItem('feedLoadTime', String(pageLoadTime));
+    
+    // プロフィール更新フラグをチェックしてクリア
+    const profileUpdated = localStorage.getItem('profileUpdated');
+    if (profileUpdated) {
+        localStorage.removeItem('profileUpdated');
+    }
 }
 
 export function Feed() {
@@ -192,6 +198,34 @@ export function Feed() {
         }
     }, [activeTab, showMirrorPosts]);
 
+    // プロフィール更新を検知してキャッシュをクリア
+    useEffect(() => {
+        const handleStorageChange = (e: StorageEvent) => {
+            if (e.key === 'profileUpdated' && e.newValue) {
+                postsLocalCache.clear();
+                fetchPosts(1, false, true);
+            }
+        };
+        
+        // 同一タブでの変更も検知（storageイベントは他タブのみ）
+        const checkProfileUpdate = () => {
+            const profileUpdated = localStorage.getItem('profileUpdated');
+            if (profileUpdated) {
+                localStorage.removeItem('profileUpdated');
+                postsLocalCache.clear();
+                fetchPosts(1, false, true);
+            }
+        };
+        
+        window.addEventListener('storage', handleStorageChange);
+        // フォーカス時にもチェック（同一タブでプロフィール編集後に戻ってきた場合）
+        window.addEventListener('focus', checkProfileUpdate);
+        
+        return () => {
+            window.removeEventListener('storage', handleStorageChange);
+            window.removeEventListener('focus', checkProfileUpdate);
+        };
+    }, [fetchPosts]);
 
     // タブ変更時のリフレッシュ用カウンター
     const [refreshCounter, setRefreshCounter] = useState(0);

@@ -129,9 +129,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             avatarUrl: data.avatar_url,
             email: data.email,
           });
-          // localStorageも更新
+          // localStorageも更新（プロフィールリンクで使用）
+          localStorage.setItem("username", data.username);
+          localStorage.setItem("displayName", data.display_name || data.username);
           if (data.avatar_url) {
             localStorage.setItem("avatarUrl", data.avatar_url);
+            sessionStorage.setItem("user_avatar", data.avatar_url);
           }
         } else if (res.status === 404) {
           // ユーザーが見つからない場合のみログアウト

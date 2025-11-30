@@ -94,11 +94,19 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           ? `${birthYear}-${birthMonth.padStart(2, "0")}-${birthDay.padStart(2, "0")}`
           : null;
 
+        // 招待コードを取得
+        const inviteCode = sessionStorage.getItem("inviteCode");
+
         const response = await fetch("/api/auth/signup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: contact, password, username: handle, displayName, birthDate }),
+          body: JSON.stringify({ email: contact, password, username: handle, displayName, birthDate, inviteCode }),
         });
+
+        // 招待コードを使用したらクリア
+        if (inviteCode) {
+          sessionStorage.removeItem("inviteCode");
+        }
 
         const result = await response.json().catch(() => ({ error: "サーバーからの応答が不正です" }));
 

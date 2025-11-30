@@ -31,13 +31,18 @@ export function NewDMModal({ query, setQuery, results, onSearch, onSelect, onClo
         </div>
         <div className="flex-1 overflow-y-auto">
           {results.map((user) => (
-            <div key={user.id} onClick={() => onSelect(user.id)} className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/50 cursor-pointer">
+            <button
+              key={user.id}
+              type="button"
+              onClick={() => onSelect(user.id)}
+              className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/50 cursor-pointer w-full text-left"
+            >
               <img src={user.avatar_url || "/default-avatar.png"} alt="" className="h-10 w-10 rounded-full object-cover" />
               <div className="flex-1 min-w-0">
-                <span className="font-bold">{user.display_name}</span>
+                <span className="font-bold block">{user.display_name}</span>
                 <p className="text-muted-foreground text-sm">@{user.username}</p>
               </div>
-            </div>
+            </button>
           ))}
           {query && results.length === 0 && <div className="p-8 text-center text-muted-foreground">ユーザーが見つかりません</div>}
           {!query && <div className="p-8 text-center text-muted-foreground">メッセージを送りたいユーザーを検索してください</div>}

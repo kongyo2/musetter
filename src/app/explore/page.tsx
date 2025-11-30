@@ -99,35 +99,39 @@ export default function ExplorePage() {
               <div className="text-muted-foreground">トレンドがありません</div>
             </div>
           ) : (
-            trends.map((trend, index) => {
-              const handleTrendClick = () => {
-                router.push(`/search?q=${encodeURIComponent(trend.title)}`);
-              };
-              return (
-                <button
-                  key={trend.id || index}
-                  type="button"
-                  onClick={handleTrendClick}
-                  className="w-full text-left px-4 py-3 hover:bg-secondary/50 active:bg-secondary/70 transition-colors cursor-pointer flex items-start justify-between border-b border-border"
+            trends.map((trend, index) => (
+              <div
+                key={trend.id || index}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  console.log("Trend clicked:", trend.title);
+                  router.push(`/search?q=${encodeURIComponent(trend.title)}`);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    router.push(`/search?q=${encodeURIComponent(trend.title)}`);
+                  }
+                }}
+                className="w-full text-left px-4 py-3 hover:bg-secondary/50 active:bg-secondary/70 transition-colors cursor-pointer flex items-start justify-between border-b border-border"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="text-muted-foreground text-[13px]">{trend.category}</p>
+                  <p className="text-foreground font-bold text-[15px]">{trend.title}</p>
+                  {trend.posts && <p className="text-muted-foreground text-[13px]">{trend.posts}</p>}
+                </div>
+                <span
+                  role="button"
+                  tabIndex={-1}
+                  className="p-2 rounded-full hover:bg-primary/10 hover:text-primary transition-colors text-muted-foreground flex-shrink-0"
+                  aria-label="その他"
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
                 >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-muted-foreground text-[13px]">{trend.category}</p>
-                    <p className="text-foreground font-bold text-[15px]">{trend.title}</p>
-                    {trend.posts && <p className="text-muted-foreground text-[13px]">{trend.posts}</p>}
-                  </div>
-                  <span
-                    role="button"
-                    tabIndex={-1}
-                    className="p-2 rounded-full hover:bg-primary/10 hover:text-primary transition-colors text-muted-foreground flex-shrink-0"
-                    aria-label="その他"
-                    onClick={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => e.stopPropagation()}
-                  >
-                    <MoreHorizontal className="h-5 w-5" />
-                  </span>
-                </button>
-              );
-            })
+                  <MoreHorizontal className="h-5 w-5" />
+                </span>
+              </div>
+            ))
           )}
         </div>
       </main>

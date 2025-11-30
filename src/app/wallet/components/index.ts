@@ -6,3 +6,4 @@ export { HistoryTab } from './HistoryTab';
 export { BetsTab } from './BetsTab';
 export { RankingTab } from './RankingTab';
 export { TransferTab } from './TransferTab';
+export { InviteTab } from './InviteTab';

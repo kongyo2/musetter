@@ -45,6 +45,9 @@ next-env.d.ts
 *.db-shm
 *.db-wal
 
+# Logs
+/logs
+
 # User uploaded files (keep directory structure)
 /public/uploads/avatar/*
 /public/uploads/header/*

@@ -6,12 +6,13 @@ import { verifyAccessToken } from "@/lib/middleware/auth";
 export async function GET(request: NextRequest) {
   // JWTトークンから認証済みユーザーを取得
   const authUser = await verifyAccessToken(request);
+  
+  const { searchParams } = new URL(request.url);
+  const userId = searchParams.get("userId");
+  
   if (!authUser) {
     return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
   }
-
-  const { searchParams } = new URL(request.url);
-  const userId = searchParams.get("userId");
 
   // 認証済みユーザーと一致するか確認
   if (!userId || parseInt(userId) !== authUser.userId) {
@@ -48,8 +49,8 @@ export async function GET(request: NextRequest) {
     }
 
     const columns = result[0].columns;
-    const notifications = result[0].values.map((row: any) => {
-      const notification: any = {};
+    const notifications = result[0].values.map((row: unknown[]) => {
+      const notification: Record<string, unknown> = {};
       columns.forEach((col: string, idx: number) => {
         notification[col] = row[idx];
       });
@@ -58,8 +59,8 @@ export async function GET(request: NextRequest) {
 
     // グループ化が有効な場合、同じ投稿への同じタイプの通知をまとめる
     if (grouped) {
-      const groupedNotifications: any[] = [];
-      const groupMap = new Map<string, any>();
+      const groupedNotifications: Record<string, unknown>[] = [];
+      const groupMap = new Map<string, Record<string, unknown>>();
 
       for (const notif of notifications) {
         // フォロー通知はグループ化しない
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
         const key = `${notif.type}-${notif.post_id || "null"}`;
         
         if (groupMap.has(key)) {
-          const existing = groupMap.get(key);
+          const existing = groupMap.get(key)!;
           if (!existing.grouped_actors) {
             existing.grouped_actors = [{
               id: existing.actor_id,
@@ -82,17 +83,18 @@ export async function GET(request: NextRequest) {
             existing.grouped_count = 1;
           }
           // 同じアクターは追加しない
-          if (!existing.grouped_actors.some((a: any) => a.id === notif.actor_id)) {
-            existing.grouped_actors.push({
+          const actors = existing.grouped_actors as Array<{ id: unknown }>;
+          if (!actors.some((a) => a.id === notif.actor_id)) {
+            actors.push({
               id: notif.actor_id,
               username: notif.actor_username,
               display_name: notif.actor_display_name,
               avatar_url: notif.actor_avatar_url,
             });
-            existing.grouped_count++;
+            existing.grouped_count = (existing.grouped_count as number) + 1;
           }
           // 最新の日時を保持
-          if (new Date(notif.created_at) > new Date(existing.created_at)) {
+          if (new Date(notif.created_at as string) > new Date(existing.created_at as string)) {
             existing.created_at = notif.created_at;
           }
           // 未読があれば未読に
@@ -101,7 +103,7 @@ export async function GET(request: NextRequest) {
           }
         } else {
           groupMap.set(key, { ...notif });
-          groupedNotifications.push(groupMap.get(key));
+          groupedNotifications.push(groupMap.get(key)!);
         }
       }
 

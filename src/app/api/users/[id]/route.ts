@@ -3,9 +3,9 @@ import { getDb, saveDb } from "@/lib/db";
 import { isValidDisplayName, isValidUrl, isValidUsername, sanitizeContent } from "@/lib/sanitize";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 
-// ユーザーキャッシュ（30秒間有効）
+// ユーザーキャッシュ（10秒間有効）- プロフィール更新の反映を早くするため短縮
 const userCache = new Map<number, { data: Record<string, unknown>; timestamp: number }>();
-const USER_CACHE_TTL = 30 * 1000;
+const USER_CACHE_TTL = 10 * 1000;
 
 // 数値IDの検証ヘルパー
 function validateId(id: string): number | null {

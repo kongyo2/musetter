@@ -5,7 +5,7 @@ import { existsSync } from "fs";
 import crypto from "crypto";
 
 // 許可されたアップロードタイプ
-const ALLOWED_TYPES = ["avatar", "header", "post"] as const;
+const ALLOWED_TYPES = ["avatar", "header", "post", "message", "list", "ad"] as const;
 type UploadType = (typeof ALLOWED_TYPES)[number];
 
 // 許可されたMIMEタイプと拡張子（画像と動画）

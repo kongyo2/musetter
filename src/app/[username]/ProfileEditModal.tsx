@@ -81,9 +81,11 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
       } else {
         const data = await response.json();
         console.error("Upload error:", data.error);
+        alert(`アップロードエラー: ${data.error || "不明なエラー"}`);
       }
     } catch (error) {
       console.error("Upload error:", error);
+      alert("アップロード中にエラーが発生しました");
     } finally {
       setIsUploading(false);
     }
@@ -119,7 +121,9 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
       });
 
       if (response.ok) {
-        onSave({
+        const data = await response.json();
+        // APIから返された最新のユーザー情報を使用
+        const updatedUser = data.user || {
           display_name: editName,
           bio: editBio,
           avatar_url: editAvatarUrl || null,
@@ -127,13 +131,19 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
           location: editLocation || null,
           website: editWebsite || null,
           birth_date: editBirthDate || null,
-        });
-        localStorage.setItem("displayName", editName);
-        if (editAvatarUrl) {
-          localStorage.setItem("avatarUrl", editAvatarUrl);
+        };
+        onSave(updatedUser);
+        localStorage.setItem("displayName", updatedUser.display_name || editName);
+        if (updatedUser.avatar_url || editAvatarUrl) {
+          localStorage.setItem("avatarUrl", updatedUser.avatar_url || editAvatarUrl);
+          // sessionStorageも更新（MobileHeader/Sidebarで使用）
+          sessionStorage.setItem("user_avatar", updatedUser.avatar_url || editAvatarUrl);
         } else {
           localStorage.removeItem("avatarUrl");
+          sessionStorage.removeItem("user_avatar");
         }
+        // プロフィール更新フラグを設定（フィードのキャッシュをクリアするため）
+        localStorage.setItem("profileUpdated", Date.now().toString());
         onClose();
       } else {
         const data = await response.json();

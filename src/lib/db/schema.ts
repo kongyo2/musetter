@@ -39,6 +39,9 @@ export function createUsersTable(db: SqlJsDatabase) {
     "is_admin INTEGER DEFAULT 0",
     "is_suspended INTEGER DEFAULT 0",
     "is_verified INTEGER DEFAULT 0",
+    "invite_code TEXT UNIQUE",
+    "invited_by INTEGER REFERENCES users(id)",
+    "invited_count INTEGER DEFAULT 0",
   ];
 
   userColumns.forEach(col => {

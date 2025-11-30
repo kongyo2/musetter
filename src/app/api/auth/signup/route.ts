@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { email, password, username, displayName, birthDate } = body;
+    const { email, password, username, displayName, birthDate, inviteCode } = body;
 
     // バリデーション（生年月日は任意）
     if (!email || !password || !username || !displayName) {
@@ -118,6 +118,24 @@ export async function POST(request: NextRequest) {
       console.log('RESEND_API_KEY not configured - email not sent');
     }
 
+    // 招待コードがある場合は処理
+    let inviteBonus = false;
+    if (inviteCode) {
+      try {
+        const inviteRes = await fetch(`${process.env.NEXT_PUBLIC_BASE_URL || request.nextUrl.origin}/api/invite`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ inviteCode, newUserId: user.id }),
+        });
+        if (inviteRes.ok) {
+          inviteBonus = true;
+          console.log('Invite bonus applied for user:', user.id);
+        }
+      } catch (e) {
+        console.error('Failed to apply invite bonus:', e);
+      }
+    }
+
     console.log('Signup success:', { userId: user.id });
     return NextResponse.json({
       data: {
@@ -129,7 +147,9 @@ export async function POST(request: NextRequest) {
           email_verified: user.email_verified,
         },
       },
-      message: '登録が完了しました。メールアドレスの確認をお願いします。',
+      message: inviteBonus 
+        ? '登録が完了しました。招待ボーナス50 HMCを獲得！メールアドレスの確認をお願いします。'
+        : '登録が完了しました。メールアドレスの確認をお願いします。',
     });
   } catch (error: unknown) {
     // 本番環境ではエラー詳細を隠す
