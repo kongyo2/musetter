@@ -102,20 +102,14 @@ export async function claimDailyBonus(userId: number): Promise<{ success: boolea
       
       // ボーナス記録を挿入（重複防止のため）
       // claimed_dateにユニーク制約があるため、同じ日に2回挿入しようとするとエラーになる
-      // INSERT OR IGNOREを使用し、挿入が成功したかを確認する
-      db.run(
-        `INSERT OR IGNORE INTO daily_bonuses (user_id, streak, amount, claimed_date) VALUES (?, ?, ?, ?)`,
-        [userId, streak, amount, today]
-      );
-      
-      // 挿入が成功したか確認（changes()が0なら重複で挿入されなかった）
-      const changesResult = db.exec('SELECT changes()');
-      const rowsInserted = changesResult.length > 0 && changesResult[0].values.length > 0 
-        ? changesResult[0].values[0][0] as number 
-        : 0;
-      
-      if (rowsInserted === 0) {
-        // 挿入されなかった = 既に受け取り済み
+      // INSERT OR ABORTを使用し、重複時はエラーを発生させる
+      try {
+        db.run(
+          `INSERT INTO daily_bonuses (user_id, streak, amount, claimed_date) VALUES (?, ?, ?, ?)`,
+          [userId, streak, amount, today]
+        );
+      } catch (insertError) {
+        // ユニーク制約違反 = 既に受け取り済み
         db.run('ROLLBACK');
         return { success: false, error: '本日のボーナスは既に受け取り済みです' };
       }

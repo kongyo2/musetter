@@ -1,14 +1,28 @@
 'use client';
 
+import { useState } from 'react';
+
 interface BalanceCardProps {
   balance: number;
   totalEarned: number;
   totalSpent: number;
   dailyBonusClaimed: boolean;
-  onClaimBonus: () => void;
+  onClaimBonus: () => Promise<void>;
 }
 
 export function BalanceCard({ balance, totalEarned, totalSpent, dailyBonusClaimed, onClaimBonus }: BalanceCardProps) {
+  const [isClaiming, setIsClaiming] = useState(false);
+
+  const handleClaimBonus = async () => {
+    if (isClaiming || dailyBonusClaimed) return;
+    setIsClaiming(true);
+    try {
+      await onClaimBonus();
+    } finally {
+      setIsClaiming(false);
+    }
+  };
+
   return (
     <div className="p-4">
       <div className="bg-gradient-to-r from-yellow-600 to-orange-600 rounded-2xl p-6 text-white">
@@ -30,11 +44,11 @@ export function BalanceCard({ balance, totalEarned, totalSpent, dailyBonusClaime
 
       <button
         type="button"
-        onClick={onClaimBonus}
-        disabled={dailyBonusClaimed}
+        onClick={handleClaimBonus}
+        disabled={dailyBonusClaimed || isClaiming}
         className="w-full mt-4 py-3 bg-yellow-500 hover:bg-yellow-600 disabled:bg-secondary disabled:text-muted-foreground text-black font-bold rounded-full transition"
       >
-        {dailyBonusClaimed ? '✅ 本日のボーナス受取済み' : '🎁 デイリーボーナスを受け取る'}
+        {dailyBonusClaimed ? '✅ 本日のボーナス受取済み' : isClaiming ? '⏳ 処理中...' : '🎁 デイリーボーナスを受け取る'}
       </button>
     </div>
   );
