@@ -318,7 +318,41 @@ interface PollData {
   duration: number;
 }
 
+// 投稿作成のロック（並行処理での重複防止）
+let postCreationLock: Promise<void> | null = null;
+
 export async function createPost(
+  userId: number,
+  content: string,
+  imageUrl?: string,
+  pollData?: PollData,
+  quotePostId?: number,
+  scheduledAt?: string,
+  imageAlt?: string,
+  silentQuote?: boolean,
+  spamScore?: number
+): Promise<PostWithUser> {
+  // 他の投稿作成処理が完了するまで待機
+  while (postCreationLock) {
+    await postCreationLock;
+  }
+  
+  // 新しいロックを作成
+  let releaseLock: () => void;
+  postCreationLock = new Promise<void>((resolve) => {
+    releaseLock = resolve;
+  });
+  
+  try {
+    return await doCreatePost(userId, content, imageUrl, pollData, quotePostId, scheduledAt, imageAlt, silentQuote, spamScore);
+  } finally {
+    // ロックを解放
+    postCreationLock = null;
+    releaseLock!();
+  }
+}
+
+async function doCreatePost(
   userId: number,
   content: string,
   imageUrl?: string,
@@ -358,7 +392,7 @@ export async function createPost(
   
   // トランザクションを使用して、INSERTとID取得をアトミックに行う
   // RETURNING句を使用して、INSERTと同時にIDを取得（last_insert_rowid()の競合を回避）
-  db.run('BEGIN IMMEDIATE');
+  db.run('BEGIN EXCLUSIVE');
   
   let postId: number;
   
@@ -371,6 +405,10 @@ export async function createPost(
     
     // RETURNING句から直接IDを取得（他のINSERTの影響を受けない）
     postId = insertResult[0]?.values[0]?.[0] as number;
+    
+    if (!postId) {
+      throw new Error('Failed to get post ID from INSERT');
+    }
     
     // 投票データがある場合は投票を作成
     if (pollData && pollData.options.length >= 2) {

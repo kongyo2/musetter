@@ -179,6 +179,9 @@ export async function isTweetMirrored(tweetId: string): Promise<boolean> {
 // 処理中のツイートIDを追跡（並行処理での重複防止）
 const processingTweets = new Map<string, Promise<number | null>>();
 
+// グローバルな投稿作成ロック（通常投稿とミラー投稿の競合を防止）
+let mirrorPostLock: Promise<void> | null = null;
+
 // ツイートをSikotterに転載
 export async function mirrorTweet(
   mirrorAccount: MirrorAccount,
@@ -204,6 +207,31 @@ export async function mirrorTweet(
 
 // 実際の転載処理（内部関数）
 async function doMirrorTweet(
+  mirrorAccount: MirrorAccount,
+  tweet: TweetData
+): Promise<number | null> {
+  // 他のミラー投稿処理が完了するまで待機
+  while (mirrorPostLock) {
+    await mirrorPostLock;
+  }
+  
+  // 新しいロックを作成
+  let releaseLock: () => void;
+  mirrorPostLock = new Promise<void>((resolve) => {
+    releaseLock = resolve;
+  });
+  
+  try {
+    return await executeDoMirrorTweet(mirrorAccount, tweet);
+  } finally {
+    // ロックを解放
+    mirrorPostLock = null;
+    releaseLock!();
+  }
+}
+
+// 実際のDB操作（ロック内で実行）
+async function executeDoMirrorTweet(
   mirrorAccount: MirrorAccount,
   tweet: TweetData
 ): Promise<number | null> {
@@ -243,8 +271,8 @@ async function doMirrorTweet(
     ? tweet.createdDateTime.toISOString() 
     : new Date().toISOString();
   
-  // トランザクションを使用
-  db.run('BEGIN IMMEDIATE');
+  // トランザクションを使用（EXCLUSIVEで排他ロック）
+  db.run('BEGIN EXCLUSIVE');
   
   try {
     // 再度チェック（トランザクション内で）
@@ -259,15 +287,6 @@ async function doMirrorTweet(
       return existingPostId > 0 ? existingPostId : null;
     }
     
-    // 先にmirror_postsに仮レコードを挿入して一意性を確保
-    // twitter_tweet_idにUNIQUE制約があるため、重複は自動的に防がれる
-    // sikotter_post_idは後で更新するため、一時的に0を設定
-    db.run(
-      `INSERT INTO mirror_posts (mirror_account_id, twitter_tweet_id, sikotter_post_id)
-       VALUES (?, ?, 0)`,
-      [mirrorAccount.id, tweet.id]
-    );
-    
     // 投稿を作成（RETURNING句でIDを直接取得し、last_insert_rowid()の競合を回避）
     const postResult = db.exec(
       `INSERT INTO posts (user_id, content, image_url, created_at, is_published)
@@ -281,10 +300,16 @@ async function doMirrorTweet(
     
     const postId = postResult[0].values[0][0] as number;
     
-    // mirror_postsのsikotter_post_idを更新
+    if (!postId) {
+      throw new Error('Failed to get post ID from INSERT');
+    }
+    
+    // mirror_postsにレコードを挿入（投稿IDが確定してから）
+    // twitter_tweet_idにUNIQUE制約があるため、重複は自動的に防がれる
     db.run(
-      `UPDATE mirror_posts SET sikotter_post_id = ? WHERE twitter_tweet_id = ?`,
-      [postId, tweet.id]
+      `INSERT INTO mirror_posts (mirror_account_id, twitter_tweet_id, sikotter_post_id)
+       VALUES (?, ?, ?)`,
+      [mirrorAccount.id, tweet.id, postId]
     );
     
     // 最終同期情報を更新
