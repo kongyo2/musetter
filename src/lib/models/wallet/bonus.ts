@@ -6,20 +6,28 @@ import { getDb, saveDb } from '../../db';
 import { COIN_REWARDS, TRANSACTION_TYPES } from '../../db/schema-economy';
 import { addCoins } from './core';
 
-// JSTで今日の日付を取得
+// JSTで今日の日付を取得（YYYY-MM-DD形式）
 function getJSTToday(): string {
   const now = new Date();
-  const jstOffset = 9 * 60 * 60 * 1000;
-  const jstDate = new Date(now.getTime() + jstOffset);
-  return jstDate.toISOString().split('T')[0];
+  // UTCからJSTへ変換（UTC+9）
+  const jstTime = now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + (9 * 60 * 60 * 1000);
+  const jstDate = new Date(jstTime);
+  const year = jstDate.getFullYear();
+  const month = String(jstDate.getMonth() + 1).padStart(2, '0');
+  const day = String(jstDate.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
-// JSTで昨日の日付を取得
+// JSTで昨日の日付を取得（YYYY-MM-DD形式）
 function getJSTYesterday(): string {
   const now = new Date();
-  const jstOffset = 9 * 60 * 60 * 1000;
-  const jstDate = new Date(now.getTime() + jstOffset - 24 * 60 * 60 * 1000);
-  return jstDate.toISOString().split('T')[0];
+  // UTCからJSTへ変換（UTC+9）して1日引く
+  const jstTime = now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + (9 * 60 * 60 * 1000) - (24 * 60 * 60 * 1000);
+  const jstDate = new Date(jstTime);
+  const year = jstDate.getFullYear();
+  const month = String(jstDate.getMonth() + 1).padStart(2, '0');
+  const day = String(jstDate.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 // 今日のボーナスが受け取り済みかチェック
@@ -36,12 +44,16 @@ export async function hasDailyBonusClaimed(userId: number): Promise<boolean> {
   return result.length > 0 && result[0].values.length > 0;
 }
 
-// 日時文字列をJSTの日付文字列に変換
+// 日時文字列をJSTの日付文字列に変換（YYYY-MM-DD形式）
 function toJSTDateString(dateStr: string): string {
   const date = new Date(dateStr);
-  const jstOffset = 9 * 60 * 60 * 1000;
-  const jstDate = new Date(date.getTime() + jstOffset);
-  return jstDate.toISOString().split('T')[0];
+  // UTCからJSTへ変換（UTC+9）
+  const jstTime = date.getTime() + (date.getTimezoneOffset() * 60 * 1000) + (9 * 60 * 60 * 1000);
+  const jstDate = new Date(jstTime);
+  const year = jstDate.getFullYear();
+  const month = String(jstDate.getMonth() + 1).padStart(2, '0');
+  const day = String(jstDate.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 // 処理中のユーザーを追跡（レースコンディション防止）
