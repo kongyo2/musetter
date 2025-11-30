@@ -50,8 +50,11 @@ export async function getUnreadCount(userId: number): Promise<number> {
   }
 
   const db = await getDb();
+  // actor_idが存在するユーザーの通知のみカウント
   const result = db.exec(
-    "SELECT COUNT(*) as count FROM notifications WHERE user_id = ? AND is_read = 0",
+    `SELECT COUNT(*) as count FROM notifications n
+     INNER JOIN users u ON n.actor_id = u.id
+     WHERE n.user_id = ? AND n.is_read = 0`,
     [userId]
   );
   

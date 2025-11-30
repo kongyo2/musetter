@@ -78,22 +78,29 @@ export default function NotificationsPage() {
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
       
       const res = await fetch(`/api/notifications?userId=${userId}&page=${pageNum}&limit=${ITEMS_PER_PAGE}`, { headers });
+      
       if (res.ok) {
         const data = await res.json();
+        // APIレスポンスが配列であることを確認
+        const notificationList = Array.isArray(data) ? data : [];
         if (append) {
-          setNotifications((prev) => [...prev, ...data]);
+          setNotifications((prev) => [...prev, ...notificationList]);
         } else {
-          setNotifications(data);
+          setNotifications(notificationList);
         }
-        setHasMore(data.length === ITEMS_PER_PAGE);
+        setHasMore(notificationList.length === ITEMS_PER_PAGE);
         
-        if (pageNum === 1) {
+        if (pageNum === 1 && notificationList.length > 0) {
           fetch("/api/notifications", {
             method: "PATCH",
             headers: { "Content-Type": "application/json", ...headers },
             body: JSON.stringify({ userId: parseInt(userId) }),
           });
         }
+      } else if (res.status === 401 || res.status === 403) {
+        // 認証エラーの場合、ローカルストレージをクリアしてログインページへ
+        console.error("Authentication error:", res.status);
+        setCurrentUserId(null);
       }
     } catch (error) {
       console.error("Failed to fetch notifications:", error);

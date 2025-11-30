@@ -35,10 +35,10 @@ export async function GET(request: NextRequest) {
         p.content as post_content,
         c.content as comment_content
       FROM notifications n
-      JOIN users u ON n.actor_id = u.id
+      LEFT JOIN users u ON n.actor_id = u.id
       LEFT JOIN posts p ON n.post_id = p.id
       LEFT JOIN comments c ON n.comment_id = c.id
-      WHERE n.user_id = ?
+      WHERE n.user_id = ? AND u.id IS NOT NULL
       ORDER BY n.created_at DESC
       LIMIT ? OFFSET ?
     `, [parseInt(userId), limit, offset]);

@@ -172,9 +172,13 @@ export function Sidebar() {
         if (userId) {
             // 遅延してAPIから最新情報を取得（初期表示を優先）
             const timer = setTimeout(() => {
+                const accessToken = localStorage.getItem('accessToken');
+                const headers: Record<string, string> = {};
+                if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+                
                 Promise.all([
                     fetch(`/api/users/${userId}`).then(r => r.ok ? r.json() : null).catch(() => null),
-                    fetch(`/api/notifications/unread?userId=${userId}`).then(r => r.ok ? r.json() : null).catch(() => null)
+                    fetch(`/api/notifications/unread?userId=${userId}`, { headers }).then(r => r.ok ? r.json() : null).catch(() => null)
                 ]).then(([userData, notifData]) => {
                     if (userData?.avatar_url) {
                         setUserInfo(prev => prev ? { ...prev, avatarUrl: userData.avatar_url } : null);
@@ -195,8 +199,12 @@ export function Sidebar() {
     useEffect(() => {
         const interval = setInterval(() => {
             const uid = localStorage.getItem('userId');
+            const accessToken = localStorage.getItem('accessToken');
             if (uid) {
-                fetch(`/api/notifications/unread?userId=${uid}`)
+                const headers: Record<string, string> = {};
+                if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+                
+                fetch(`/api/notifications/unread?userId=${uid}`, { headers })
                     .then(res => res.ok ? res.json() : null)
                     .then(data => data?.count !== undefined && setNotificationCount(data.count))
                     .catch(() => {});
