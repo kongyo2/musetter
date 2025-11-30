@@ -18,14 +18,14 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const { userId, currentPassword, newPassword } = await request.json();
+    const { userId, currentPassword, newPassword, isSettingNewPassword } = await request.json();
 
     // 認証済みユーザーと一致するか確認
     if (!userId || userId !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    if (!currentPassword || !newPassword) {
+    if (!newPassword) {
       return NextResponse.json({ error: "必須項目が不足しています" }, { status: 400 });
     }
 
@@ -44,19 +44,40 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
     }
 
-    const storedPassword = result[0].values[0][1] as string;
+    const storedPassword = result[0].values[0][1] as string | null;
 
-    // 現在のパスワードを検証（Pepper対応）
-    let isValid = false;
-    if (isPepperConfigured()) {
-      isValid = await bcrypt.compare(addPepper(currentPassword), storedPassword);
-    }
-    if (!isValid) {
-      isValid = await bcrypt.compare(currentPassword, storedPassword);
-    }
-    
-    if (!isValid) {
-      return NextResponse.json({ error: "現在のパスワードが正しくありません" }, { status: 400 });
+    // OAuthユーザーの新規パスワード設定の場合
+    if (isSettingNewPassword) {
+      // パスワードが未設定であることを確認
+      if (storedPassword && storedPassword !== "") {
+        return NextResponse.json({ error: "既にパスワードが設定されています。現在のパスワードを入力してください。" }, { status: 400 });
+      }
+      // OAuthアカウントが紐づいているか確認
+      const oauthResult = db.exec(
+        "SELECT provider FROM oauth_accounts WHERE user_id = ? LIMIT 1",
+        [userId]
+      );
+      if (oauthResult.length === 0 || oauthResult[0].values.length === 0) {
+        return NextResponse.json({ error: "不正なリクエストです" }, { status: 400 });
+      }
+    } else {
+      // 通常のパスワード変更
+      if (!currentPassword) {
+        return NextResponse.json({ error: "現在のパスワードを入力してください" }, { status: 400 });
+      }
+
+      // 現在のパスワードを検証（Pepper対応）
+      let isValid = false;
+      if (isPepperConfigured()) {
+        isValid = await bcrypt.compare(addPepper(currentPassword), storedPassword || "");
+      }
+      if (!isValid) {
+        isValid = await bcrypt.compare(currentPassword, storedPassword || "");
+      }
+      
+      if (!isValid) {
+        return NextResponse.json({ error: "現在のパスワードが正しくありません" }, { status: 400 });
+      }
     }
 
     // 新しいパスワードをハッシュ化（Pepper付き）

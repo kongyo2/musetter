@@ -61,7 +61,7 @@ export async function PATCH(
     if (body.username !== undefined) {
       const newUsername = body.username;
       if (!isValidUsername(newUsername)) {
-        return NextResponse.json({ error: "ユーザー名は3〜20文字の英数字とアンダースコアのみ使用できます" }, { status: 400 });
+        return NextResponse.json({ error: "ユーザー名は1〜20文字の英数字とアンダースコアのみ使用できます" }, { status: 400 });
       }
       // 小文字に正規化
       const normalizedUsername = newUsername.toLowerCase();

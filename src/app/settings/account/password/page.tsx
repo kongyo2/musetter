@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { useState, useMemo, useEffect } from "react";
+import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { checkPasswordStrength } from "@/lib/passwordStrength";
 
@@ -16,6 +16,36 @@ export default function PasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [isOAuthUser, setIsOAuthUser] = useState(false);
+  const [hasPassword, setHasPassword] = useState(true);
+  const [checkingStatus, setCheckingStatus] = useState(true);
+
+  useEffect(() => {
+    const checkUserStatus = async () => {
+      const userId = localStorage.getItem("userId");
+      if (!userId) {
+        setCheckingStatus(false);
+        return;
+      }
+      try {
+        const accessToken = localStorage.getItem("accessToken");
+        const headers: Record<string, string> = {};
+        if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+        
+        const res = await fetch(`/api/users/${userId}/oauth-status`, { headers });
+        if (res.ok) {
+          const data = await res.json();
+          setIsOAuthUser(data.isOAuthUser);
+          setHasPassword(data.hasPassword !== false);
+        }
+      } catch {
+        // エラー時はデフォルト（通常ユーザー）として扱う
+      } finally {
+        setCheckingStatus(false);
+      }
+    };
+    checkUserStatus();
+  }, []);
 
   const passwordStrength = useMemo(() => {
     return newPassword ? checkPasswordStrength(newPassword) : null;
@@ -43,13 +73,20 @@ export default function PasswordPage() {
 
     setLoading(true);
     try {
+      const accessToken = localStorage.getItem("accessToken");
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+
       const res = await fetch("/api/users/password", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           userId: parseInt(userId),
-          currentPassword,
+          currentPassword: isOAuthUser && !hasPassword ? undefined : currentPassword,
           newPassword,
+          isSettingNewPassword: isOAuthUser && !hasPassword,
         }),
       });
 
@@ -69,6 +106,14 @@ export default function PasswordPage() {
     }
   };
 
+  if (checkingStatus) {
+    return (
+      <div className="flex-1 border-r border-border max-w-[550px] flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 border-r border-border max-w-[550px]">
       <div className="sticky top-0 bg-background z-10 border-b border-border">
@@ -81,9 +126,19 @@ export default function PasswordPage() {
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h2 className="text-xl font-bold">パスワードを変更</h2>
+          <h2 className="text-xl font-bold">
+            {isOAuthUser && !hasPassword ? "パスワードを設定" : "パスワードを変更"}
+          </h2>
         </div>
       </div>
+
+      {isOAuthUser && !hasPassword && (
+        <div className="p-4 bg-blue-500/10 border-b border-border">
+          <p className="text-sm text-blue-600 dark:text-blue-400">
+            ソーシャルログインで登録されたアカウントです。パスワードを設定すると、メールアドレスとパスワードでもログインできるようになります。
+          </p>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="p-4 space-y-4">
         {error && (
@@ -97,28 +152,31 @@ export default function PasswordPage() {
           </div>
         )}
 
-        <div>
-          <label htmlFor="current-password" className="block text-sm font-medium mb-2">現在のパスワード</label>
-          <div className="relative">
-            <input
-              id="current-password"
-              type={showCurrent ? "text" : "password"}
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="現在のパスワードを入力"
-              className="w-full px-4 py-3 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary"
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowCurrent(!showCurrent)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-              aria-label={showCurrent ? "パスワードを隠す" : "パスワードを表示"}
-            >
-              {showCurrent ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-            </button>
+        {/* OAuthユーザーでパスワード未設定の場合は現在のパスワード入力を非表示 */}
+        {!(isOAuthUser && !hasPassword) && (
+          <div>
+            <label htmlFor="current-password" className="block text-sm font-medium mb-2">現在のパスワード</label>
+            <div className="relative">
+              <input
+                id="current-password"
+                type={showCurrent ? "text" : "password"}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="現在のパスワードを入力"
+                className="w-full px-4 py-3 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrent(!showCurrent)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                aria-label={showCurrent ? "パスワードを隠す" : "パスワードを表示"}
+              >
+                {showCurrent ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         <div>
           <label htmlFor="new-password" className="block text-sm font-medium mb-2">新しいパスワード</label>
@@ -195,10 +253,10 @@ export default function PasswordPage() {
 
         <button
           type="submit"
-          disabled={loading || !currentPassword || !newPassword || !confirmPassword}
+          disabled={loading || (!(isOAuthUser && !hasPassword) && !currentPassword) || !newPassword || !confirmPassword}
           className="w-full py-3 rounded-full bg-primary text-primary-foreground font-bold hover:bg-primary/90 disabled:opacity-50"
         >
-          {loading ? "変更中..." : "パスワードを変更"}
+          {loading ? "処理中..." : (isOAuthUser && !hasPassword ? "パスワードを設定" : "パスワードを変更")}
         </button>
       </form>
     </div>

@@ -46,11 +46,21 @@ export default function SecurityPage() {
     fetch2FAStatus();
   }, []);
 
+  const getAuthHeaders = () => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const accessToken = localStorage.getItem("accessToken");
+    const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+    if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+    if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+    return headers;
+  };
+
   const handleStart2FASetup = async () => {
     setIsSubmitting(true);
     try {
       const res = await fetch("/api/auth/2fa/setup", {
         method: "POST",
+        headers: getAuthHeaders(),
         credentials: "include",
       });
       if (res.ok) {
@@ -77,7 +87,7 @@ export default function SecurityPage() {
     try {
       const res = await fetch("/api/auth/2fa/verify", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         credentials: "include",
         body: JSON.stringify({ code: verifyCode }),
       });
@@ -110,7 +120,7 @@ export default function SecurityPage() {
     try {
       const res = await fetch("/api/auth/2fa/disable", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         credentials: "include",
         body: JSON.stringify({ password: disablePassword, code: disableCode || undefined }),
       });

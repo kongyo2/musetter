@@ -36,6 +36,16 @@ export async function GET(
     const isOAuthUser = oauthResult.length > 0 && oauthResult[0].values.length > 0;
     const oauthProvider = isOAuthUser ? oauthResult[0].values[0][0] as string : null;
 
+    // パスワードが設定されているか確認
+    const passwordResult = db.exec(
+      "SELECT password FROM users WHERE id = ?",
+      [userId]
+    );
+    const hasPassword = passwordResult.length > 0 && 
+      passwordResult[0].values.length > 0 && 
+      passwordResult[0].values[0][0] !== null &&
+      passwordResult[0].values[0][0] !== "";
+
     // OAuthユーザーの場合はユーザー情報も返す
     if (isOAuthUser) {
       const userResult = db.exec(
@@ -47,6 +57,7 @@ export async function GET(
         const row = userResult[0].values[0];
         return NextResponse.json({
           isOAuthUser: true,
+          hasPassword,
           oauthProvider,
           user: {
             username: row[0],
@@ -60,6 +71,7 @@ export async function GET(
 
     return NextResponse.json({
       isOAuthUser: false,
+      hasPassword,
       oauthProvider: null,
     });
   } catch (error) {

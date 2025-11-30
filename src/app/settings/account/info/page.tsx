@@ -61,8 +61,8 @@ export default function AccountInfoPage() {
   }, [router]);
 
   const handleUsernameChange = async () => {
-    if (newUsername.length < 3 || newUsername.length > 20) {
-      setUsernameError("ユーザー名は3〜20文字で入力してください");
+    if (newUsername.length < 1 || newUsername.length > 20) {
+      setUsernameError("ユーザー名は1〜20文字で入力してください");
       return;
     }
     if (!/^[a-zA-Z0-9_]+$/.test(newUsername)) {
@@ -209,7 +209,7 @@ export default function AccountInfoPage() {
                     placeholder="新しいユーザー名"
                   />
                 </div>
-                <p className="text-xs text-muted-foreground">3〜20文字の英数字とアンダースコアのみ</p>
+                <p className="text-xs text-muted-foreground">1〜20文字の英数字とアンダースコアのみ</p>
                 {usernameError && <p className="text-xs text-red-500">{usernameError}</p>}
                 <div className="flex gap-2 justify-end">
                   <button
@@ -220,7 +220,7 @@ export default function AccountInfoPage() {
                   </button>
                   <button
                     onClick={handleUsernameChange}
-                    disabled={savingUsername || newUsername.length < 3}
+                    disabled={savingUsername || newUsername.length < 1}
                     className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 text-sm"
                   >
                     {savingUsername ? "保存中..." : "保存"}
