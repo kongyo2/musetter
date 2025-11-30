@@ -179,9 +179,6 @@ export async function isTweetMirrored(tweetId: string): Promise<boolean> {
 // 処理中のツイートIDを追跡（並行処理での重複防止）
 const processingTweets = new Map<string, Promise<number | null>>();
 
-// グローバルな投稿作成ロック（通常投稿とミラー投稿の競合を防止）
-let mirrorPostLock: Promise<void> | null = null;
-
 // ツイートをSikotterに転載
 export async function mirrorTweet(
   mirrorAccount: MirrorAccount,
@@ -206,27 +203,20 @@ export async function mirrorTweet(
 }
 
 // 実際の転載処理（内部関数）
+// 通常投稿と同じロックを使用して競合を防止
 async function doMirrorTweet(
   mirrorAccount: MirrorAccount,
   tweet: TweetData
 ): Promise<number | null> {
-  // 他のミラー投稿処理が完了するまで待機
-  while (mirrorPostLock) {
-    await mirrorPostLock;
-  }
-  
-  // 新しいロックを作成
-  let releaseLock: () => void;
-  mirrorPostLock = new Promise<void>((resolve) => {
-    releaseLock = resolve;
-  });
+  // 通常投稿と共有のロックを取得
+  const { acquirePostCreationLock } = await import('../models/post');
+  const releaseLock = await acquirePostCreationLock();
   
   try {
     return await executeDoMirrorTweet(mirrorAccount, tweet);
   } finally {
     // ロックを解放
-    mirrorPostLock = null;
-    releaseLock!();
+    releaseLock();
   }
 }
 
