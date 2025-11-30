@@ -268,16 +268,12 @@ async function doMirrorTweet(
       [mirrorAccount.id, tweet.id]
     );
     
-    // 投稿を作成
-    db.run(
+    // 投稿を作成（RETURNING句でIDを直接取得し、last_insert_rowid()の競合を回避）
+    const postResult = db.exec(
       `INSERT INTO posts (user_id, content, image_url, created_at, is_published)
-       VALUES (?, ?, ?, ?, 1)`,
+       VALUES (?, ?, ?, ?, 1) RETURNING id`,
       [mirrorAccount.sikotter_user_id, content, imageUrl, createdAt]
     );
-    
-    // last_insert_rowid()はBEGIN IMMEDIATE内では安全に使用可能
-    // （同一トランザクション内で他の挿入は発生しない）
-    const postResult = db.exec('SELECT last_insert_rowid()');
     
     if (postResult.length === 0 || postResult[0].values.length === 0) {
       throw new Error('Failed to retrieve created post ID');
