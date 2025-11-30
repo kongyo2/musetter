@@ -195,11 +195,14 @@ export default function AdsPage() {
 
     setLoading(true);
     try {
+      const authHeaders = getAuthHeaders();
       const res = await fetch("/api/ads", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+          ...authHeaders,
+        },
         body: JSON.stringify({
-          userId: parseInt(userId),
           content: content.trim(),
           imageUrl: mediaUrl || null,
           linkUrl: linkUrl.trim() || null,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { useToast } from "@/components/common/Toast";
@@ -11,12 +11,13 @@ import { StatCard, ReportsTab, UsersTab } from "./components";
 interface Stats { totalUsers: number; totalPosts: number; totalReports: number; pendingReports: number; activeUsers24h: number; }
 interface Report { id: number; reporter_id: number; reporter_username: string; reported_user_id: number | null; reported_username: string | null; reported_post_id: number | null; reported_post_content: string | null; reason: string; description: string | null; status: string; created_at: string; }
 interface UserForCoins { id: number; username: string; display_name: string; avatar_url: string | null; balance: number; }
+interface Ad { id: number; user_id: number; username: string; display_name: string; content: string; status: string; created_at: string; }
 
 export default function AdminPage() {
   const { success, error: showError } = useToast();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins" | "ads">("overview");
   const [stats, setStats] = useState<Stats | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [reportsLoading, setReportsLoading] = useState(false);
@@ -37,6 +38,12 @@ export default function AdminPage() {
   const [coinAction, setCoinAction] = useState<"grant" | "confiscate">("grant");
   const [resetLoading, setResetLoading] = useState(false);
   const [showResetDialog, setShowResetDialog] = useState(false);
+  
+  // 広告管理
+  const [ads, setAds] = useState<Ad[]>([]);
+  const [adsLoading, setAdsLoading] = useState(false);
+  const [showDeleteAllAdsDialog, setShowDeleteAllAdsDialog] = useState(false);
+  const [deleteAllAdsLoading, setDeleteAllAdsLoading] = useState(false);
 
   // 認証トークンを取得
   const getAdminToken = () => {
@@ -115,6 +122,65 @@ export default function AdminPage() {
   };
 
   useEffect(() => { if (activeTab === "reports" && isAuthenticated) fetchReports(); }, [activeTab, isAuthenticated]);
+
+  // 広告一覧取得
+  const fetchAds = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+    setAdsLoading(true);
+    try {
+      const res = await fetch("/api/admin/ads", {
+        headers: { 'X-Admin-Token': token }
+      });
+      if (res.ok) setAds(await res.json());
+    } catch { /* ignore */ } finally { setAdsLoading(false); }
+  };
+
+  useEffect(() => { if (activeTab === "ads" && isAuthenticated) fetchAds(); }, [activeTab, isAuthenticated]);
+
+  // 広告削除
+  const handleDeleteAd = async (adId: number) => {
+    const token = getAdminToken();
+    if (!token) return;
+    if (!confirm('この広告を削除しますか？')) return;
+    
+    try {
+      const res = await fetch(`/api/admin/ads?id=${adId}`, {
+        method: 'DELETE',
+        headers: { 'X-Admin-Token': token }
+      });
+      if (res.ok) {
+        success('広告を削除しました');
+        fetchAds();
+      } else {
+        showError('削除に失敗しました');
+      }
+    } catch { showError('削除に失敗しました'); }
+  };
+
+  // 全広告削除
+  const handleDeleteAllAds = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+    
+    setDeleteAllAdsLoading(true);
+    try {
+      const res = await fetch('/api/admin/ads?deleteAll=true', {
+        method: 'DELETE',
+        headers: { 'X-Admin-Token': token }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        success(data.message || '全広告を削除しました');
+        setAds([]);
+      } else {
+        showError('削除に失敗しました');
+      }
+    } catch { showError('削除に失敗しました'); } finally {
+      setDeleteAllAdsLoading(false);
+      setShowDeleteAllAdsDialog(false);
+    }
+  };
 
   const handleReportAction = async (reportId: number, action: "resolve" | "dismiss") => {
     const token = getAdminToken();
@@ -325,7 +391,8 @@ export default function AdminPage() {
               { id: "overview", label: "概要", icon: BarChart2 },
               { id: "reports", label: "報告", icon: Flag },
               { id: "users", label: "ユーザー", icon: Users },
-              { id: "coins", label: "コイン付与", icon: Coins },
+              { id: "coins", label: "コイン", icon: Coins },
+              { id: "ads", label: "広告", icon: Megaphone },
             ].map((tab) => (
               <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id as typeof activeTab)} className="flex-1 py-3 text-center hover:bg-secondary/50 transition-colors relative flex items-center justify-center gap-2">
                 <tab.icon className="h-4 w-4" /><span className={activeTab === tab.id ? "font-bold" : "text-muted-foreground"}>{tab.label}</span>
@@ -368,6 +435,62 @@ export default function AdminPage() {
         
         {activeTab === "reports" && <ReportsTab reports={reports} loading={reportsLoading} onAction={handleReportAction} />}
         {activeTab === "users" && <UsersTab />}
+        
+        {activeTab === "ads" && (
+          <div className="p-4">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <Megaphone className="h-5 w-5 text-blue-400" />
+                広告管理
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllAdsDialog(true)}
+                disabled={deleteAllAdsLoading || ads.length === 0}
+                className="flex items-center gap-2 px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 disabled:opacity-50"
+              >
+                {deleteAllAdsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                全広告削除
+              </button>
+            </div>
+            
+            {adsLoading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : ads.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                広告がありません
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {ads.map((ad) => (
+                  <div key={ad.id} className="p-4 bg-secondary/30 rounded-lg border border-border">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className={`px-2 py-0.5 text-xs rounded-full ${ad.status === 'active' ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-gray-400'}`}>
+                            {ad.status === 'active' ? '掲載中' : ad.status}
+                          </span>
+                          <span className="text-sm text-muted-foreground">@{ad.username}</span>
+                          <span className="text-xs text-muted-foreground">{new Date(ad.created_at).toLocaleString('ja-JP')}</span>
+                        </div>
+                        <p className="text-foreground whitespace-pre-wrap">{ad.content}</p>
+                      </div>
+                      <button
+                        onClick={() => handleDeleteAd(ad.id)}
+                        className="ml-4 p-2 text-red-500 hover:bg-red-500/10 rounded-lg"
+                        title="削除"
+                      >
+                        <Trash2 className="h-5 w-5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         
         {activeTab === "coins" && (
           <div className="p-4">
@@ -555,6 +678,18 @@ export default function AdminPage() {
         cancelText="キャンセル"
         variant="danger"
         isLoading={resetLoading}
+      />
+      
+      <ConfirmDialog
+        isOpen={showDeleteAllAdsDialog}
+        onClose={() => setShowDeleteAllAdsDialog(false)}
+        onConfirm={handleDeleteAllAds}
+        title="全広告削除"
+        message="全ての広告を削除します。この操作は取り消せません。荒らし対策として使用してください。"
+        confirmText="全削除実行"
+        cancelText="キャンセル"
+        variant="danger"
+        isLoading={deleteAllAdsLoading}
       />
     </div>
   );

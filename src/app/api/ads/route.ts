@@ -113,18 +113,27 @@ export async function GET(request: NextRequest) {
 // 広告作成
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { userId, content, imageUrl, linkUrl, days } = body;
+    // 認証チェック
+    const { verifyAccessToken, requireCSRF } = await import("@/lib/middleware/auth");
     
-    if (!userId || !content) {
+    // CSRF検証
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+    
+    const authUser = await verifyAccessToken(request);
+    if (!authUser) {
+      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
+    }
+    
+    const body = await request.json();
+    const { content, imageUrl, linkUrl, days } = body;
+    
+    if (!content) {
       return NextResponse.json({ error: '必須項目が不足しています' }, { status: 400 });
     }
     
-    // userIdを数値に変換
-    const userIdNum = typeof userId === 'string' ? parseInt(userId) : userId;
-    if (isNaN(userIdNum) || userIdNum <= 0) {
-      return NextResponse.json({ error: '無効なユーザーIDです' }, { status: 400 });
-    }
+    // 認証済みユーザーのIDを使用（リクエストボディのuserIdは無視）
+    const userIdNum = authUser.userId;
     
     if (content.length > AD_CONFIG.MAX_CONTENT_LENGTH) {
       return NextResponse.json({ error: `広告文は${AD_CONFIG.MAX_CONTENT_LENGTH}文字以内にしてください` }, { status: 400 });

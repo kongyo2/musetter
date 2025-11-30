@@ -2,21 +2,35 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { getDb } from "@/lib/db";
 import { addPepper, isPepperConfigured } from "@/lib/crypto";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 
 export async function POST(request: NextRequest) {
   try {
-    const { userId, password } = await request.json();
+    // CSRF検証
+    const csrfError = requireCSRF(request);
+    if (csrfError) return csrfError;
+    
+    // JWT認証
+    const authUser = await verifyAccessToken(request);
+    if (!authUser) {
+      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
+    }
 
-    if (!userId || !password) {
+    const { password } = await request.json();
+
+    if (!password) {
       return NextResponse.json(
-        { error: "ユーザーIDとパスワードが必要です" },
+        { error: "パスワードが必要です" },
         { status: 400 }
       );
     }
 
+    // 認証済みユーザーのIDを使用（リクエストのuserIdは無視）
+    const userId = authUser.userId;
+
     const db = await getDb();
     const result = db.exec(
-      "SELECT id, username, email, password, created_at FROM users WHERE id = ?",
+      "SELECT id, username, password, created_at FROM users WHERE id = ?",
       [userId]
     );
 
@@ -31,9 +45,8 @@ export async function POST(request: NextRequest) {
     const user = {
       id: row[0] as number,
       username: row[1] as string,
-      email: row[2] as string,
-      password: row[3] as string,
-      created_at: row[4] as string,
+      password: row[2] as string,
+      created_at: row[3] as string,
     };
 
     // パスワードを検証（Pepper対応）
@@ -58,10 +71,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // メールアドレスは返さない
     return NextResponse.json({
+      valid: true,
       user: {
         username: user.username,
-        email: user.email,
         created_at: user.created_at,
       },
     });
