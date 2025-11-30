@@ -320,27 +320,11 @@ interface PollData {
 
 // 投稿作成のロック（並行処理での重複防止）
 // このロックはミラー投稿と通常投稿の両方で共有される
-let postCreationLock: Promise<void> | null = null;
+// 共有ロックモジュールからインポート
+import { acquirePostCreationLock } from '../locks';
 
-// ロックを取得する関数（外部からも使用可能）
-export async function acquirePostCreationLock(): Promise<() => void> {
-  // 他の投稿作成処理が完了するまで待機
-  while (postCreationLock) {
-    await postCreationLock;
-  }
-  
-  // 新しいロックを作成
-  let releaseLock: () => void;
-  postCreationLock = new Promise<void>((resolve) => {
-    releaseLock = resolve;
-  });
-  
-  // ロック解放関数を返す
-  return () => {
-    postCreationLock = null;
-    releaseLock!();
-  };
-}
+// 外部からも使用可能なようにre-export
+export { acquirePostCreationLock };
 
 export async function createPost(
   userId: number,

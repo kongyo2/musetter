@@ -3,6 +3,7 @@
 
 import { getDb, saveDb } from '../db';
 import { MirrorAccount, TweetData } from './types';
+import { acquirePostCreationLock } from '../locks';
 import crypto from 'crypto';
 
 // ミラーアカウント用テーブル作成
@@ -177,6 +178,7 @@ export async function isTweetMirrored(tweetId: string): Promise<boolean> {
 }
 
 // 処理中のツイートIDを追跡（並行処理での重複防止）
+// Map操作は同期的なので、getとsetの間に他の処理が入ることはない
 const processingTweets = new Map<string, Promise<number | null>>();
 
 // ツイートをSikotterに転載
@@ -185,17 +187,26 @@ export async function mirrorTweet(
   tweet: TweetData
 ): Promise<number | null> {
   // 既に処理中の場合は、その処理の完了を待つ
+  // 注意: この関数は同期的に実行されるため、getとsetの間に他の呼び出しが入ることはない
   const existingProcess = processingTweets.get(tweet.id);
   if (existingProcess) {
     return existingProcess;
   }
   
-  // 処理をPromiseとして登録
-  const processPromise = doMirrorTweet(mirrorAccount, tweet);
+  // 処理をPromiseとして登録（同期的にsetするので競合しない）
+  let resolvePromise: (value: number | null) => void;
+  const processPromise = new Promise<number | null>((resolve) => {
+    resolvePromise = resolve;
+  });
   processingTweets.set(tweet.id, processPromise);
   
   try {
-    return await processPromise;
+    const result = await doMirrorTweet(mirrorAccount, tweet);
+    resolvePromise!(result);
+    return result;
+  } catch (error) {
+    resolvePromise!(null);
+    throw error;
   } finally {
     // 処理完了後にマップから削除
     processingTweets.delete(tweet.id);
@@ -203,13 +214,12 @@ export async function mirrorTweet(
 }
 
 // 実際の転載処理（内部関数）
-// 通常投稿と同じロックを使用して競合を防止
+// グローバルロックを使用して競合を防止
 async function doMirrorTweet(
   mirrorAccount: MirrorAccount,
   tweet: TweetData
 ): Promise<number | null> {
-  // 通常投稿と共有のロックを取得
-  const { acquirePostCreationLock } = await import('../models/post');
+  // グローバルロックを取得（通常投稿と共有）
   const releaseLock = await acquirePostCreationLock();
   
   try {
