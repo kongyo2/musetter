@@ -356,35 +356,49 @@ export async function createPost(
     db.run('ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0');
   }
   
-  // 投稿を作成
-  db.run(
-    'INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote, spam_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [userId, content, imageUrl || null, imageAlt || null, quotePostId || null, scheduledAt || null, isPublished, silentQuote ? 1 : 0, spamScore || 0]
-  );
+  // トランザクションを使用して、INSERTとlast_insert_rowid()の取得をアトミックに行う
+  // これにより、他のリクエスト（X転載処理など）のINSERTが間に入ることを防ぐ
+  db.run('BEGIN IMMEDIATE');
   
-  const maxIdResult = db.exec('SELECT MAX(id) as id FROM posts');
-  const postId = maxIdResult[0]?.values[0]?.[0] as number;
+  let postId: number;
   
-  // 投票データがある場合は投票を作成
-  if (pollData && pollData.options.length >= 2) {
-    const endsAt = new Date();
-    endsAt.setMinutes(endsAt.getMinutes() + pollData.duration);
-    
+  try {
+    // 投稿を作成
     db.run(
-      'INSERT INTO polls (post_id, duration_minutes, ends_at) VALUES (?, ?, ?)',
-      [postId, pollData.duration, endsAt.toISOString()]
+      'INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote, spam_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [userId, content, imageUrl || null, imageAlt || null, quotePostId || null, scheduledAt || null, isPublished, silentQuote ? 1 : 0, spamScore || 0]
     );
     
-    const pollIdResult = db.exec('SELECT MAX(id) as id FROM polls');
-    const pollId = pollIdResult[0]?.values[0]?.[0] as number;
+    // last_insert_rowid()を使用して、このセッションで挿入されたIDを正確に取得
+    const postIdResult = db.exec('SELECT last_insert_rowid() as id');
+    postId = postIdResult[0]?.values[0]?.[0] as number;
     
-    // 投票選択肢を作成
-    for (const option of pollData.options) {
+    // 投票データがある場合は投票を作成
+    if (pollData && pollData.options.length >= 2) {
+      const endsAt = new Date();
+      endsAt.setMinutes(endsAt.getMinutes() + pollData.duration);
+      
       db.run(
-        'INSERT INTO poll_options (poll_id, option_text) VALUES (?, ?)',
-        [pollId, option]
+        'INSERT INTO polls (post_id, duration_minutes, ends_at) VALUES (?, ?, ?)',
+        [postId, pollData.duration, endsAt.toISOString()]
       );
+      
+      const pollIdResult = db.exec('SELECT last_insert_rowid() as id');
+      const pollId = pollIdResult[0]?.values[0]?.[0] as number;
+      
+      // 投票選択肢を作成
+      for (const option of pollData.options) {
+        db.run(
+          'INSERT INTO poll_options (poll_id, option_text) VALUES (?, ?)',
+          [pollId, option]
+        );
+      }
     }
+    
+    db.run('COMMIT');
+  } catch (error) {
+    db.run('ROLLBACK');
+    throw error;
   }
   
   await saveDb();

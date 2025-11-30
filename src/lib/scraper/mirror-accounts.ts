@@ -217,31 +217,42 @@ export async function mirrorTweet(
     ? tweet.createdDateTime.toISOString() 
     : new Date().toISOString();
   
-  db.run(
-    `INSERT INTO posts (user_id, content, image_url, created_at, is_published)
-     VALUES (?, ?, ?, ?, 1)`,
-    [mirrorAccount.sikotter_user_id, content, imageUrl, createdAt]
-  );
+  // トランザクションを使用して、INSERTとlast_insert_rowid()の取得をアトミックに行う
+  // これにより、他のリクエストのINSERTが間に入ることを防ぐ
+  db.run('BEGIN IMMEDIATE');
   
-  const postResult = db.exec('SELECT last_insert_rowid()');
-  const postId = postResult[0].values[0][0] as number;
-  
-  // ミラー投稿を記録
-  db.run(
-    `INSERT INTO mirror_posts (mirror_account_id, twitter_tweet_id, sikotter_post_id)
-     VALUES (?, ?, ?)`,
-    [mirrorAccount.id, tweet.id, postId]
-  );
-  
-  // 最終同期情報を更新
-  db.run(
-    `UPDATE mirror_accounts SET last_tweet_id = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = ?`,
-    [tweet.id, mirrorAccount.id]
-  );
-  
-  await saveDb();
-  
-  return postId;
+  try {
+    db.run(
+      `INSERT INTO posts (user_id, content, image_url, created_at, is_published)
+       VALUES (?, ?, ?, ?, 1)`,
+      [mirrorAccount.sikotter_user_id, content, imageUrl, createdAt]
+    );
+    
+    const postResult = db.exec('SELECT last_insert_rowid()');
+    const postId = postResult[0].values[0][0] as number;
+    
+    // ミラー投稿を記録
+    db.run(
+      `INSERT INTO mirror_posts (mirror_account_id, twitter_tweet_id, sikotter_post_id)
+       VALUES (?, ?, ?)`,
+      [mirrorAccount.id, tweet.id, postId]
+    );
+    
+    // 最終同期情報を更新
+    db.run(
+      `UPDATE mirror_accounts SET last_tweet_id = ?, last_synced_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [tweet.id, mirrorAccount.id]
+    );
+    
+    db.run('COMMIT');
+    
+    await saveDb();
+    
+    return postId;
+  } catch (error) {
+    db.run('ROLLBACK');
+    throw error;
+  }
 }
 
 // 全ミラーアカウントを取得（管理画面用：無効含む全件）
