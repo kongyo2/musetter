@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2, Mail, Check, X, Settings, Bell, Search, AlertTriangle } from "lucide-react";
+import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2, Mail, Check, X, Settings, Bell, Search, AlertTriangle, History, Download, FolderOpen } from "lucide-react";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { useToast } from "@/components/common/Toast";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { StatCard, ReportsTab, UsersTab } from "./components";
+import { StatCard, ReportsTab, UsersTab, ActivityLogsTab, ExportTab, FilesTab } from "./components";
 
 interface Stats { totalUsers: number; totalPosts: number; totalReports: number; pendingReports: number; activeUsers24h: number; }
 interface Report { id: number; reporter_id: number; reporter_username: string; reported_user_id: number | null; reported_username: string | null; reported_post_id: number | null; reported_post_content: string | null; reason: string; description: string | null; status: string; created_at: string; }
@@ -21,7 +21,7 @@ export default function AdminPage() {
   const { success, error: showError } = useToast();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins" | "ads" | "contacts" | "posts" | "settings" | "announcements">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins" | "ads" | "contacts" | "posts" | "settings" | "announcements" | "logs" | "export" | "files">("overview");
   const [stats, setStats] = useState<Stats | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [reportsLoading, setReportsLoading] = useState(false);
@@ -566,6 +566,9 @@ export default function AdminPage() {
               { id: "ads", label: "広告", icon: Megaphone },
               { id: "contacts", label: "問合せ", icon: Mail },
               { id: "announcements", label: "告知", icon: Bell },
+              { id: "logs", label: "ログ", icon: History },
+              { id: "export", label: "出力", icon: Download },
+              { id: "files", label: "ファイル", icon: FolderOpen },
               { id: "settings", label: "設定", icon: Settings },
             ].map((tab) => (
               <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id as typeof activeTab)} className="flex-1 py-3 text-center hover:bg-secondary/50 transition-colors relative flex items-center justify-center gap-2">
@@ -1144,6 +1147,9 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+        {activeTab === "logs" && <ActivityLogsTab />}
+        {activeTab === "export" && <ExportTab />}
+        {activeTab === "files" && <FilesTab />}
       </main>
       
       <ConfirmDialog
