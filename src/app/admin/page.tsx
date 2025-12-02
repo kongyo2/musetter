@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2 } from "lucide-react";
+import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2, Mail, Check, X, Settings, Bell, Search, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { useToast } from "@/components/common/Toast";
@@ -12,12 +12,16 @@ interface Stats { totalUsers: number; totalPosts: number; totalReports: number; 
 interface Report { id: number; reporter_id: number; reporter_username: string; reported_user_id: number | null; reported_username: string | null; reported_post_id: number | null; reported_post_content: string | null; reason: string; description: string | null; status: string; created_at: string; }
 interface UserForCoins { id: number; username: string; display_name: string; avatar_url: string | null; balance: number; }
 interface Ad { id: number; user_id: number; username: string; display_name: string; content: string; status: string; created_at: string; }
+interface Contact { id: number; email: string; category: string; subject: string; message: string; status: string; created_at: string; }
+interface AdminPost { id: number; user_id: number; content: string; image_url: string | null; created_at: string; username: string; display_name: string; avatar_url: string | null; }
+interface Announcement { id: number; title: string; content: string; type: string; is_active: number; created_at: string; }
+interface SystemSettings { maintenance_mode: string; registration_enabled: string; max_post_length: string; announcement: string; announcement_type: string; }
 
 export default function AdminPage() {
   const { success, error: showError } = useToast();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins" | "ads">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins" | "ads" | "contacts" | "posts" | "settings" | "announcements">("overview");
   const [stats, setStats] = useState<Stats | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [reportsLoading, setReportsLoading] = useState(false);
@@ -44,6 +48,25 @@ export default function AdminPage() {
   const [adsLoading, setAdsLoading] = useState(false);
   const [showDeleteAllAdsDialog, setShowDeleteAllAdsDialog] = useState(false);
   const [deleteAllAdsLoading, setDeleteAllAdsLoading] = useState(false);
+  
+  // お問い合わせ管理
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  
+  // 投稿管理
+  const [adminPosts, setAdminPosts] = useState<AdminPost[]>([]);
+  const [postsLoading, setPostsLoading] = useState(false);
+  const [postSearch, setPostSearch] = useState("");
+  const [spamPattern, setSpamPattern] = useState("");
+  
+  // システム設定
+  const [systemSettings, setSystemSettings] = useState<SystemSettings | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  
+  // アナウンス
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(false);
+  const [newAnnouncement, setNewAnnouncement] = useState({ title: "", content: "", type: "info" });
+  const [contactsLoading, setContactsLoading] = useState(false);
 
   // 認証トークンを取得
   const getAdminToken = () => {
@@ -137,6 +160,153 @@ export default function AdminPage() {
   };
 
   useEffect(() => { if (activeTab === "ads" && isAuthenticated) fetchAds(); }, [activeTab, isAuthenticated]);
+
+  // お問い合わせ一覧取得
+  const fetchContacts = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+    setContactsLoading(true);
+    try {
+      const res = await fetch("/api/admin/contacts", {
+        headers: { 'X-Admin-Token': token }
+      });
+      if (res.ok) setContacts(await res.json());
+    } catch { /* ignore */ } finally { setContactsLoading(false); }
+  };
+
+  useEffect(() => { if (activeTab === "contacts" && isAuthenticated) fetchContacts(); }, [activeTab, isAuthenticated]);
+
+  // お問い合わせステータス更新
+  const handleContactAction = async (contactId: number, status: string) => {
+    const token = getAdminToken();
+    if (!token) return;
+    try {
+      const res = await fetch("/api/admin/contacts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Admin-Token": token },
+        body: JSON.stringify({ id: contactId, status })
+      });
+      if (res.ok) {
+        setContacts((prev) => prev.map((c) => c.id === contactId ? { ...c, status } : c));
+        success(status === "resolved" ? "対応済みにしました" : "却下しました");
+      } else {
+        showError("処理に失敗しました");
+      }
+    } catch { showError("処理に失敗しました"); }
+  };
+
+  // お問い合わせ削除
+  const handleDeleteContact = async (contactId: number) => {
+    const token = getAdminToken();
+    if (!token) return;
+    if (!confirm('このお問い合わせを削除しますか？')) return;
+    try {
+      const res = await fetch(`/api/admin/contacts?id=${contactId}`, {
+        method: 'DELETE',
+        headers: { 'X-Admin-Token': token }
+      });
+      if (res.ok) {
+        success('削除しました');
+        setContacts((prev) => prev.filter((c) => c.id !== contactId));
+      } else {
+        showError('削除に失敗しました');
+      }
+    } catch { showError('削除に失敗しました'); }
+  };
+
+  // 投稿管理
+  const fetchAdminPosts = async (search?: string) => {
+    const token = getAdminToken();
+    if (!token) return;
+    setPostsLoading(true);
+    try {
+      const params = search ? `?search=${encodeURIComponent(search)}` : "";
+      const res = await fetch(`/api/admin/posts${params}`, { headers: { 'X-Admin-Token': token } });
+      if (res.ok) setAdminPosts(await res.json());
+    } catch { /* ignore */ } finally { setPostsLoading(false); }
+  };
+
+  useEffect(() => { if (activeTab === "posts" && isAuthenticated) fetchAdminPosts(); }, [activeTab, isAuthenticated]);
+
+  const handleDeletePost = async (postId: number) => {
+    const token = getAdminToken();
+    if (!token) return;
+    if (!confirm('この投稿を削除しますか？')) return;
+    try {
+      const res = await fetch(`/api/admin/posts?id=${postId}`, { method: 'DELETE', headers: { 'X-Admin-Token': token } });
+      if (res.ok) { success('投稿を削除しました'); setAdminPosts((prev) => prev.filter((p) => p.id !== postId)); }
+      else showError('削除に失敗しました');
+    } catch { showError('削除に失敗しました'); }
+  };
+
+  const handleDeleteSpam = async () => {
+    const token = getAdminToken();
+    if (!token || !spamPattern) return;
+    if (!confirm(`"${spamPattern}"を含む投稿を全て削除しますか？`)) return;
+    try {
+      const res = await fetch(`/api/admin/posts?pattern=${encodeURIComponent(spamPattern)}`, { method: 'DELETE', headers: { 'X-Admin-Token': token } });
+      if (res.ok) { const data = await res.json(); success(data.message); setSpamPattern(""); fetchAdminPosts(); }
+      else showError('削除に失敗しました');
+    } catch { showError('削除に失敗しました'); }
+  };
+
+  // システム設定
+  const fetchSettings = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+    setSettingsLoading(true);
+    try {
+      const res = await fetch("/api/admin/settings", { headers: { 'X-Admin-Token': token } });
+      if (res.ok) setSystemSettings(await res.json());
+    } catch { /* ignore */ } finally { setSettingsLoading(false); }
+  };
+
+  useEffect(() => { if (activeTab === "settings" && isAuthenticated) fetchSettings(); }, [activeTab, isAuthenticated]);
+
+  const handleSaveSettings = async () => {
+    const token = getAdminToken();
+    if (!token || !systemSettings) return;
+    setSettingsLoading(true);
+    try {
+      const res = await fetch("/api/admin/settings", { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token }, body: JSON.stringify(systemSettings) });
+      if (res.ok) success('設定を保存しました');
+      else showError('保存に失敗しました');
+    } catch { showError('保存に失敗しました'); } finally { setSettingsLoading(false); }
+  };
+
+  // アナウンス
+  const fetchAnnouncements = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+    setAnnouncementsLoading(true);
+    try {
+      const res = await fetch("/api/admin/announcements", { headers: { 'X-Admin-Token': token } });
+      if (res.ok) setAnnouncements(await res.json());
+    } catch { /* ignore */ } finally { setAnnouncementsLoading(false); }
+  };
+
+  useEffect(() => { if (activeTab === "announcements" && isAuthenticated) fetchAnnouncements(); }, [activeTab, isAuthenticated]);
+
+  const handleCreateAnnouncement = async () => {
+    const token = getAdminToken();
+    if (!token || !newAnnouncement.title || !newAnnouncement.content) return;
+    try {
+      const res = await fetch("/api/admin/announcements", { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token }, body: JSON.stringify(newAnnouncement) });
+      if (res.ok) { success('アナウンスを作成しました'); setNewAnnouncement({ title: "", content: "", type: "info" }); fetchAnnouncements(); }
+      else showError('作成に失敗しました');
+    } catch { showError('作成に失敗しました'); }
+  };
+
+  const handleDeleteAnnouncement = async (id: number) => {
+    const token = getAdminToken();
+    if (!token) return;
+    if (!confirm('このアナウンスを削除しますか？')) return;
+    try {
+      const res = await fetch(`/api/admin/announcements?id=${id}`, { method: 'DELETE', headers: { 'X-Admin-Token': token } });
+      if (res.ok) { success('削除しました'); setAnnouncements((prev) => prev.filter((a) => a.id !== id)); }
+      else showError('削除に失敗しました');
+    } catch { showError('削除に失敗しました'); }
+  };
 
   // 広告削除
   const handleDeleteAd = async (adId: number) => {
@@ -391,8 +561,12 @@ export default function AdminPage() {
               { id: "overview", label: "概要", icon: BarChart2 },
               { id: "reports", label: "報告", icon: Flag },
               { id: "users", label: "ユーザー", icon: Users },
+              { id: "posts", label: "投稿", icon: FileText },
               { id: "coins", label: "コイン", icon: Coins },
               { id: "ads", label: "広告", icon: Megaphone },
+              { id: "contacts", label: "問合せ", icon: Mail },
+              { id: "announcements", label: "告知", icon: Bell },
+              { id: "settings", label: "設定", icon: Settings },
             ].map((tab) => (
               <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id as typeof activeTab)} className="flex-1 py-3 text-center hover:bg-secondary/50 transition-colors relative flex items-center justify-center gap-2">
                 <tab.icon className="h-4 w-4" /><span className={activeTab === tab.id ? "font-bold" : "text-muted-foreground"}>{tab.label}</span>
@@ -485,6 +659,310 @@ export default function AdminPage() {
                         <Trash2 className="h-5 w-5" />
                       </button>
                     </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        
+        {activeTab === "posts" && (
+          <div className="p-4">
+            <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
+              <FileText className="h-5 w-5 text-green-400" />
+              投稿管理
+            </h2>
+            
+            {/* スパム一括削除 */}
+            <div className="mb-4 p-4 bg-red-500/10 border border-red-500/30 rounded-lg">
+              <div className="flex items-center gap-2 mb-2">
+                <AlertTriangle className="h-5 w-5 text-red-500" />
+                <span className="font-medium text-red-500">スパム一括削除</span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={spamPattern}
+                  onChange={(e) => setSpamPattern(e.target.value)}
+                  placeholder="削除するキーワード（例: スパム文字列）"
+                  className="flex-1 px-3 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+                <button
+                  onClick={handleDeleteSpam}
+                  disabled={!spamPattern}
+                  className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 disabled:opacity-50"
+                >
+                  一括削除
+                </button>
+              </div>
+            </div>
+            
+            {/* 投稿検索 */}
+            <div className="mb-4 flex gap-2">
+              <input
+                type="text"
+                value={postSearch}
+                onChange={(e) => setPostSearch(e.target.value)}
+                placeholder="投稿内容で検索..."
+                className="flex-1 px-4 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+                onKeyDown={(e) => e.key === 'Enter' && fetchAdminPosts(postSearch)}
+              />
+              <button onClick={() => fetchAdminPosts(postSearch)} className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90" title="検索">
+                <Search className="h-5 w-5" />
+              </button>
+            </div>
+            
+            {postsLoading ? (
+              <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+            ) : adminPosts.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">投稿がありません</div>
+            ) : (
+              <div className="space-y-2">
+                {adminPosts.map((post) => (
+                  <div key={post.id} className="p-3 bg-secondary/30 rounded-lg border border-border">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-2 mb-2">
+                        <img src={post.avatar_url || '/default-avatar.png'} alt="" className="h-8 w-8 rounded-full" />
+                        <span className="font-medium">{post.display_name}</span>
+                        <span className="text-sm text-muted-foreground">@{post.username}</span>
+                        <span className="text-xs text-muted-foreground">{new Date(post.created_at).toLocaleString('ja-JP')}</span>
+                      </div>
+                      <button onClick={() => handleDeletePost(post.id)} className="p-1.5 text-red-500 hover:bg-red-500/10 rounded" title="削除">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <p className="text-sm whitespace-pre-wrap line-clamp-3">{post.content}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        
+        {activeTab === "announcements" && (
+          <div className="p-4">
+            <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
+              <Bell className="h-5 w-5 text-blue-400" />
+              アナウンス管理
+            </h2>
+            
+            {/* 新規作成 */}
+            <div className="mb-4 p-4 bg-secondary/30 rounded-lg border border-border">
+              <h3 className="font-medium mb-3">新規アナウンス作成</h3>
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  value={newAnnouncement.title}
+                  onChange={(e) => setNewAnnouncement({ ...newAnnouncement, title: e.target.value })}
+                  placeholder="タイトル"
+                  className="w-full px-3 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+                <textarea
+                  value={newAnnouncement.content}
+                  onChange={(e) => setNewAnnouncement({ ...newAnnouncement, content: e.target.value })}
+                  placeholder="内容"
+                  rows={3}
+                  className="w-full px-3 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                />
+                <div className="flex gap-2">
+                  <select
+                    value={newAnnouncement.type}
+                    onChange={(e) => setNewAnnouncement({ ...newAnnouncement, type: e.target.value })}
+                    className="px-3 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+                    title="アナウンスタイプ"
+                  >
+                    <option value="info">お知らせ</option>
+                    <option value="warning">警告</option>
+                    <option value="success">成功</option>
+                    <option value="error">エラー</option>
+                  </select>
+                  <button
+                    onClick={handleCreateAnnouncement}
+                    disabled={!newAnnouncement.title || !newAnnouncement.content}
+                    className="flex-1 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50"
+                  >
+                    作成
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            {announcementsLoading ? (
+              <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+            ) : announcements.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">アナウンスがありません</div>
+            ) : (
+              <div className="space-y-2">
+                {announcements.map((ann) => (
+                  <div key={ann.id} className={`p-3 rounded-lg border ${ann.is_active ? 'bg-green-500/10 border-green-500/30' : 'bg-secondary/30 border-border'}`}>
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className={`px-2 py-0.5 text-xs rounded-full ${ann.is_active ? 'bg-green-500/20 text-green-400' : 'bg-gray-500/20 text-gray-400'}`}>
+                            {ann.is_active ? '有効' : '無効'}
+                          </span>
+                          <span className={`px-2 py-0.5 text-xs rounded-full ${
+                            ann.type === 'warning' ? 'bg-yellow-500/20 text-yellow-400' :
+                            ann.type === 'error' ? 'bg-red-500/20 text-red-400' :
+                            ann.type === 'success' ? 'bg-green-500/20 text-green-400' :
+                            'bg-blue-500/20 text-blue-400'
+                          }`}>{ann.type}</span>
+                        </div>
+                        <div className="font-medium">{ann.title}</div>
+                        <p className="text-sm text-muted-foreground">{ann.content}</p>
+                      </div>
+                      <button onClick={() => handleDeleteAnnouncement(ann.id)} className="p-1.5 text-red-500 hover:bg-red-500/10 rounded" title="削除">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        
+        {activeTab === "settings" && (
+          <div className="p-4">
+            <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
+              <Settings className="h-5 w-5 text-gray-400" />
+              システム設定
+            </h2>
+            
+            {settingsLoading || !systemSettings ? (
+              <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+            ) : (
+              <div className="space-y-4">
+                <div className="p-4 bg-secondary/30 rounded-lg border border-border">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <div className="font-medium">メンテナンスモード</div>
+                      <div className="text-sm text-muted-foreground">有効にするとユーザーはサイトにアクセスできなくなります</div>
+                    </div>
+                    <button
+                      onClick={() => setSystemSettings({ ...systemSettings, maintenance_mode: systemSettings.maintenance_mode === "true" ? "false" : "true" })}
+                      className={`w-12 h-6 rounded-full transition-colors ${systemSettings.maintenance_mode === "true" ? 'bg-red-500' : 'bg-gray-500'}`}
+                      title="メンテナンスモード切替"
+                    >
+                      <div className={`w-5 h-5 bg-white rounded-full transition-transform ${systemSettings.maintenance_mode === "true" ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                    </button>
+                  </div>
+                </div>
+                
+                <div className="p-4 bg-secondary/30 rounded-lg border border-border">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <div className="font-medium">新規登録</div>
+                      <div className="text-sm text-muted-foreground">無効にすると新規ユーザー登録ができなくなります</div>
+                    </div>
+                    <button
+                      onClick={() => setSystemSettings({ ...systemSettings, registration_enabled: systemSettings.registration_enabled === "true" ? "false" : "true" })}
+                      className={`w-12 h-6 rounded-full transition-colors ${systemSettings.registration_enabled === "true" ? 'bg-green-500' : 'bg-gray-500'}`}
+                      title="新規登録切替"
+                    >
+                      <div className={`w-5 h-5 bg-white rounded-full transition-transform ${systemSettings.registration_enabled === "true" ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                    </button>
+                  </div>
+                </div>
+                
+                <div className="p-4 bg-secondary/30 rounded-lg border border-border">
+                  <label className="font-medium mb-2 block" htmlFor="max-post-length">最大投稿文字数</label>
+                  <input
+                    id="max-post-length"
+                    type="number"
+                    value={systemSettings.max_post_length}
+                    onChange={(e) => setSystemSettings({ ...systemSettings, max_post_length: e.target.value })}
+                    className="w-full px-3 py-2 bg-secondary rounded-lg border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+                    min="1"
+                    max="10000"
+                  />
+                </div>
+                
+                <button
+                  onClick={handleSaveSettings}
+                  disabled={settingsLoading}
+                  className="w-full py-3 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {settingsLoading ? <Loader2 className="h-5 w-5 animate-spin mx-auto" /> : '設定を保存'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        
+        {activeTab === "contacts" && (
+          <div className="p-4">
+            <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
+              <Mail className="h-5 w-5 text-blue-400" />
+              お問い合わせ管理
+            </h2>
+            
+            {contactsLoading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : contacts.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                お問い合わせがありません
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {contacts.map((contact) => (
+                  <div key={contact.id} className="p-4 bg-secondary/30 rounded-lg border border-border">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 text-xs rounded-full ${
+                          contact.status === 'resolved' ? 'bg-green-500/20 text-green-400' :
+                          contact.status === 'dismissed' ? 'bg-gray-500/20 text-gray-400' :
+                          'bg-yellow-500/20 text-yellow-400'
+                        }`}>
+                          {contact.status === 'resolved' ? '対応済み' : contact.status === 'dismissed' ? '却下' : '未対応'}
+                        </span>
+                        <span className={`px-2 py-0.5 text-xs rounded-full ${
+                          contact.category === 'bug' ? 'bg-red-500/20 text-red-400' :
+                          contact.category === 'feature' ? 'bg-blue-500/20 text-blue-400' :
+                          contact.category === 'account' ? 'bg-purple-500/20 text-purple-400' :
+                          contact.category === 'abuse' ? 'bg-orange-500/20 text-orange-400' :
+                          'bg-gray-500/20 text-gray-400'
+                        }`}>
+                          {contact.category === 'bug' ? 'バグ報告' :
+                           contact.category === 'feature' ? '機能要望' :
+                           contact.category === 'account' ? 'アカウント' :
+                           contact.category === 'abuse' ? '不正利用' : 'その他'}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{new Date(contact.created_at).toLocaleString('ja-JP')}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {contact.status === 'pending' && (
+                          <>
+                            <button
+                              onClick={() => handleContactAction(contact.id, 'resolved')}
+                              className="p-1.5 text-green-500 hover:bg-green-500/10 rounded"
+                              title="対応済み"
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => handleContactAction(contact.id, 'dismissed')}
+                              className="p-1.5 text-gray-500 hover:bg-gray-500/10 rounded"
+                              title="却下"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          onClick={() => handleDeleteContact(contact.id)}
+                          className="p-1.5 text-red-500 hover:bg-red-500/10 rounded"
+                          title="削除"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="text-sm text-muted-foreground mb-1">{contact.email}</div>
+                    <div className="font-medium mb-2">{contact.subject}</div>
+                    <p className="text-sm text-foreground whitespace-pre-wrap bg-secondary/50 p-3 rounded">{contact.message}</p>
                   </div>
                 ))}
               </div>
