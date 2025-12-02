@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2, Mail, Check, X, Settings, Bell, Search, AlertTriangle, History, Download, FolderOpen } from "lucide-react";
+import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2, Mail, Check, X, Settings, Bell, Search, AlertTriangle, History, Download, FolderOpen, TrendingUp, Activity, Server } from "lucide-react";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { useToast } from "@/components/common/Toast";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { StatCard, ReportsTab, UsersTab, ActivityLogsTab, ExportTab, FilesTab } from "./components";
+import { StatCard, ReportsTab, UsersTab, ActivityLogsTab, ExportTab, FilesTab, AnalyticsTab, ApiStatsTab, HealthTab } from "./components";
 
 interface Stats { totalUsers: number; totalPosts: number; totalReports: number; pendingReports: number; activeUsers24h: number; }
 interface Report { id: number; reporter_id: number; reporter_username: string; reported_user_id: number | null; reported_username: string | null; reported_post_id: number | null; reported_post_content: string | null; reason: string; description: string | null; status: string; created_at: string; }
@@ -21,7 +21,7 @@ export default function AdminPage() {
   const { success, error: showError } = useToast();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins" | "ads" | "contacts" | "posts" | "settings" | "announcements" | "logs" | "export" | "files">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "reports" | "users" | "coins" | "ads" | "contacts" | "posts" | "settings" | "announcements" | "logs" | "export" | "files" | "analytics" | "api-stats" | "health">("overview");
   const [stats, setStats] = useState<Stats | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [reportsLoading, setReportsLoading] = useState(false);
@@ -569,6 +569,9 @@ export default function AdminPage() {
               { id: "logs", label: "ログ", icon: History },
               { id: "export", label: "出力", icon: Download },
               { id: "files", label: "ファイル", icon: FolderOpen },
+              { id: "analytics", label: "分析", icon: TrendingUp },
+              { id: "api-stats", label: "API", icon: Activity },
+              { id: "health", label: "ヘルス", icon: Server },
               { id: "settings", label: "設定", icon: Settings },
             ].map((tab) => (
               <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id as typeof activeTab)} className="flex-1 py-3 text-center hover:bg-secondary/50 transition-colors relative flex items-center justify-center gap-2">
@@ -1150,6 +1153,9 @@ export default function AdminPage() {
         {activeTab === "logs" && <ActivityLogsTab />}
         {activeTab === "export" && <ExportTab />}
         {activeTab === "files" && <FilesTab />}
+        {activeTab === "analytics" && <AnalyticsTab />}
+        {activeTab === "api-stats" && <ApiStatsTab />}
+        {activeTab === "health" && <HealthTab />}
       </main>
       
       <ConfirmDialog

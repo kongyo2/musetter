@@ -4,3 +4,6 @@ export { UsersTab } from './UsersTab';
 export { ActivityLogsTab } from './ActivityLogsTab';
 export { ExportTab } from './ExportTab';
 export { FilesTab } from './FilesTab';
+export { AnalyticsTab } from './AnalyticsTab';
+export { ApiStatsTab } from './ApiStatsTab';
+export { HealthTab } from './HealthTab';
