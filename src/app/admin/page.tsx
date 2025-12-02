@@ -545,19 +545,19 @@ export default function AdminPage() {
   return (
     <div className="container mx-auto flex min-h-screen max-w-7xl">
       <Sidebar />
-      <main className="flex-1 min-w-0 border-x border-border min-h-screen">
-        <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
-          <div className="flex items-center justify-between px-4 py-3">
-            <div className="flex items-center gap-4">
-              <Shield className="h-6 w-6 text-primary" />
-              <h1 className="text-xl font-bold">管理者ダッシュボード</h1>
+      <main className="flex-1 min-w-0 border-x border-border min-h-screen flex">
+        <div className="flex-1 min-w-0">
+          <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
+            <div className="flex items-center justify-between px-4 py-3">
+              <div className="flex items-center gap-4">
+                <Shield className="h-6 w-6 text-primary" />
+                <h1 className="text-xl font-bold">管理者ダッシュボード</h1>
+              </div>
+              <button onClick={handleLogout} className="text-sm text-muted-foreground hover:text-foreground">
+                ログアウト
+              </button>
             </div>
-            <button onClick={handleLogout} className="text-sm text-muted-foreground hover:text-foreground">
-              ログアウト
-            </button>
           </div>
-          <AdminTabs activeTab={activeTab} setActiveTab={setActiveTab} />
-        </div>
         
         {activeTab === "overview" && (
           <div className="p-4">
@@ -1133,6 +1133,8 @@ export default function AdminPage() {
         {activeTab === "analytics" && <AnalyticsTab />}
         {activeTab === "api-stats" && <ApiStatsTab />}
         {activeTab === "health" && <HealthTab />}
+        </div>
+        <AdminTabs activeTab={activeTab} setActiveTab={setActiveTab} />
       </main>
       
       <ConfirmDialog
