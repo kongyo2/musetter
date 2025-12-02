@@ -35,19 +35,20 @@ export default function FollowingPage({
   const fetchFollowing = async () => {
     try {
       const currentUserId = localStorage.getItem("userId");
-      const usersRes = await fetch("/api/users");
-      const users = await usersRes.json();
-      const user = users.find((u: User) => u.username === username);
+      const userRes = await fetch(`/api/users?username=${encodeURIComponent(username)}`);
+      if (!userRes.ok) {
+        setLoading(false);
+        return;
+      }
+      const user = await userRes.json();
 
-      if (user) {
-        setDisplayName(user.display_name);
-        const url = currentUserId
-          ? `/api/users/${user.id}/following?currentUserId=${currentUserId}`
-          : `/api/users/${user.id}/following`;
-        const res = await fetch(url);
-        if (res.ok) {
-          setFollowing(await res.json());
-        }
+      setDisplayName(user.display_name);
+      const url = currentUserId
+        ? `/api/users/${user.id}/following?currentUserId=${currentUserId}`
+        : `/api/users/${user.id}/following`;
+      const res = await fetch(url);
+      if (res.ok) {
+        setFollowing(await res.json());
       }
     } catch (error) {
       console.error("Failed to fetch following:", error);

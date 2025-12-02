@@ -117,9 +117,16 @@ export default function AccountInfoPage() {
         return;
       }
 
+      // 認証ヘッダーを構築
+      const accessToken = localStorage.getItem("accessToken");
+      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+
       const res = await fetch("/api/auth/verify-password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ userId, password }),
       });
 

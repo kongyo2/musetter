@@ -213,7 +213,7 @@ export function RightSidebar() {
                                     <MoreHorizontal className="h-4 w-4" />
                                 </button>
                             </div>
-                            <p className="mt-0.5 font-bold text-sm">{trend.title}</p>
+                            <p className="mt-0.5 font-bold text-sm truncate">{trend.title.length > 20 ? `${trend.title.slice(0, 20)}...` : trend.title}</p>
                             {trend.posts && (
                                 <p className="mt-0.5 text-xs text-muted-foreground">{trend.posts}</p>
                             )}

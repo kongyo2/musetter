@@ -46,19 +46,20 @@ export default function FollowersPage({
   const fetchFollowers = async () => {
     try {
       const currentUserId = localStorage.getItem("userId");
-      const usersRes = await fetch("/api/users");
-      const users = await usersRes.json();
-      const user = users.find((u: User) => u.username === username);
+      const userRes = await fetch(`/api/users?username=${encodeURIComponent(username)}`);
+      if (!userRes.ok) {
+        setLoading(false);
+        return;
+      }
+      const user = await userRes.json();
 
-      if (user) {
-        setDisplayName(user.display_name);
-        const url = currentUserId
-          ? `/api/users/${user.id}/followers?currentUserId=${currentUserId}`
-          : `/api/users/${user.id}/followers`;
-        const res = await fetch(url);
-        if (res.ok) {
-          setFollowers(await res.json());
-        }
+      setDisplayName(user.display_name);
+      const url = currentUserId
+        ? `/api/users/${user.id}/followers?currentUserId=${currentUserId}`
+        : `/api/users/${user.id}/followers`;
+      const res = await fetch(url);
+      if (res.ok) {
+        setFollowers(await res.json());
       }
     } catch (error) {
       console.error("Failed to fetch followers:", error);

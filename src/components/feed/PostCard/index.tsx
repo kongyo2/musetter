@@ -199,7 +199,7 @@ export function PostCard({
             </div>
             <MoreMenu ref={moreMenuRef} isOpen={showMoreMenu} postId={id} onToggle={(e) => { e.stopPropagation(); setShowMoreMenu(!showMoreMenu); }} isOwnPost={!!isOwnPost} canEdit={canEdit()} showReplySettingMenu={showReplySettingMenu} setShowReplySettingMenu={setShowReplySettingMenu} onDelete={handleDelete} onPin={handlePin} onEdit={(e) => { e.stopPropagation(); setShowEditModal(true); setShowMoreMenu(false); }} onAddToList={(e) => { e.stopPropagation(); router.push(`/lists?addUser=${handle}`); setShowMoreMenu(false); }} onReplySetting={handleReplySetting} onShowEngagement={(e) => { e.stopPropagation(); router.push(`/post/${id}/quotes`); setShowMoreMenu(false); }} onEmbed={(e) => { e.stopPropagation(); setShowEmbedModal(true); setShowMoreMenu(false); }} onShowAnalytics={(e) => { e.stopPropagation(); setShowAnalyticsModal(true); setShowMoreMenu(false); }} />
           </div>
-          <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words"><HashtagText content={content} /></p>
+          <PostContent content={content} />
           {/* URLからリンクカードを表示（画像がない場合のみ） */}
           {!imageUrl && !quotedPost && (() => {
             const urlMatch = content.match(/(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/);
@@ -216,5 +216,50 @@ export function PostCard({
       {showEmbedModal && <EmbedModal postId={id} content={content} onClose={() => setShowEmbedModal(false)} />}
       {showEditModal && <EditModal content={content} onClose={() => setShowEditModal(false)} onSave={handleSaveEdit} />}
     </article>
+  );
+}
+
+
+// 長い投稿を省略表示するコンポーネント
+const MAX_CONTENT_LENGTH = 280;
+const MAX_LINES = 6;
+
+function PostContent({ content }: { content: string }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  
+  const lines = content.split('\n');
+  const isLongContent = content.length > MAX_CONTENT_LENGTH || lines.length > MAX_LINES;
+  
+  if (!isLongContent || isExpanded) {
+    return (
+      <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words">
+        <HashtagText content={content} />
+      </p>
+    );
+  }
+  
+  // 省略表示
+  let truncatedContent = content;
+  if (lines.length > MAX_LINES) {
+    truncatedContent = lines.slice(0, MAX_LINES).join('\n');
+  }
+  if (truncatedContent.length > MAX_CONTENT_LENGTH) {
+    truncatedContent = truncatedContent.slice(0, MAX_CONTENT_LENGTH);
+  }
+  
+  return (
+    <div className="mt-0.5">
+      <p className="text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words">
+        <HashtagText content={truncatedContent} />
+        <span className="text-muted-foreground">...</span>
+      </p>
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setIsExpanded(true); }}
+        className="text-primary text-sm hover:underline mt-1"
+      >
+        もっと見る
+      </button>
+    </div>
   );
 }
