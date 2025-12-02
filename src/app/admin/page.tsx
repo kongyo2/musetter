@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2, Mail, Check, X, Settings, Bell, Search, AlertTriangle, History, Download, FolderOpen, TrendingUp, Activity, Server } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { Shield, Users, FileText, Flag, BarChart2, Loader2, RefreshCw, Coins, LogIn, Eye, EyeOff, RotateCcw, Megaphone, Trash2, Mail, Check, X, Settings, Bell, Search, AlertTriangle, History, Download, FolderOpen, TrendingUp, Activity, Server, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { useToast } from "@/components/common/Toast";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { StatCard, ReportsTab, UsersTab, ActivityLogsTab, ExportTab, FilesTab, AnalyticsTab, ApiStatsTab, HealthTab } from "./components";
+import { StatCard, ReportsTab, UsersTab, ActivityLogsTab, ExportTab, FilesTab, AnalyticsTab, ApiStatsTab, HealthTab, AdminTabs } from "./components";
 
 interface Stats { totalUsers: number; totalPosts: number; totalReports: number; pendingReports: number; activeUsers24h: number; }
 interface Report { id: number; reporter_id: number; reporter_username: string; reported_user_id: number | null; reported_username: string | null; reported_post_id: number | null; reported_post_content: string | null; reason: string; description: string | null; status: string; created_at: string; }
@@ -556,30 +556,7 @@ export default function AdminPage() {
               ログアウト
             </button>
           </div>
-          <div className="flex border-b border-border">
-            {[
-              { id: "overview", label: "概要", icon: BarChart2 },
-              { id: "reports", label: "報告", icon: Flag },
-              { id: "users", label: "ユーザー", icon: Users },
-              { id: "posts", label: "投稿", icon: FileText },
-              { id: "coins", label: "コイン", icon: Coins },
-              { id: "ads", label: "広告", icon: Megaphone },
-              { id: "contacts", label: "問合せ", icon: Mail },
-              { id: "announcements", label: "告知", icon: Bell },
-              { id: "logs", label: "ログ", icon: History },
-              { id: "export", label: "出力", icon: Download },
-              { id: "files", label: "ファイル", icon: FolderOpen },
-              { id: "analytics", label: "分析", icon: TrendingUp },
-              { id: "api-stats", label: "API", icon: Activity },
-              { id: "health", label: "ヘルス", icon: Server },
-              { id: "settings", label: "設定", icon: Settings },
-            ].map((tab) => (
-              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id as typeof activeTab)} className="flex-1 py-3 text-center hover:bg-secondary/50 transition-colors relative flex items-center justify-center gap-2">
-                <tab.icon className="h-4 w-4" /><span className={activeTab === tab.id ? "font-bold" : "text-muted-foreground"}>{tab.label}</span>
-                {activeTab === tab.id && <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-1 bg-primary rounded-full" />}
-              </button>
-            ))}
-          </div>
+          <AdminTabs activeTab={activeTab} setActiveTab={setActiveTab} />
         </div>
         
         {activeTab === "overview" && (

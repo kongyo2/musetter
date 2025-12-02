@@ -72,18 +72,18 @@ export async function GET(request: NextRequest) {
     `);
 
     // エラー率
-    const totalRequests = db.exec(`
+    const totalRequests = Number(db.exec(`
       SELECT COUNT(*) FROM api_logs WHERE created_at > datetime('now', '-${period} hours')
-    `)[0]?.values[0]?.[0] || 0;
+    `)[0]?.values[0]?.[0] || 0);
     
-    const errorRequests = db.exec(`
+    const errorRequests = Number(db.exec(`
       SELECT COUNT(*) FROM api_logs WHERE created_at > datetime('now', '-${period} hours') AND status_code >= 400
-    `)[0]?.values[0]?.[0] || 0;
+    `)[0]?.values[0]?.[0] || 0);
 
     // 平均レスポンスタイム
-    const avgResponseTime = db.exec(`
+    const avgResponseTime = Number(db.exec(`
       SELECT AVG(response_time) FROM api_logs WHERE created_at > datetime('now', '-${period} hours')
-    `)[0]?.values[0]?.[0] || 0;
+    `)[0]?.values[0]?.[0] || 0);
 
     // 遅いエンドポイント
     const slowEndpoints = db.exec(`

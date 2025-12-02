@@ -7,3 +7,4 @@ export { FilesTab } from './FilesTab';
 export { AnalyticsTab } from './AnalyticsTab';
 export { ApiStatsTab } from './ApiStatsTab';
 export { HealthTab } from './HealthTab';
+export { AdminTabs } from './AdminTabs';
