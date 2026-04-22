@@ -9,7 +9,7 @@ function verifyAdmin(request: NextRequest): boolean {
   try {
     const decoded = atob(token);
     const [id, password] = decoded.split(":");
-    return id === process.env.ADMIN_ID && password === process.env.ADMIN_PASSWORD;
+    return id === process.env.ADMIN_DASHBOARD_ID && password === process.env.ADMIN_DASHBOARD_PASSWORD;
   } catch {
     return false;
   }
@@ -33,8 +33,11 @@ export async function GET(request: NextRequest) {
     switch (type) {
       case "users": {
         const result = db.exec(`
-          SELECT id, username, display_name, email, bio, created_at, is_verified, is_private, balance
-          FROM users ORDER BY created_at DESC
+          SELECT u.id, u.username, u.display_name, u.email, u.bio, u.created_at, u.is_verified, u.is_private,
+                 COALESCE(w.balance, 0) as balance
+          FROM users u
+          LEFT JOIN wallets w ON u.id = w.user_id
+          ORDER BY u.created_at DESC
         `);
         if (result.length > 0) {
           data = result[0].values.map((row) => ({
@@ -56,8 +59,7 @@ export async function GET(request: NextRequest) {
       case "posts": {
         const result = db.exec(`
           SELECT p.id, p.user_id, u.username, p.content, p.image_url, p.created_at,
-            (SELECT COUNT(*) FROM likes WHERE post_id = p.id) as likes_count,
-            (SELECT COUNT(*) FROM posts WHERE reply_to_id = p.id) as replies_count
+            p.likes_count, p.comments_count, p.views_count
           FROM posts p
           LEFT JOIN users u ON p.user_id = u.id
           ORDER BY p.created_at DESC
@@ -72,7 +74,8 @@ export async function GET(request: NextRequest) {
             image_url: row[4],
             created_at: row[5],
             likes_count: row[6],
-            replies_count: row[7],
+            comments_count: row[7],
+            views_count: row[8],
           }));
         }
         filename = `posts_export_${new Date().toISOString().split("T")[0]}`;

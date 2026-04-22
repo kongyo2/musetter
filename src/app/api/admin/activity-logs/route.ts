@@ -9,7 +9,7 @@ function verifyAdmin(request: NextRequest): boolean {
   try {
     const decoded = atob(token);
     const [id, password] = decoded.split(":");
-    return id === process.env.ADMIN_ID && password === process.env.ADMIN_PASSWORD;
+    return id === process.env.ADMIN_DASHBOARD_ID && password === process.env.ADMIN_DASHBOARD_PASSWORD;
   } catch {
     return false;
   }

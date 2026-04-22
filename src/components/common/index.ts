@@ -14,3 +14,4 @@ export { MentionAutocomplete } from "./MentionAutocomplete";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { ErrorBoundary } from "./ErrorBoundary";
 export { default as DebugConsole } from "./DebugConsole";
+export { default as MaintenanceCheck } from "./MaintenanceCheck";

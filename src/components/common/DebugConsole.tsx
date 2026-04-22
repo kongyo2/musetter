@@ -12,8 +12,14 @@ export default function DebugConsole() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
     const originalConsole = {
       log: console.log,
       warn: console.warn,
@@ -77,6 +83,8 @@ export default function DebugConsole() {
       default: return 'text-gray-300';
     }
   };
+
+  if (!mounted) return null;
 
   return (
     <div className="fixed top-2 right-2 z-[9999]">

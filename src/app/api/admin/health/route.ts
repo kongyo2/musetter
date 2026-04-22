@@ -84,8 +84,8 @@ export async function GET(request: NextRequest) {
     checks.envVars = {
       ADMIN_DASHBOARD_ID: !!process.env.ADMIN_DASHBOARD_ID,
       ADMIN_DASHBOARD_PASSWORD: !!process.env.ADMIN_DASHBOARD_PASSWORD,
-      DATABASE_URL: !!process.env.DATABASE_URL,
-      NEXTAUTH_SECRET: !!process.env.NEXTAUTH_SECRET,
+      JWT_SECRET: !!process.env.JWT_SECRET,
+      ENCRYPTION_KEY: !!process.env.ENCRYPTION_KEY,
     };
 
     // データベーステーブル統計

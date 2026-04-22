@@ -1,7 +1,7 @@
-import type { Metadata, Viewport } from "next";
+﻿import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { ToastProvider, KeyboardShortcuts, DebugConsole } from "@/components/common";
+import { ToastProvider, KeyboardShortcuts, DebugConsole, MaintenanceCheck } from "@/components/common";
 import { AuthProvider } from "@/lib/context/AuthContext";
 
 const geistSans = Geist({
@@ -126,11 +126,14 @@ export default function RootLayout({
       >
         <AuthProvider>
           <ToastProvider>
-            <KeyboardShortcuts />
-            {children}
-            <DebugConsole />
+            <MaintenanceCheck>
+              <KeyboardShortcuts />
+              {children}
+              <DebugConsole />
+            </MaintenanceCheck>
           </ToastProvider>
         </AuthProvider>
+              <script src="https://hikakinmaniacoin.hikamer.f5.si/ad.js" async></script>
       </body>
     </html>
   );
