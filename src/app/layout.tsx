@@ -133,7 +133,6 @@ export default function RootLayout({
             </MaintenanceCheck>
           </ToastProvider>
         </AuthProvider>
-              <script src="https://hikakinmaniacoin.hikamer.f5.si/ad.js" data-user-id="cmo8lk1kj0000aggyuhzgv5vk" async></script>
       </body>
     </html>
   );
