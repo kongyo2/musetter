@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   creator: "Sikotter",
   publisher: "Sikotter",
   manifest: "/manifest.json",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000"),
+  metadataBase: new URL("https://hikakinmaniasns.hikamer.f5.si"),
   robots: {
     index: true,
     follow: true,
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "ja_JP",
-    url: "https://sikotter.com",
+    url: "https://hikakinmaniasns.hikamer.f5.si",
     siteName: "Sikotter",
     title: "Sikotter - ソーシャルネットワーク",
     description: "友達や世界中の人々とつながるソーシャルネットワーク",
@@ -66,7 +66,7 @@ export const metadata: Metadata = {
     title: "Sikotter - ソーシャルネットワーク",
     description: "友達や世界中の人々とつながるソーシャルネットワーク",
     images: ["/logo.png"],
-    creator: "@sikotter",
+    creator: "@maebahesioru2",
   },
   appleWebApp: {
     capable: true,
