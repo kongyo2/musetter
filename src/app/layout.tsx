@@ -22,6 +22,7 @@ export const viewport: Viewport = {
   themeColor: "#1d9bf0",
 };
 
+// rebuild trigger
 export const metadata: Metadata = {
   title: {
     default: "Sikotter - ソーシャルネットワーク",
