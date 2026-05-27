@@ -5,12 +5,23 @@ import { TweetData, TimelineEntry, NextData, Timeline } from './types';
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
+const YAHOO_DIRECT = 'https://search.yahoo.co.jp/realtime/search';
+const YAHOO_PROXY_BASE = process.env.YAHOO_PROXY?.replace(/\/$/, '') ?? '';
+
 interface TimelineIterator {
   timeline: Timeline;
   nextParams: Record<string, string> | null;
 }
 
 export class YahooRealtimeSearch {
+  private baseUrl: string;
+
+  constructor() {
+    this.baseUrl = YAHOO_PROXY_BASE
+      ? `${YAHOO_PROXY_BASE}/realtime-search`
+      : YAHOO_DIRECT;
+  }
+
   private async fetchPage(url: string, params: Record<string, string>): Promise<string> {
     const searchParams = new URLSearchParams(params);
     const fullUrl = `${url}?${searchParams.toString()}`;
@@ -42,15 +53,13 @@ export class YahooRealtimeSearch {
   }
 
   async search(keyword: string): Promise<TimelineIterator> {
-    const url = 'https://search.yahoo.co.jp/realtime/search';
-    
     // ユーザーID検索の場合
     let searchKeyword = keyword;
     if (keyword.includes('@')) {
       searchKeyword = `ID:${keyword.replace('@', '')}`;
     }
     
-    const html = await this.fetchPage(url, { p: searchKeyword });
+    const html = await this.fetchPage(this.baseUrl, { p: searchKeyword });
     const data = this.parseNextData(html);
     
     if (!data) {
@@ -73,8 +82,7 @@ export class YahooRealtimeSearch {
   async fetchNextPage(iterator: TimelineIterator): Promise<TimelineIterator | null> {
     if (!iterator.nextParams) return null;
     
-    const url = 'https://search.yahoo.co.jp/realtime/search';
-    const html = await this.fetchPage(url, iterator.nextParams);
+    const html = await this.fetchPage(this.baseUrl, iterator.nextParams);
     const data = this.parseNextData(html);
     
     if (!data) return null;
