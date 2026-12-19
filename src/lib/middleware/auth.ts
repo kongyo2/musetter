@@ -4,10 +4,6 @@ import { getSessionByToken, getSessionById, updateSessionLastUsed } from "@/lib/
 import { parseDbDate } from "@/lib/utils/date";
 import { isIP } from "net";
 
-export interface AuthenticatedRequest extends NextRequest {
-  user?: TokenPayload;
-}
-
 // 信頼できるプロキシのリスト（本番環境で設定）
 const TRUSTED_PROXIES = new Set(
   (process.env.TRUSTED_PROXIES || "")
