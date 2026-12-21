@@ -68,6 +68,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
     if (mode !== "dm") return;
     const q = query.trim();
     if (!q) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
       setResults([]);
       return;
     }

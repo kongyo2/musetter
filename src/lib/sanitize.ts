@@ -5,7 +5,7 @@ export function sanitizeContent(content: string): string {
   // 非文字列（オブジェクト・配列など）で呼ばれても例外にしない（呼び出し側の500を防ぐ）
   if (typeof content !== "string") return "";
   // HTMLタグを除去
-  let sanitized = content
+  const sanitized = content
     .replace(/<[^>]*>/g, "")
     // scriptタグの内容も除去
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")

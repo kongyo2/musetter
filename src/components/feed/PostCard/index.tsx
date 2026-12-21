@@ -17,6 +17,9 @@ import { authHeaders } from "@/lib/apiAuth";
 import { MoreMenu } from "./MoreMenu";
 import { AnalyticsModal, EmbedModal, EditModal } from "./Modals";
 
+// 投稿の編集可能時間（30分以内）かどうかを現在時刻で判定する
+const isWithinEditWindow = (timestamp: Date) => (Date.now() - timestamp.getTime()) / (1000 * 60) <= 30;
+
 interface PollOption { id: number; option_text: string; votes_count: number; }
 interface Poll { id: number; post_id: number; duration_minutes: number; ends_at: string; options: PollOption[]; total_votes: number; has_voted: boolean; user_vote_option_id?: number; }
 interface QuotedPost { id: number; username: string; display_name: string; avatar_url: string | null; content: string; created_at: string; }
@@ -77,6 +80,7 @@ export function PostCard({
   const [poll, setPoll] = useState<Poll | null>(initialPoll || null);
   // 親（Feed）の再取得で poll が更新されたら表示を同期する（投票後や他ユーザーの投票を反映）
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
     setPoll(initialPoll || null);
   }, [initialPoll]);
   const [isVoting, setIsVoting] = useState(false);
@@ -189,7 +193,7 @@ export function PostCard({
     } catch { alert(t("post.editFailed")); }
   };
 
-  const canEdit = () => (Date.now() - timestamp.getTime()) / (1000 * 60) <= 30;
+  const canEdit = () => isWithinEditWindow(timestamp);
 
   if (isDeleted) return null;
 

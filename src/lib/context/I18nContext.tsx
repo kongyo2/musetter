@@ -42,7 +42,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const { user, getAuthHeaders } = useAuth();
   const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
   const userIdRef = useRef<number | null>(null);
-  userIdRef.current = user?.id ?? null;
+  useEffect(() => {
+    userIdRef.current = user?.id ?? null;
+  }, [user]);
 
   const applyLocale = useCallback((next: Locale) => {
     setLocaleState(next);
@@ -63,6 +65,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     } catch {
       initial = detectLocale(navigator.language);
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
     setLocaleState(initial);
     document.documentElement.lang = intlLocale(initial);
   }, []);

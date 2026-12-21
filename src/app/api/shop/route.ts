@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { SqlValue } from 'sql.js';
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getDb, saveDb } from '@/lib/db';
 import { verifyAccessToken, requireCSRF } from '@/lib/middleware/auth';
@@ -26,16 +27,16 @@ export async function GET(request: NextRequest) {
       ORDER BY expires_at DESC
     `, [auth.userId]);
 
-    const subscriptions: Record<string, any> = {};
+    const subscriptions: Record<string, Record<string, SqlValue>> = {};
     
     if (result.length > 0 && result[0].values.length > 0) {
       const columns = result[0].columns;
-      result[0].values.forEach((row: any) => {
-        const sub: any = {};
+      result[0].values.forEach((row) => {
+        const sub: Record<string, SqlValue> = {};
         columns.forEach((col: string, idx: number) => {
           sub[col] = row[idx];
         });
-        subscriptions[sub.type] = sub;
+        subscriptions[String(sub.type)] = sub;
       });
     }
 
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
     const { itemId } = body;
 
     // アイテムの検証
-    const item = Object.values(SHOP_CONFIG).find((i: any) => i.id === itemId);
+    const item = Object.values(SHOP_CONFIG).find((i) => i.id === itemId);
     if (!item || (item.kind !== 'subscription' && item.kind !== 'bundle')) {
       return NextResponse.json({ error: '無効なアイテムです' }, { status: 400 });
     }
@@ -96,7 +97,7 @@ export async function POST(request: NextRequest) {
     if (idem.kind === 'response') return idem.response;
 
     // 付与するサブスクリプション種別（期間違いは subscription_type、バンドルは grants）
-    const subTypes: string[] = item.kind === 'bundle' ? ((item as any).grants ?? []) : [((item as any).subscription_type ?? itemId)];
+    const subTypes: string[] = item.kind === 'bundle' ? (item.grants ?? []) : [(item.subscription_type ?? itemId) as string];
 
     // 残高確認と消費
     const wallet = await getOrCreateWallet(auth.userId);

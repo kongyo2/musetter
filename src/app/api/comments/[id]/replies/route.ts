@@ -85,7 +85,7 @@ export async function GET(
     }
 
     const columns = result[0].columns;
-    const replies = result[0].values.map((row: any) => {
+    const replies = result[0].values.map((row) => {
       const reply: Record<string, unknown> = {};
       columns.forEach((col, idx) => {
         reply[col] = row[idx];

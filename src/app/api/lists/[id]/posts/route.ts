@@ -136,10 +136,11 @@ export async function GET(
         retweetsResult.length > 0 ? retweetsResult[0].values.map((v) => v[0]) : []
       );
 
-      posts.forEach((post: any) => {
-        post.isLiked = likedIds.has(post.id);
-        post.isBookmarked = bookmarkedIds.has(post.id);
-        post.isRetweeted = retweetedIds.has(post.id);
+      posts.forEach((post) => {
+        const p = post as typeof post & { isLiked?: boolean; isBookmarked?: boolean; isRetweeted?: boolean };
+        p.isLiked = likedIds.has(post.id);
+        p.isBookmarked = bookmarkedIds.has(post.id);
+        p.isRetweeted = retweetedIds.has(post.id);
       });
     }
 

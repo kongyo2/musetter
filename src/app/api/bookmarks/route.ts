@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import type { SqlValue } from 'sql.js';
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { parseDbDate } from "@/lib/utils/date";
 import { getPostVisibilityForViewer, getBlockRelatedUserIds } from '@/lib/privacy';
@@ -82,13 +83,13 @@ export async function GET(request: NextRequest) {
       WHERE cb.user_id = ?
     `, [userIdNum]);
 
-    const items: any[] = [];
+    const items: Record<string, SqlValue>[] = [];
 
     // 投稿を追加
     if (postsResult.length > 0) {
       const columns = postsResult[0].columns;
       postsResult[0].values.forEach(row => {
-        const post: any = {};
+        const post: Record<string, SqlValue> = {};
         columns.forEach((col, idx) => {
           post[col] = row[idx];
         });
@@ -100,7 +101,7 @@ export async function GET(request: NextRequest) {
     if (folderFilter === null && commentsResult.length > 0) {
       const columns = commentsResult[0].columns;
       commentsResult[0].values.forEach(row => {
-        const comment: any = {};
+        const comment: Record<string, SqlValue> = {};
         columns.forEach((col, idx) => {
           comment[col] = row[idx];
         });
@@ -113,11 +114,11 @@ export async function GET(request: NextRequest) {
     }
 
     // ブックマーク日時でソート
-    items.sort((a, b) => parseDbDate(b.bookmarked_at).getTime() - parseDbDate(a.bookmarked_at).getTime());
+    items.sort((a, b) => parseDbDate(b.bookmarked_at as string | null).getTime() - parseDbDate(a.bookmarked_at as string | null).getTime());
 
     // 閲覧権限のない投稿・コメントを除外する（非表示項目がページ枠を消費しないよう、ページング前に適用）
     const blockedUserIds = new Set(await getBlockRelatedUserIds(userIdNum));
-    const visibleItems: any[] = [];
+    const visibleItems: Record<string, SqlValue>[] = [];
     for (const item of items) {
       const ownerId = Number(item.user_id);
       if (!Number.isSafeInteger(ownerId) || blockedUserIds.has(ownerId)) continue;
@@ -188,9 +189,9 @@ export async function GET(request: NextRequest) {
 
     const itemsWithStatus = pagedItems.map(item => ({
       ...item,
-      isLiked: item.type === 'post' ? likedPostIds.has(item.id) : likedCommentIds.has(item.id),
+      isLiked: item.type === 'post' ? likedPostIds.has(item.id as number) : likedCommentIds.has(item.id as number),
       isBookmarked: true,
-      isRetweeted: item.type === 'post' ? retweetedPostIds.has(item.id) : retweetedCommentIds.has(item.id),
+      isRetweeted: item.type === 'post' ? retweetedPostIds.has(item.id as number) : retweetedCommentIds.has(item.id as number),
     }));
 
     return NextResponse.json(itemsWithStatus);

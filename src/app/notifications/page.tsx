@@ -67,6 +67,8 @@ export default function NotificationsPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
+  // fetchNotifications の自己再帰呼び出し（リトライ）用に ref 経由で参照する
+  const fetchNotificationsRef = useRef<((userId: string, pageNum: number, append?: boolean) => Promise<void>) | null>(null);
 
   const fetchNotifications = useCallback(async (userId: string, pageNum: number, append = false) => {
     if (pageNum === 1) {
@@ -104,7 +106,7 @@ export default function NotificationsPage() {
           setTimeout(() => {
             const newToken = localStorage.getItem("accessToken");
             if (newToken) {
-              fetchNotifications(userId, 1);
+              fetchNotificationsRef.current?.(userId, 1);
             }
           }, 1000);
         }
@@ -116,6 +118,10 @@ export default function NotificationsPage() {
       setLoadingMore(false);
     }
   }, []);
+
+  useEffect(() => {
+    fetchNotificationsRef.current = fetchNotifications;
+  }, [fetchNotifications]);
 
   useEffect(() => {
     // 少し遅延させてlocalStorageの値が確実に読み込まれるようにする

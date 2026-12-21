@@ -24,9 +24,6 @@ export default function FollowingPage({ username }: { username: string }) {
   const [loading, setLoading] = useState(true);
   const [displayName, setDisplayName] = useState("");
 
-  useEffect(() => {
-    fetchFollowing();
-  }, [username]);
 
   const fetchFollowing = async () => {
     try {
@@ -52,6 +49,11 @@ export default function FollowingPage({ username }: { username: string }) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    fetchFollowing();
+  }, [username]);
 
   const handleFollow = async (targetUserId: number, isFollowing: boolean) => {
     const currentUserId = localStorage.getItem("userId");

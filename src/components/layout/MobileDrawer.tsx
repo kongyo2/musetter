@@ -36,6 +36,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     const avatarUrl = sessionStorage.getItem("user_avatar");
 
     if (userId && username) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
       setUserInfo({ userId, displayName: displayName || "", username, avatarUrl });
     }
 

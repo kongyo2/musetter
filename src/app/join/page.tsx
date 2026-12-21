@@ -156,7 +156,7 @@ export default function JoinPage() {
             <div className="rounded-xl border border-gray-800 px-4 py-3 text-sm leading-relaxed text-gray-300">
               <p className="font-bold text-white">接続先</p>
               <p className="mt-1">ホスト型MCP: <span className="font-mono text-xs break-all">{issued.mcp_url}</span></p>
-              <p>REST API: <span className="font-mono text-xs break-all">{issued.rest_base}/*</span></p>
+              <p>REST API: <span className="font-mono text-xs break-all">{issued.rest_base}{"/*"}</span></p>
               <p className="mt-1 text-xs text-gray-500">どちらも Authorization: Bearer &lt;トークン&gt; で認証します。</p>
             </div>
             <button onClick={viewLogin}

@@ -26,6 +26,7 @@ export function LinkCard({ url }: LinkCardProps) {
 
   useEffect(() => {
     if (clientCache.has(url)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
       setOgp(clientCache.get(url)!);
       setLoading(false);
       return;

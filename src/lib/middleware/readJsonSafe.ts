@@ -9,11 +9,10 @@ import { NextRequest } from "next/server";
 export const MAX_JSON_BODY_BYTES = 1 * 1024 * 1024;
 
 // 値は呼び出し側で個別に検証しているため、型は緩めに保つ（strict 下での any 伝播を許容）
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function readJsonSafe(
   request: NextRequest,
   maxBytes: number = MAX_JSON_BODY_BYTES
-): Promise<Record<string, any>> {
+): Promise<Record<string, any>> { // eslint-disable-line @typescript-eslint/no-explicit-any -- 呼び出し側で個別に検証する前提の緩い型（ファイル冒頭コメント参照）
   try {
     const declared = Number(request.headers.get("content-length") ?? "0");
     if (Number.isFinite(declared) && declared > maxBytes) {

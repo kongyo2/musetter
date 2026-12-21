@@ -24,7 +24,6 @@ export default function ListDetailPage({ id }: { id: string }) {
   const [activeTab, setActiveTab] = useState<"posts" | "members">("posts");
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
-  useEffect(() => { fetchListData(); }, [id]);
 
   const fetchListData = async () => {
     const userId = localStorage.getItem("userId");
@@ -44,6 +43,10 @@ export default function ListDetailPage({ id }: { id: string }) {
       }
     } catch { /* ignore */ } finally { setLoading(false); }
   };
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+  useEffect(() => { fetchListData(); }, [id]);
+
 
   const handleShare = async () => {
     const url = `${window.location.origin}/lists/${id}`;

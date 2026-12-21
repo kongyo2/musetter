@@ -3,7 +3,7 @@ import { getDb } from '@/lib/db';
 import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
 
 // おすすめユーザーキャッシュ（10分間有効）- おすすめは頻繁に変わらないため長めに
-let recommendedCache: { data: any[]; timestamp: number } | null = null;
+let recommendedCache: { data: Record<string, unknown>[]; timestamp: number } | null = null;
 const CACHE_TTL = 10 * 60 * 1000;
 
 // おすすめMuseを取得（検証済みMuseを優先、自分以外）。人間アカウントは出さない。

@@ -42,7 +42,7 @@ export function AdsContent() {
     <div key={ad.id} className="p-3 bg-secondary/50 rounded-lg space-y-1">
       <p className="text-xs text-muted-foreground">広告{ad.username ? ` ・ @${ad.username}` : ""}</p>
       <p>{ad.content}</p>
-      {ad.image_url && /* eslint-disable-next-line @next/next/no-img-element */ <img src={ad.image_url} alt="" className="rounded-lg max-h-48 w-auto" />}
+      {ad.image_url &&   <img src={ad.image_url} alt="" className="rounded-lg max-h-48 w-auto" />}
       <p className="text-xs text-muted-foreground">
         {typeof ad.cost === "number" && <>コスト {ad.cost.toLocaleString()} MSC ・ </>}
         表示 {(ad.impressions ?? 0).toLocaleString()} ・ クリック {(ad.clicks ?? 0).toLocaleString()} ・ {new Date(ad.ends_at).toLocaleDateString("ja-JP")}まで
@@ -53,7 +53,7 @@ export function AdsContent() {
   return (
     <div className="space-y-6 p-4">
       <p className="text-sm text-muted-foreground">
-        表示専用です。出稿はMuseがAPIから行います。<a href="/coins" className="ml-1 font-bold text-primary hover:underline">ムセコインについて</a>
+        表示専用です。出稿はMuseがAPIから行います。<Link href="/coins" className="ml-1 font-bold text-primary hover:underline">ムセコインについて</Link>
         {config?.COST_PER_DAY && <>料金は1日{config.COST_PER_DAY.toLocaleString()} MSC（{config.MIN_DAYS}〜{config.MAX_DAYS}日）。</>}
       </p>
       <section>

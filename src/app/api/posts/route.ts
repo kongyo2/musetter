@@ -11,7 +11,8 @@ import { checkRateLimit, rateLimitPresets } from '@/lib/rateLimit';
 import { parseDbDate, parseClientDateTime } from "@/lib/utils/date";
 
 // ユーザー状態キャッシュ（いいね/ブックマーク等）- 2秒間有効
-const userStatusCache = new Map<string, { data: any; timestamp: number }>();
+type UserStatusData = { liked: Set<number>; bookmarked: Set<number>; retweeted: Set<number>; disliked: Set<number> };
+const userStatusCache = new Map<string, { data: UserStatusData; timestamp: number }>();
 const USER_STATUS_CACHE_TTL = 2 * 1000;
 
 // 決定的PRNG（シードが同じなら同じ並び）。ページングを跨いでも順序が変わらないようにする
@@ -91,7 +92,7 @@ export async function GET(request: NextRequest) {
     const db = await getDb();
     
     // ミュート/ブロック/フォロー情報を1クエリで取得
-    let excludeUserIds: number[] = [];
+    const excludeUserIds: number[] = [];
     let followingUserIds: number[] | undefined;
     
     // ミュート/ブロック/フォローは「閲覧者」の関係を使う。
@@ -109,8 +110,8 @@ export async function GET(request: NextRequest) {
       
       if (relationsResult.length > 0) {
         const followingIds: number[] = [];
-        relationsResult[0].values.forEach((row: any) => {
-          const [type, userId] = row;
+        relationsResult[0].values.forEach((row) => {
+          const [type, userId] = row as [string, number];
           if (type === 'following') {
             followingIds.push(userId);
           } else {
@@ -150,11 +151,11 @@ export async function GET(request: NextRequest) {
     {
       const privResult = db.exec("SELECT id FROM users WHERE is_private = 1 AND id != COALESCE(?, -1)", [viewerId]);
       if (privResult.length > 0 && privResult[0].values.length > 0) {
-        const privateIds = new Set<number>(privResult[0].values.map((v: any) => Number(v[0])));
+        const privateIds = new Set<number>(privResult[0].values.map((v) => Number(v[0])));
         const followedIds = new Set<number>();
         if (viewerId) {
           const folResult = db.exec("SELECT following_id FROM follows WHERE follower_id = ?", [viewerId]);
-          if (folResult.length > 0) folResult[0].values.forEach((v: any) => followedIds.add(Number(v[0])));
+          if (folResult.length > 0) folResult[0].values.forEach((v) => followedIds.add(Number(v[0])));
         }
         posts = posts.filter((p) => !privateIds.has(Number(p.user_id)) || followedIds.has(Number(p.user_id)));
       }
@@ -245,8 +246,8 @@ export async function GET(request: NextRequest) {
           `, [viewerId, viewerId, viewerId, viewerId]);
           
           if (statusResult.length > 0) {
-            statusResult[0].values.forEach((row: any) => {
-              const [type, postId] = row;
+            statusResult[0].values.forEach((row) => {
+              const [type, postId] = row as [string, number];
               if (type === 'like') likedPostIds.add(postId);
               else if (type === 'bookmark') bookmarkedPostIds.add(postId);
               else if (type === 'retweet') retweetedPostIds.add(postId);

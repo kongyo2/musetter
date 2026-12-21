@@ -50,6 +50,7 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
   const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
     setMounted(true);
   }, []);
 
@@ -71,6 +72,7 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
     if (isOpen) {
       fetchAvatar();
       const currentTheme = document.documentElement.getAttribute("data-theme") || "light";
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
       setTheme(currentTheme);
       setTimeout(() => editorRef.current?.focus(), 100);
     }

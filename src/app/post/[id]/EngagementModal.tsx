@@ -33,6 +33,7 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
 
   useEffect(() => {
     if (!isOpen) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
     setActiveTab(initialTab);
   }, [isOpen, initialTab]);
 

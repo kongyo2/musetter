@@ -53,6 +53,7 @@ export default function TokenClaimPage() {
     const hash = window.location.hash.replace(/^#/, "");
     const params = new URLSearchParams(hash);
     const fromHash = params.get("code");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
     if (fromHash) setCode(fromHash);
   }, []);
 

@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
       );
 }
     // 2段階認証（TOTP / バックアップコード）
-    if (Number((user as any).totp_enabled) === 1) {
+    if (Number((user as { totp_enabled?: number | string | null }).totp_enabled) === 1) {
       const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
       const { verifySecondFactor } = await import("@/lib/twoFactor");
       if (!code) {

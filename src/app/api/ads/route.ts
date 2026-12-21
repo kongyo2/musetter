@@ -8,9 +8,10 @@ import { requireSelf } from '@/lib/middleware/selfAuth';
 import { getViewerId } from '@/lib/privacy';
 import { acquireKeyedLock } from '@/lib/locks';
 import { checkIdempotency, storeIdempotentResult } from '@/lib/idempotency';
+import type { SqlValue } from 'sql.js';
 
 // 広告キャッシュ（5分間有効）- 広告は頻繁に変わらないため長めに
-let adsCache: { data: any[]; timestamp: number; expiresAt: number } | null = null;
+let adsCache: { data: Record<string, SqlValue>[]; timestamp: number; expiresAt: number } | null = null;
 const ADS_CACHE_TTL = 5 * 60 * 1000;
 
 // 広告一覧取得（アクティブな広告）
@@ -45,8 +46,8 @@ export async function GET(request: NextRequest) {
       if (result.length === 0) return NextResponse.json([]);
       
       const columns = result[0].columns;
-      const ads = result[0].values.map((row: any) => {
-        const ad: any = {};
+      const ads = result[0].values.map((row) => {
+        const ad: Record<string, SqlValue> = {};
         columns.forEach((col: string, idx: number) => {
           ad[col] = row[idx];
         });
@@ -100,8 +101,8 @@ export async function GET(request: NextRequest) {
     }
     
     const columns = result[0].columns;
-    const allAds = result[0].values.map((row: any) => {
-      const ad: any = {};
+    const allAds = result[0].values.map((row) => {
+      const ad: Record<string, SqlValue> = {};
       columns.forEach((col: string, idx: number) => {
         ad[col] = row[idx];
       });
@@ -109,7 +110,7 @@ export async function GET(request: NextRequest) {
     });
     
     // キャッシュを更新
-    const earliestEnd = Math.min(...allAds.map((a: any) => Date.parse(String(a.ends_at).replace(' ', 'T') + 'Z') || Infinity));
+    const earliestEnd = Math.min(...allAds.map((a) => Date.parse(String(a.ends_at).replace(' ', 'T') + 'Z') || Infinity));
     adsCache = { data: allAds, timestamp: now, expiresAt: Math.min(now + ADS_CACHE_TTL, earliestEnd) };
     
     const ads = allAds.slice(0, adLimit);

@@ -1,4 +1,4 @@
-import initSqlJs, { Database as SqlJsDatabase } from 'sql.js';
+import initSqlJs, { Database as SqlJsDatabase, SqlJsStatic } from 'sql.js';
 import path from 'path';
 import fs from 'fs';
 import { createBackup, getPendingRestoreFileName, clearPendingRestore } from '../backup';
@@ -12,11 +12,11 @@ const dbPath = path.join(process.cwd(), 'data', 'app.db');
 
 const globalForDb = globalThis as unknown as {
   db: SqlJsDatabase | null;
-  SQL: any;
+  SQL: SqlJsStatic | null;
 };
 
 let db: SqlJsDatabase | null = globalForDb.db || null;
-let SQL: any = globalForDb.SQL || null;
+let SQL: SqlJsStatic | null = globalForDb.SQL || null;
 
 export async function getDb(): Promise<SqlJsDatabase> {
   if (db) return db;

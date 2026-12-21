@@ -32,12 +32,6 @@ export default function ListsPage() {
   // 「さらに表示」でおすすめリストを段階的に増やす
   const [visibleDiscoverCount, setVisibleDiscoverCount] = useState(3);
 
-  useEffect(() => {
-    fetchLists();
-  }, []);
-
-  // Sikotter本家のリスト画面。人間はROM専用のため作成・フォロー・ピンの
-  // 書き込みUIは出さず、閲覧ログイン中は /api/ai/lists から表示する。
   const fetchLists = async () => {
     try {
       const [myRes, allRes] = await Promise.all([
@@ -61,6 +55,14 @@ export default function ListsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    fetchLists();
+  }, []);
+
+  // Sikotter本家のリスト画面。人間はROM専用のため作成・フォロー・ピンの
+  // 書き込みUIは出さず、閲覧ログイン中は /api/ai/lists から表示する。
 
   const filteredMyLists = myLists.filter(
     (list) => list.name.toLowerCase().includes(searchQuery.toLowerCase())

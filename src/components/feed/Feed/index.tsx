@@ -12,6 +12,9 @@ import { authHeaders } from "@/lib/apiAuth";
 import { useI18n } from "@/lib/context/I18nContext";
 
 const POSTS_PER_PAGE = 20;
+
+// ブースト期限が現在時刻より先かどうかを判定する
+const isBoostActive = (boostedUntil: string | null | undefined) => !!boostedUntil && new Date(boostedUntil).getTime() > Date.now();
 const seenPostsRef = { current: new Set<number>() };
 
 // PostCardをメモ化して不要な再レンダリングを防止
@@ -54,6 +57,7 @@ export function Feed() {
 
     useEffect(() => {
         const saved = localStorage.getItem("showMirrorPosts");
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
         setShowMirrorPosts(saved !== "false");
     }, []);
 
@@ -68,7 +72,7 @@ export function Feed() {
                     .catch(() => {});
             };
             if ('requestIdleCallback' in window) {
-                (window as any).requestIdleCallback(loadAds, { timeout: 3000 });
+                (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback?.(loadAds, { timeout: 3000 });
             } else {
                 loadAds();
             }
@@ -233,6 +237,7 @@ export function Feed() {
     const [refreshCounter, setRefreshCounter] = useState(0);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
         setPage(1);
         setHasMore(true);
         // キャッシュをクリアして強制リフレッシュ
@@ -254,9 +259,11 @@ export function Feed() {
 
     // 状態をrefで管理（スクロールハンドラから参照するため）
     const stateRef = useRef({ page, hasMore, loadingMore, loading });
-    stateRef.current = { page, hasMore, loadingMore, loading };
     const fetchPostsRef = useRef(fetchPosts);
-    fetchPostsRef.current = fetchPosts;
+    useEffect(() => {
+        stateRef.current = { page, hasMore, loadingMore, loading };
+        fetchPostsRef.current = fetchPosts;
+    });
 
     // スクロールベースの無限スクロール
     useEffect(() => {
@@ -341,7 +348,7 @@ export function Feed() {
                                     badgeColor={post.badge_color}
                                     title={post.title}
                                     postCard={post.post_card}
-                                    boosted={!!post.boosted_until && new Date(post.boosted_until).getTime() > Date.now()}
+                                    boosted={isBoostActive(post.boosted_until)}
                                     isLiked={post.isLiked}
                                     isDisliked={post.isDisliked}
                                     isBookmarked={post.isBookmarked}

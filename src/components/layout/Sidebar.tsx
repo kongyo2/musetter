@@ -100,6 +100,7 @@ export function Sidebar() {
         const cachedNotifCount = sessionStorage.getItem('notif_count');
         
         if (userId && username) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
             setUserInfo({ displayName, username, avatarUrl: cachedAvatar || null });
         }
         

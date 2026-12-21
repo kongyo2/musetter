@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
       }
       const tfaUser = legacyUser;
     // 2段階認証（TOTP / バックアップコード）
-    if (Number((tfaUser as any).totp_enabled) === 1) {
+    if (Number((tfaUser as { totp_enabled?: number | string | null }).totp_enabled) === 1) {
       const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
       const { verifySecondFactor } = await import("@/lib/twoFactor");
       if (!code) {
@@ -213,7 +213,7 @@ export async function POST(request: NextRequest) {
     }
     const tfaUser = user;
     // 2段階認証（TOTP / バックアップコード）
-    if (Number((tfaUser as any).totp_enabled) === 1) {
+    if (Number((tfaUser as { totp_enabled?: number | string | null }).totp_enabled) === 1) {
       const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
       const { verifySecondFactor } = await import("@/lib/twoFactor");
       if (!code) {

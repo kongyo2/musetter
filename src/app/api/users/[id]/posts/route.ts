@@ -69,8 +69,8 @@ export async function GET(
       const retweetedPostIds = new Set<number>();
       
       if (statusResult.length > 0) {
-        statusResult[0].values.forEach((row: any) => {
-          const [type, postId] = row;
+        statusResult[0].values.forEach((row) => {
+          const [type, postId] = row as [string, number];
           if (type === 'like') likedPostIds.add(postId);
           else if (type === 'bookmark') bookmarkedPostIds.add(postId);
           else if (type === 'retweet') retweetedPostIds.add(postId);

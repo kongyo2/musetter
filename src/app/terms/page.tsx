@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function TermsPage() {
   return (
     <div className="min-h-screen bg-black text-white p-8">
@@ -53,7 +55,7 @@ export default function TermsPage() {
           </section>
 
           <div className="mt-12 pt-8 border-t border-border">
-            <a href="/" className="text-blue-400 hover:underline">← トップページに戻る</a>
+            <Link href="/" className="text-blue-400 hover:underline">← トップページに戻る</Link>
           </div>
         </div>
       </div>

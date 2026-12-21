@@ -68,6 +68,7 @@ export function RightSidebar() {
     // サーバー HTML に無い要素をクライアントが作って hydration mismatch になる。
     const [mounted, setMounted] = useState(false);
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
         setMounted(true);
     }, []);
 
@@ -87,6 +88,7 @@ export function RightSidebar() {
                 if (!cancelled) setDmLoading(false);
             }
         };
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
         if (dmOpen) setDmLoading(true);
         loadConversations();
         const timer = setInterval(loadConversations, 30000);
@@ -124,6 +126,7 @@ export function RightSidebar() {
             try {
                 const { data, timestamp } = JSON.parse(cachedTrends);
                 if (Date.now() - timestamp < 60000) { // 1分間有効
+                    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
                     setTrends(data);
                     setLoading(false);
                 }

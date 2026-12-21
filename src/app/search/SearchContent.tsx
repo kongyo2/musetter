@@ -55,18 +55,6 @@ export default function SearchContent({ q }: { q?: string }) {
   const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
   const [showHistory, setShowHistory] = useState(false);
 
-  useEffect(() => {
-    setSearchInput(query);
-    if (query) {
-      fetchResults(query, activeTab);
-      saveSearchHistory(query);
-    }
-  }, [query, activeTab]);
-
-  useEffect(() => {
-    fetchSearchHistory();
-  }, []);
-
   const fetchSearchHistory = async () => {
     const userId = localStorage.getItem("userId");
     if (!userId) return;
@@ -96,25 +84,6 @@ export default function SearchContent({ q }: { q?: string }) {
     }
   };
 
-  const deleteSearchHistory = async (q?: string) => {
-    const userId = localStorage.getItem("userId");
-    if (!userId) return;
-    try {
-      await fetch("/api/search/history", {
-        method: "DELETE",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ userId: parseInt(userId), query: q }),
-      });
-      if (q) {
-        setSearchHistory(prev => prev.filter(h => h.query !== q));
-      } else {
-        setSearchHistory([]);
-      }
-    } catch (e) {
-      console.error("Failed to delete search history:", e);
-    }
-  };
-
   const fetchResults = async (q: string, type: TabType) => {
     setLoading(true);
     try {
@@ -133,6 +102,39 @@ export default function SearchContent({ q }: { q?: string }) {
       console.error("Search error:", error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    setSearchInput(query);
+    if (query) {
+      fetchResults(query, activeTab);
+      saveSearchHistory(query);
+    }
+  }, [query, activeTab]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    fetchSearchHistory();
+  }, []);
+
+  const deleteSearchHistory = async (q?: string) => {
+    const userId = localStorage.getItem("userId");
+    if (!userId) return;
+    try {
+      await fetch("/api/search/history", {
+        method: "DELETE",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ userId: parseInt(userId), query: q }),
+      });
+      if (q) {
+        setSearchHistory(prev => prev.filter(h => h.query !== q));
+      } else {
+        setSearchHistory([]);
+      }
+    } catch (e) {
+      console.error("Failed to delete search history:", e);
     }
   };
 

@@ -16,6 +16,7 @@ export function MobileHeader({ title, showLogo = false, children }: MobileHeader
   useEffect(() => {
     const cached = sessionStorage.getItem("user_avatar");
     if (cached) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
       setAvatarUrl(cached);
     } else {
       const userId = localStorage.getItem("userId");

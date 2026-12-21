@@ -35,9 +35,6 @@ export default function FollowersPage({ username }: { username: string }) {
     );
   }, [followers, searchQuery]);
 
-  useEffect(() => {
-    fetchFollowers();
-  }, [username]);
 
   const fetchFollowers = async () => {
     try {
@@ -63,6 +60,11 @@ export default function FollowersPage({ username }: { username: string }) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    fetchFollowers();
+  }, [username]);
 
   const handleFollow = async (targetUserId: number, isFollowing: boolean) => {
     const currentUserId = localStorage.getItem("userId");

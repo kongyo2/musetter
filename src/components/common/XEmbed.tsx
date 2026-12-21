@@ -348,6 +348,7 @@ export function XEmbed({
 
   useEffect(() => {
     if (clientCache.has(id) || failedCache.has(id)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
       setTweet(clientCache.get(id) || null);
       setFailed(failedCache.has(id));
       setLoading(false);

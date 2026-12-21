@@ -1,3 +1,4 @@
+import type { Database as SqlJsDatabase, SqlValue } from 'sql.js';
 import { acquireKeyedLock, rewardLockKey } from '@/lib/locks';
 import { getDb, saveDb, saveDbSoon } from '../db';
 import { parseDbDate } from "@/lib/utils/date";
@@ -192,7 +193,7 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
   await saveDb();
 }
 
-async function publishDueScheduledPostsInternal(db: any): Promise<number[]> {
+async function publishDueScheduledPostsInternal(db: SqlJsDatabase): Promise<number[]> {
   // getRowsModified() は saveDb（db.export）で 0 にリセットされるため RETURNING で更新件数を受け取る
   const published = db.exec(`
     UPDATE posts
@@ -221,7 +222,7 @@ export async function publishDueScheduledPosts(): Promise<number[]> {
   return publishDueScheduledPostsInternal(db);
 }
 
-async function publishScheduledPosts(db: any) {
+async function publishScheduledPosts(db: SqlJsDatabase) {
   const now = Date.now();
   if (now - lastScheduledCheck < SCHEDULED_CHECK_INTERVAL) return;
   lastScheduledCheck = now;
@@ -340,8 +341,8 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     const allPosts: PostWithUser[] = [];
     const seenPostIds = new Set<number>();
     
-    result[0].values.forEach((row: any) => {
-      const post: any = {};
+    result[0].values.forEach((row) => {
+      const post: Record<string, SqlValue> = {};
       columns.forEach((col: string, idx: number) => {
         post[col] = row[idx];
       });
@@ -351,10 +352,10 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
       const isRepost = post.item_type === 'repost';
       if (isRepost) {
         post.reposted_at = post.sort_time;
-        allPosts.push(post as PostWithUser);
-      } else if (!seenPostIds.has(post.id)) {
-        seenPostIds.add(post.id);
-        allPosts.push(post as PostWithUser);
+        allPosts.push(post as unknown as PostWithUser);
+      } else if (!seenPostIds.has(post.id as number)) {
+        seenPostIds.add(post.id as number);
+        allPosts.push(post as unknown as PostWithUser);
       }
     });
     
@@ -415,12 +416,12 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
   if (!postsResult.length) return [];
   
   const columns = postsResult[0].columns;
-  const allPosts: PostWithUser[] = postsResult[0].values.map((row: any) => {
-    const post: any = {};
+  const allPosts: PostWithUser[] = postsResult[0].values.map((row) => {
+    const post: Record<string, SqlValue> = {};
     columns.forEach((col: string, idx: number) => {
       post[col] = row[idx];
     });
-    return post as PostWithUser;
+    return post as unknown as PostWithUser;
   });
 
   // 引用投稿のデータを取得
@@ -462,12 +463,12 @@ export async function getQuotedPostsByIds(ids: number[]): Promise<Map<number, Qu
   if (result.length === 0) return map;
   
   const columns = result[0].columns;
-  result[0].values.forEach((row: any) => {
-    const post: any = {};
+  result[0].values.forEach((row) => {
+    const post: Record<string, SqlValue> = {};
     columns.forEach((col: string, idx: number) => {
       post[col] = row[idx];
     });
-    map.set(post.id, post as QuotedPost);
+    map.set(post.id as number, post as unknown as QuotedPost);
   });
   
   return map;
@@ -491,18 +492,18 @@ export async function getPostById(id: number): Promise<PostWithUser | undefined>
   
   const columns = result[0].columns;
   const row = result[0].values[0];
-  const post: any = {};
+  const post: Record<string, SqlValue> = {};
   columns.forEach((col: string, idx: number) => {
     post[col] = row[idx];
   });
   
   // 引用投稿のデータを取得
   if (post.quote_post_id) {
-    const quotedPostsMap = await getQuotedPostsByIds([post.quote_post_id]);
-    post.quoted_post = quotedPostsMap.get(post.quote_post_id) || null;
+    const quotedPostsMap = await getQuotedPostsByIds([post.quote_post_id as number]);
+    post.quoted_post = (quotedPostsMap.get(post.quote_post_id as number) || null) as unknown as SqlValue;
   }
-  
-  return post as PostWithUser;
+
+  return post as unknown as PostWithUser;
 }
 
 interface PollData {
@@ -754,33 +755,35 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
   // 通常の投稿を追加
   if (postsResult.length > 0) {
     const columns = postsResult[0].columns;
-    postsResult[0].values.forEach((row: any) => {
-      const post: any = {};
+    postsResult[0].values.forEach((row) => {
+      const post: Record<string, SqlValue> = {};
       columns.forEach((col: string, idx: number) => {
         post[col] = row[idx];
       });
-      allPosts.push(post as PostWithUser);
+      allPosts.push(post as unknown as PostWithUser);
     });
   }
   
   // リポストを追加
   if (repostsResult.length > 0) {
     const columns = repostsResult[0].columns;
-    repostsResult[0].values.forEach((row: any) => {
-      const post: any = {};
+    repostsResult[0].values.forEach((row) => {
+      const post: Record<string, SqlValue> = {};
       columns.forEach((col: string, idx: number) => {
         post[col] = row[idx];
       });
       post.reposted_at = post.sort_time;
-      allPosts.push(post as PostWithUser);
+      allPosts.push(post as unknown as PostWithUser);
     });
   }
   
   // sort_timeでソート（新しい順）
-  allPosts.sort((a: any, b: any) => {
+  allPosts.sort((a, b) => {
     // created_at は UTC naive、sort_time（リポスト）は ISO 形式が混ざるため両対応の parseDbDate を使う
-    const timeA = parseDbDate(a.sort_time || a.created_at).getTime();
-    const timeB = parseDbDate(b.sort_time || b.created_at).getTime();
+    const aRow = a as PostWithUser & { sort_time?: string | null };
+    const bRow = b as PostWithUser & { sort_time?: string | null };
+    const timeA = parseDbDate(aRow.sort_time || aRow.created_at).getTime();
+    const timeB = parseDbDate(bRow.sort_time || bRow.created_at).getTime();
     return timeB - timeA;
   });
 

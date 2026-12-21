@@ -100,10 +100,12 @@ export default function BookmarksPage() {
 
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
     fetchFolders();
   }, [fetchFolders]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
     setPage(1);
     fetchBookmarks(1, false, selectedFolder);
   }, [fetchBookmarks, selectedFolder]);

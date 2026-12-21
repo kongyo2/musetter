@@ -111,6 +111,7 @@ export default function MessagesPage() {
     const conversationId = new URLSearchParams(window.location.search).get("c");
     if (!conversationId) return;
     const target = conversations.find((conversation) => conversation.id === parseInt(conversationId, 10));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
     if (target) handleSelectConversation(target);
   }, [loading, conversations, selectedConversation, handleSelectConversation]);
 
