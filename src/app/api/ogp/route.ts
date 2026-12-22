@@ -1,243 +1,102 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
-import { getClientIp } from "@/lib/middleware/auth";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/auth";
+import { readTextLimited } from "@/lib/body";
+import { evict } from "@/lib/cache";
+import type { OGPData } from "@/lib/contentTypes";
+import { apiError, fail, guard, limit, need } from "@/lib/human";
 import { assertPublicHttpUrl, fetchPublicHtml } from "@/lib/urlSafety";
 
-const ogpCache = new Map<string, { data: OGPData; timestamp: number }>();
-const OGP_CACHE_TTL = 60 * 60 * 1000;
-const MAX_HTML_BYTES = 512 * 1024;
-
-interface OGPData {
-  url: string;
-  title: string | null;
-  description: string | null;
-  image: string | null;
-  siteName: string | null;
-  favicon: string | null;
-}
-
-export async function GET(request: NextRequest) {
-  try {
-    const url = request.nextUrl.searchParams.get("url");
-
-    if (!url) {
-      return NextResponse.json({ error: "URL is required" }, { status: 400 });
+const cache = new Map<string, { data: OGPData; at: number }>();
+const blank = (url: string, siteName: string | null, favicon: string | null) => ({
+  url,
+  title: null,
+  description: null,
+  image: null,
+  siteName,
+  favicon,
+});
+const decode = (s: string) =>
+  [
+    ["amp", "&"],
+    ["lt", "<"],
+    ["gt", ">"],
+    ["quot", '"'],
+    ["#39", "'"],
+    ["#x27", "'"],
+    ["#x2F", "/"],
+  ].reduce((t, [k, v]) => t.replaceAll(`&${k};`, v), s);
+const meta = (html: string, ...names: string[]) => {
+  const lower = html.toLowerCase();
+  for (const name of names)
+    for (let pos = 0; ;) {
+      const start = lower.indexOf("<meta", pos),
+        end = html.indexOf(">", start);
+      if (pos >= html.length || start < 0 || end < 0) break;
+      const a = new Map(
+          Array.from(
+            html
+              .slice(start, Math.min(end + 1, start + 4096))
+              .matchAll(/([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
+            (m) => [m[1].toLowerCase(), m[2] ?? m[3]],
+          ),
+        ),
+        content = a.get("content");
+      pos = end + 1;
+      if ((a.get("property") === name || a.get("name") === name) && content)
+        return decode(content.slice(0, 2048));
     }
+  return null;
+};
 
-    if (url.length > 2048) {
-      return NextResponse.json({ error: "URL is too long" }, { status: 400 });
-    }
-
-    const limited = checkRateLimit(`ogp:${getClientIp(request)}`, {
-      windowMs: 60 * 1000,
-      maxRequests: 30,
-    });
-    if (!limited.allowed) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
-    }
-
-    const safety = await assertPublicHttpUrl(url);
-    if (!safety.ok) {
-      return NextResponse.json({ error: safety.reason }, { status: 400 });
-    }
-    const parsedUrl = safety.url;
-
-    const cached = ogpCache.get(url);
-    if (cached && Date.now() - cached.timestamp < OGP_CACHE_TTL) {
-      return NextResponse.json(cached.data);
-    }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
-    let html = "";
-    try {
-      let response: Response;
-      try {
-        response = await fetchPublicHtml(url, {
+export const GET = (r: NextRequest) => {
+  const url = r.nextUrl.searchParams.get("url") || "";
+  return guard(
+    async () => {
+      need(url, "URL is required");
+      need(url.length <= 2048, "URL is too long");
+      limit(`ogp:${getClientIp(r)}`, 30, "Too many requests");
+      const safe = await assertPublicHttpUrl(url),
+        old = cache.get(url);
+      if (!safe.ok) return fail(safe.reason);
+      if (old && Date.now() - old.at < 3600000) return old.data;
+      const { hostname, origin } = safe.url,
+        icon = origin + "/favicon.ico",
+        res = await fetchPublicHtml(url, {
           headers: {
             "User-Agent":
               "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
             Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "ja,en;q=0.9",
           },
-          signal: controller.signal,
-        });
-      } catch (fetchError) {
-        return NextResponse.json({
+          signal: AbortSignal.timeout(8000),
+        }).catch(() => null);
+      if (!res?.ok) return blank(url, hostname, icon);
+      need((res.headers.get("content-type") || "").includes("text/html"), "Not an HTML page");
+      const html = (await readTextLimited(res, 512 * 1024)) ?? fail("Response too large", 413),
+        head = html.match(/<head[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? html.slice(0, 50000),
+        title = head.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1],
+        href = head.match(
+          /<link[^>]*rel=["'](?:shortcut )?icon["'][^>]*href=["']([^"']+)["']/i,
+        )?.[1],
+        image = meta(head, "og:image", "twitter:image"),
+        data = {
           url,
-          title: null,
-          description: null,
-          image: null,
-          siteName: parsedUrl.hostname,
-          favicon: `${parsedUrl.origin}/favicon.ico`,
-        });
-      }
-
-      if (!response.ok) {
-        return NextResponse.json({
-          url,
-          title: null,
-          description: null,
-          image: null,
-          siteName: parsedUrl.hostname,
-          favicon: `${parsedUrl.origin}/favicon.ico`,
-        });
-      }
-
-      const contentType = response.headers.get("content-type") || "";
-      if (!contentType.includes("text/html")) {
-        return NextResponse.json({ error: "Not an HTML page" }, { status: 400 });
-      }
-
-      try {
-        html = await readTextWithLimit(response, MAX_HTML_BYTES);
-      } catch (readError) {
-        if (readError instanceof Error && readError.message === "Response too large") {
-          return NextResponse.json({ error: "Response too large" }, { status: 413 });
-        }
-        throw readError;
-      }
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    const headMatch = html.match(/<head[^>]*>([\s\S]*?)<\/head>/i);
-    const headContent = headMatch ? headMatch[1] : html.slice(0, 50000);
-
-    const ogpData: OGPData = {
-      url,
-      title: extractMeta(headContent, "og:title") || extractTitle(headContent),
-      description:
-        extractMeta(headContent, "og:description") || extractMeta(headContent, "description"),
-      image: extractMeta(headContent, "og:image") || extractMeta(headContent, "twitter:image"),
-      siteName: extractMeta(headContent, "og:site_name") || parsedUrl.hostname,
-      favicon: extractFavicon(headContent, parsedUrl),
-    };
-
-    if (ogpData.image && !ogpData.image.startsWith("http")) {
-      ogpData.image = new URL(ogpData.image, url).href;
-    }
-
-    ogpCache.set(url, { data: ogpData, timestamp: Date.now() });
-
-    if (ogpCache.size > 500) {
-      const entries = Array.from(ogpCache.entries());
-      entries.sort((a, b) => a[1].timestamp - b[1].timestamp);
-      entries.slice(0, 250).forEach(([key]) => ogpCache.delete(key));
-    }
-
-    return NextResponse.json(ogpData);
-  } catch (error) {
-    const url = request.nextUrl.searchParams.get("url") || "";
-    let hostname = "";
-    try {
-      hostname = new URL(url).hostname;
-    } catch {
-      hostname = "";
-    }
-
-    if (error instanceof Error && error.name !== "AbortError") {
-      console.error("OGP fetch error:", error);
-    }
-
-    return NextResponse.json({
-      url,
-      title: null,
-      description: null,
-      image: null,
-      siteName: hostname || null,
-      favicon: null,
-    });
-  }
-}
-
-async function readTextWithLimit(response: Response, maxBytes: number): Promise<string> {
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-    throw new Error("Response too large");
-  }
-
-  if (!response.body) {
-    return "";
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      totalBytes += value.byteLength;
-      if (totalBytes > maxBytes) {
-        await reader.cancel();
-        throw new Error("Response too large");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const merged = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8").decode(merged);
-}
-
-function extractMeta(html: string, property: string): string | null {
-  const lower = html.toLowerCase();
-  let pos = 0;
-  while (pos < html.length) {
-    const start = lower.indexOf("<meta", pos);
-    if (start < 0) return null;
-    const end = html.indexOf(">", start);
-    if (end < 0) return null;
-    const tag = html.slice(start, Math.min(end + 1, start + 4096));
-    pos = end + 1;
-    const attrs = new Map<string, string>();
-    for (const m of tag.matchAll(/([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-      attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? "");
-    }
-    if (
-      (attrs.get("property") === property || attrs.get("name") === property) &&
-      attrs.get("content")
-    ) {
-      return decodeHtmlEntities(attrs.get("content")!.slice(0, 2048));
-    }
-  }
-  return null;
-}
-
-function extractTitle(html: string): string | null {
-  const match = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-  return match ? decodeHtmlEntities(match[1].trim()) : null;
-}
-
-function extractFavicon(html: string, baseUrl: URL): string | null {
-  const iconMatch = html.match(
-    /<link[^>]*rel=["'](?:shortcut )?icon["'][^>]*href=["']([^"']+)["']/i,
+          title: meta(head, "og:title") || (title ? decode(title.trim()) : null),
+          description: meta(head, "og:description", "description"),
+          image: image && !image.startsWith("http") ? new URL(image, url).href : image,
+          siteName: meta(head, "og:site_name") || hostname,
+          favicon: !href ? icon : href.startsWith("http") ? href : new URL(href, origin).href,
+        };
+      cache.set(url, { data, at: Date.now() });
+      evict(cache, 500);
+      return data;
+    },
+    apiError,
+    (error) => {
+      if (error instanceof Error && error.name !== "AbortError")
+        console.error("OGP fetch error:", error);
+      return Response.json(blank(url, (URL.canParse(url) && new URL(url).hostname) || null, null));
+    },
   );
-  if (iconMatch) {
-    const href = iconMatch[1];
-    return href.startsWith("http") ? href : new URL(href, baseUrl.origin).href;
-  }
-  return `${baseUrl.origin}/favicon.ico`;
-}
-
-function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#x27;/g, "'")
-    .replace(/&#x2F;/g, "/");
-}
+};

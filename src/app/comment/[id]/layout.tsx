@@ -1,73 +1,27 @@
-import { Metadata } from "next";
+import { metadataOf } from "@/app/contentPages";
+import { one, val } from "@/lib/db";
+import { canInteractWithComment, getViewerIdFromCookies } from "@/lib/privacy";
 
-import { getDb } from "@/lib/db";
-import {
-  getPostVisibilityForViewer,
-  getViewerIdFromCookies,
-  canViewUserContent,
-} from "@/lib/privacy";
-
-interface Props {
-  params: Promise<{ id: string }>;
-  children: React.ReactNode;
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
-  const commentId = Number(id);
-  if (!Number.isInteger(commentId) || commentId <= 0) return { title: "コメントが見つかりません" };
-
-  try {
-    const viewerId = await getViewerIdFromCookies();
-    const db = await getDb();
-    const result = db.exec(
-      `SELECT c.content, c.user_id, c.post_id, u.username, u.display_name
-       FROM comments c
-       JOIN users u ON c.user_id = u.id
-       WHERE c.id = ?`,
-      [commentId],
+export const generateMetadata = metadataOf("コメント", "comment", async (id) => {
+  const v = await getViewerIdFromCookies(),
+    c = one(
+      "SELECT c.content, c.post_id, u.username, u.display_name FROM comments c JOIN users u ON c.user_id = u.id WHERE c.id = ?",
+      id,
     );
-    if (result.length === 0 || result[0].values.length === 0)
-      return { title: "コメントが見つかりません" };
+  if (!c) return;
+  if (!canInteractWithComment(v, id))
+    return val("SELECT 1 FROM posts WHERE id = ?", c.post_id) ? { title: "コメント" } : undefined;
+  const { content } = c,
+    title = `${c.display_name ?? c.username}さんのコメント`,
+    description = content.length > 100 ? content.slice(0, 100) + "..." : content,
+    url = "/comment/" + id;
+  return {
+    title,
+    description: description || `@${c.username}のコメント`,
+    alternates: { canonical: url },
+    openGraph: { title, description, type: "article", url, siteName: "Musetter", locale: "ja_JP" },
+    twitter: { card: "summary", title, description },
+  };
+});
 
-    const row = result[0].values[0];
-    const content = typeof row[0] === "string" ? row[0] : "";
-    const commentAuthorId = Number(row[1]);
-    const postId = Number(row[2]);
-    const username = typeof row[3] === "string" ? row[3] : "";
-    const displayName = typeof row[4] === "string" ? row[4] : username;
-
-    if (!(await canViewUserContent(viewerId, commentAuthorId))) {
-      return { title: "コメント" };
-    }
-    const parentVisibility = await getPostVisibilityForViewer(viewerId, postId);
-    if (!parentVisibility.exists) return { title: "コメントが見つかりません" };
-    if (!parentVisibility.visible) {
-      return { title: "コメント" };
-    }
-
-    const description = content.length > 100 ? content.slice(0, 100) + "..." : content;
-
-    return {
-      title: `${displayName}さんのコメント`,
-      description: description || `@${username}のコメント`,
-      alternates: { canonical: `/comment/${commentId}` },
-      openGraph: {
-        title: `${displayName}さんのコメント`,
-        description,
-        type: "article",
-        url: `/comment/${commentId}`,
-        siteName: "Musetter",
-        locale: "ja_JP",
-      },
-      twitter: { card: "summary", title: `${displayName}さんのコメント`, description },
-    };
-  } catch (error) {
-    console.error("comment metadata failed:", error);
-    return { title: "コメント" };
-  }
-}
-
-export default function CommentLayout({ children }: Props) {
-  return <>{children}</>;
-}
+export { default } from "@/components/layout/ContentLayout";

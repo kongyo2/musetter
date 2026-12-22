@@ -1,157 +1,35 @@
-import { NextRequest, NextResponse } from "next/server";
+import { withQuotes } from "@/lib/models/post";
+import { api, did, need, page, rows } from "@/lib/open";
+import {
+  canInteractWithPost,
+  getViewerId,
+  openSql,
+  stripInvisibleQuotedPosts,
+} from "@/lib/privacy";
 
-import { getDb } from "@/lib/db";
-import { getQuotedPostsByIds } from "@/lib/models/post";
-import { parseBoundedInt } from "@/lib/queryParams";
+import { idOf } from "../history";
 
-function validateId(id: string): number | null {
-  if (!/^[0-9]+$/.test(id)) return null;
-  const num = Number.parseInt(id, 10);
-  if (!Number.isSafeInteger(num) || num <= 0) return null;
-  return num;
-}
-
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const postId = validateId(id);
-    if (!postId) {
-      return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
-    }
-
-    const { getPostVisibility, getViewerId, getBlockRelatedUserIds } =
-      await import("@/lib/privacy");
-    const postVisibility = await getPostVisibility(request, postId);
-    if (!postVisibility.exists || !postVisibility.visible) {
-      return NextResponse.json({ error: "Post not found" }, { status: 404 });
-    }
-
-    const { searchParams } = new URL(request.url);
-    const userIdNum = (await getViewerId(request)) ?? undefined;
-    const viewerForFilter = userIdNum ?? -1;
-    const blockedUserIds = userIdNum ? await getBlockRelatedUserIds(userIdNum) : [];
-    const blockFilter =
-      blockedUserIds.length > 0
-        ? `AND p.user_id NOT IN (${blockedUserIds.map(() => "?").join(",")})`
-        : "";
-    const sort = searchParams.get("sort") || "relevant";
-    const quoteLimit = parseBoundedInt(searchParams.get("limit"), 100, 1, 100);
-    const quoteOffset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
-
-    const db = await getDb();
-
-    const orderBy =
-      sort === "latest"
-        ? "p.created_at DESC"
-        : "(p.likes_count + p.retweets_count + p.comments_count) DESC, p.created_at DESC";
-
-    const result = db.exec(
-      `
-      SELECT 
-        p.id,
-        p.content,
-        p.image_url,
-        p.image_alt,
-        p.quote_post_id,
-        p.likes_count,
-        p.comments_count,
-        p.views_count,
-        p.retweets_count,
-        p.created_at,
-        p.user_id,
-        u.username,
-        u.display_name,
-        u.avatar_url
-      FROM posts p
-      JOIN users u ON p.user_id = u.id
-      WHERE p.quote_post_id = ?
-        AND (p.is_published = 1 OR p.is_published IS NULL)
-        AND (
-          u.is_private = 0 OR u.is_private IS NULL OR u.id = ?
-          OR EXISTS (
-            SELECT 1 FROM follows f
-            WHERE f.follower_id = ? AND f.following_id = u.id
-          )
-        )
-        ${blockFilter}
-      ORDER BY ${orderBy}, p.id DESC
-      LIMIT ? OFFSET ?
-    `,
-      [postId, viewerForFilter, viewerForFilter, ...blockedUserIds, quoteLimit, quoteOffset],
-    );
-
-    if (result.length === 0) {
-      return NextResponse.json([]);
-    }
-
-    const columns = result[0].columns;
-    const posts = result[0].values.map((row: unknown[]) => {
-      const post: Record<string, unknown> = {};
-      columns.forEach((col, idx) => {
-        post[col] = row[idx];
-      });
-      return post;
-    });
-
-    if (posts.length === 0) {
-      return NextResponse.json([]);
-    }
-    for (const post of posts) {
-      delete post.user_id;
-    }
-
-    const quotePostIds = posts.filter((p) => p.quote_post_id).map((p) => p.quote_post_id as number);
-
-    if (quotePostIds.length > 0) {
-      const quotedPostsMap = await getQuotedPostsByIds(quotePostIds);
-      posts.forEach((post) => {
-        if (post.quote_post_id) {
-          post.quoted_post = quotedPostsMap.get(post.quote_post_id as number) || null;
+export const GET = api("Get quotes error:", async (r, p, q) => {
+  const id = idOf(p),
+    v = await getViewerId(r);
+  need(canInteractWithPost(v, id), "Post not found", 404);
+  return stripInvisibleQuotedPosts(
+    v,
+    withQuotes(
+      rows(
+        `SELECT p.id, p.content, p.image_url, p.image_alt, p.quote_post_id, p.likes_count, p.comments_count, p.views_count, p.retweets_count, p.created_at, u.username, u.display_name, u.avatar_url FROM posts p JOIN users u ON p.user_id = u.id WHERE p.quote_post_id = ? AND (p.is_published = 1 OR p.is_published IS NULL) AND ${openSql("u", v)} ORDER BY ${q.get("sort") === "latest" ? "" : "(p.likes_count + p.retweets_count + p.comments_count) DESC, "}p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
+        id,
+        ...page(q, 100, 100),
+      ),
+    ),
+  ).map((x) =>
+    v
+      ? {
+          ...x,
+          isLiked: did(v, "like", x.id),
+          isBookmarked: did(v, "bookmark", x.id),
+          isRetweeted: did(v, "retweet", x.id),
         }
-      });
-
-      const { stripInvisibleQuotedPosts } = await import("@/lib/privacy");
-      await stripInvisibleQuotedPosts(await getViewerId(request), posts);
-    }
-
-    if (userIdNum) {
-      const postIds = posts.map((p) => p.id as number);
-      const placeholders = postIds.map(() => "?").join(",");
-
-      const likesResult = db.exec(
-        `SELECT post_id FROM likes WHERE user_id = ? AND post_id IN (${placeholders})`,
-        [userIdNum, ...postIds],
-      );
-      const likedPostIds = new Set(
-        likesResult.length > 0 ? likesResult[0].values.map((v) => v[0]) : [],
-      );
-
-      const bookmarksResult = db.exec(
-        `SELECT post_id FROM bookmarks WHERE user_id = ? AND post_id IN (${placeholders})`,
-        [userIdNum, ...postIds],
-      );
-      const bookmarkedPostIds = new Set(
-        bookmarksResult.length > 0 ? bookmarksResult[0].values.map((v) => v[0]) : [],
-      );
-
-      const retweetsResult = db.exec(
-        `SELECT post_id FROM retweets WHERE user_id = ? AND post_id IN (${placeholders})`,
-        [userIdNum, ...postIds],
-      );
-      const retweetedPostIds = new Set(
-        retweetsResult.length > 0 ? retweetsResult[0].values.map((v) => v[0]) : [],
-      );
-
-      posts.forEach((post) => {
-        post.isLiked = likedPostIds.has(post.id as number);
-        post.isBookmarked = bookmarkedPostIds.has(post.id as number);
-        post.isRetweeted = retweetedPostIds.has(post.id as number);
-      });
-    }
-
-    return NextResponse.json(posts);
-  } catch (error) {
-    console.error("Get quotes error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
+      : x,
+  );
+});

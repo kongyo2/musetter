@@ -1,339 +1,136 @@
-import { getDb, saveDb } from "../db";
+import { evict } from "../cache";
+import { one, rows, run, saveDb, val, type Row } from "../db";
+import { isBlockedBetween } from "../privacy";
 import { sendPushToUser } from "../push";
 
-export type NotificationType =
-  | "like"
-  | "retweet"
-  | "comment"
-  | "reply"
-  | "follow"
-  | "mention"
-  | "tip"
-  | "quote"
-  | "gift"
-  | "comment_like"
-  | "comment_retweet"
-  | "handle_sale"
-  | "transfer"
-  | "dm"
-  | "bet_result"
-  | "poll_ended";
+const BODY: Record<string, string> = {
+  like: "さんがあなたのポストにいいねしました",
+  retweet: "さんがあなたのポストをリポストしました",
+  comment: "さんがあなたのポストに返信しました",
+  reply: "さんがあなたに返信しました",
+  follow: "さんがあなたをフォローしました",
+  mention: "さんがあなたをメンションしました",
+  tip: "さんがあなたにチップを送りました",
+  quote: "さんがあなたのポストを引用しました",
+  gift: "さんがあなたにギフトを贈りました",
+  comment_like: "さんがあなたのコメントにいいねしました",
+  comment_retweet: "さんがあなたのコメントをリポストしました",
+  handle_sale: "さんがあなたのハンドルを購入しました",
+  transfer: "さんから送金を受け取りました",
+  dm: "さんからDMが届きました",
+  bet_result: "ベット結果が確定しました",
+  poll_ended: "あなたの投票が終了しました",
+};
+const unread = new Map<number, { count: number; at: number }>();
+export const invalidateUnreadCache = (u: number) => {
+  unread.delete(u);
+};
 
-const EVENT_TYPES = new Set<NotificationType>([
-  "gift",
-  "tip",
-  "transfer",
-  "handle_sale",
-  "bet_result",
-  "poll_ended",
-]);
-
-export interface NotificationOptions {
-  data?: Record<string, unknown>;
-  allowSelf?: boolean;
-}
-
-export async function createNotification(
-  userId: number,
-  actorId: number,
-  type: NotificationType,
-  postId?: number,
-  commentId?: number,
-  options?: NotificationOptions,
-): Promise<void> {
-  if (userId === actorId && !options?.allowSelf) return;
-
-  const db = await getDb();
-
-  const blocked = db.exec(
-    "SELECT 1 FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1",
-    [userId, actorId, actorId, userId],
-  );
-  if (blocked.length > 0 && blocked[0].values.length > 0) return;
-
-  if (!options?.allowSelf) {
-    try {
-      const muted = db.exec(
-        "SELECT 1 FROM user_mutes WHERE user_id = ? AND muted_user_id = ? LIMIT 1",
-        [userId, actorId],
-      );
-      if (muted.length > 0 && muted[0].values.length > 0) return;
-    } catch {}
-  }
-
-  const settingColumn: Record<string, string> = {
-    like: "likes",
-    retweet: "retweets",
-    comment: "replies",
-    reply: "replies",
-    follow: "follows",
-    mention: "mentions",
-    comment_like: "comment_likes",
-    comment_retweet: "comment_retweets",
-    tip: "tips",
-    quote: "quotes",
-    gift: "gifts",
-    handle_sale: "handle_sales",
-    transfer: "transfers",
-    dm: "dms",
-    bet_result: "bet_results",
-    poll_ended: "poll_ended",
-  };
-  const settingCol = settingColumn[type];
-  if (settingCol) {
-    let settingRow: ReturnType<typeof db.exec> = [];
-    try {
-      settingRow = db.exec(`SELECT ${settingCol} FROM notification_settings WHERE user_id = ?`, [
-        userId,
-      ]);
-    } catch {}
-    if (
-      settingRow.length > 0 &&
-      settingRow[0].values.length > 0 &&
-      Number(settingRow[0].values[0][0]) === 0
-    ) {
-      return;
-    }
-  }
-
-  const rawConversationId = type === "dm" ? Number(options?.data?.conversation_id) : NaN;
-  const conversationId =
-    Number.isSafeInteger(rawConversationId) && rawConversationId > 0 ? rawConversationId : null;
-  try {
-    db.run("ALTER TABLE notifications ADD COLUMN data TEXT");
-  } catch {}
-  const existing = EVENT_TYPES.has(type)
-    ? []
-    : db.exec(
-        `
-    SELECT id FROM notifications 
-    WHERE user_id = ? AND actor_id = ? AND type = ? 
-    AND (post_id = ? OR (post_id IS NULL AND ? IS NULL))
-    AND (comment_id = ? OR (comment_id IS NULL AND ? IS NULL))
-    AND (? IS NULL OR CAST(json_extract(data, '$.conversation_id') AS INTEGER) = ?)
-    AND created_at > datetime('now', '-1 hour')
-  `,
-        [
-          userId,
-          actorId,
-          type,
-          postId || null,
-          postId || null,
-          commentId || null,
-          commentId || null,
-          conversationId,
-          conversationId,
-        ],
-      );
-
-  if (existing.length > 0 && existing[0].values.length > 0) {
+export const createNotification = (
+  u: number,
+  actor: number,
+  type: string,
+  post?: number | null,
+  comment?: number | null,
+  data?: Row,
+) => {
+  const self = type === "bet_result" || type === "poll_ended",
+    event = self || /^(gift|tip|transfer|handle_sale)$/.test(type),
+    column = /^(comment|reply)$/.test(type) ? "replies" : type + (type === "poll_ended" ? "" : "s"),
+    room = (type === "dm" && data?.conversation_id) || null;
+  if (
+    (!self &&
+      (u === actor ||
+        val("SELECT 1 FROM user_mutes WHERE user_id = ? AND muted_user_id = ?", u, actor))) ||
+    isBlockedBetween(u, actor) ||
+    val(`SELECT ${column} FROM notification_settings WHERE user_id = ?`, u) === 0
+  )
     return;
-  }
-
-  try {
-    db.run("ALTER TABLE notifications ADD COLUMN data TEXT");
-  } catch {}
-  db.run(
-    `
-    INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id, data)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `,
-    [
-      userId,
-      actorId,
-      type,
-      postId || null,
-      commentId || null,
-      options?.data ? JSON.stringify(options.data) : null,
-    ],
+  const recent = !!val(
+    `SELECT 1 FROM notifications WHERE user_id = ?1 AND actor_id = ?2 AND type = ?3 AND ${event ? "created_at > datetime('now', '-1 minute')" : "post_id IS ?4 AND comment_id IS ?5 AND (?6 IS NULL OR CAST(json_extract(data, '$.conversation_id') AS INTEGER) = ?6) AND created_at > datetime('now', '-1 hour')"} LIMIT 1`,
+    u,
+    actor,
+    type,
+    ...(event ? [] : [post || null, comment || null, room]),
   );
-  const insertedId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
-  let suppressPush = false;
-  if (EVENT_TYPES.has(type)) {
-    const recent = db.exec(
-      "SELECT id FROM notifications WHERE user_id = ? AND actor_id = ? AND type = ? AND id != ? AND created_at > datetime('now', '-1 minute') LIMIT 1",
-      [userId, actorId, type, insertedId],
-    );
-    suppressPush = recent.length > 0 && recent[0].values.length > 0;
-  }
-
-  invalidateUnreadCache(userId);
-
-  await saveDb();
-
-  try {
-    const actorRows = db.exec("SELECT display_name, username FROM users WHERE id = ?", [actorId]);
-    const actor =
-      actorRows.length > 0 && actorRows[0].values.length > 0
-        ? String(actorRows[0].values[0][0] || actorRows[0].values[0][1] || "ユーザー")
-        : "ユーザー";
-    const bodyByType: Record<NotificationType, string> = {
-      like: `${actor}さんがあなたのポストにいいねしました`,
-      retweet: `${actor}さんがあなたのポストをリポストしました`,
-      comment: `${actor}さんがあなたのポストに返信しました`,
-      reply: `${actor}さんがあなたに返信しました`,
-      follow: `${actor}さんがあなたをフォローしました`,
-      mention: `${actor}さんがあなたをメンションしました`,
-      tip: `${actor}さんがあなたにチップを送りました`,
-      quote: `${actor}さんがあなたのポストを引用しました`,
-      gift: `${actor}さんがあなたにギフトを贈りました`,
-      comment_like: `${actor}さんがあなたのコメントにいいねしました`,
-      comment_retweet: `${actor}さんがあなたのコメントをリポストしました`,
-      handle_sale: `${actor}さんがあなたのハンドルを購入しました`,
-      transfer: `${actor}さんから送金を受け取りました`,
-      dm: `${actor}さんからDMが届きました`,
-      bet_result: `ベット結果が確定しました`,
-      poll_ended: `あなたの投票が終了しました`,
-    };
-    const url =
+  if (recent && !event) return;
+  run(
+    "INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id, data) VALUES (?, ?, ?, ?, ?, ?)",
+    u,
+    actor,
+    type,
+    post || null,
+    comment || null,
+    data ? JSON.stringify(data) : null,
+  );
+  invalidateUnreadCache(u);
+  saveDb();
+  if (recent) return;
+  const a = one("SELECT display_name, username FROM users WHERE id = ?", actor);
+  void sendPushToUser(u, {
+    title: "Musetter",
+    body: (self ? "" : a?.display_name || a?.username || "ユーザー") + BODY[type],
+    url:
       type === "dm"
         ? "/messages"
-        : type === "follow" ||
-            type === "transfer" ||
-            type === "handle_sale" ||
-            type === "bet_result"
+        : /^(follow|transfer|handle_sale|bet_result)$/.test(type) || (!comment && !post)
           ? "/notifications"
-          : commentId
-            ? `/comment/${commentId}`
-            : postId
-              ? `/post/${postId}`
-              : "/notifications";
-    if (!suppressPush)
-      void sendPushToUser(db, userId, { title: "Musetter", body: bodyByType[type], url });
-  } catch {}
-}
+          : comment
+            ? `/comment/${comment}`
+            : `/post/${post}`,
+  });
+};
 
-const unreadCountCache = new Map<number, { count: number; timestamp: number }>();
-const UNREAD_CACHE_TTL = 15 * 1000;
-
-export async function getUnreadCount(userId: number): Promise<number> {
-  const now = Date.now();
-  const cached = unreadCountCache.get(userId);
-  if (cached && now - cached.timestamp < UNREAD_CACHE_TTL) {
-    return cached.count;
-  }
-
-  const db = await getDb();
-  const result = db.exec(
-    `SELECT COUNT(*) as count FROM notifications n
-     INNER JOIN users u ON n.actor_id = u.id
-     WHERE n.user_id = ? AND n.is_read = 0
-       AND NOT EXISTS (
-         SELECT 1 FROM user_blocks b
-         WHERE (b.user_id = n.user_id AND b.blocked_user_id = n.actor_id)
-            OR (b.user_id = n.actor_id AND b.blocked_user_id = n.user_id)
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM user_mutes m
-         WHERE m.user_id = n.user_id AND m.muted_user_id = n.actor_id
-       )`,
-    [userId],
+export const getUnreadCount = (u: number) => {
+  const at = Date.now(),
+    c = unread.get(u);
+  if (c && at - c.at < 15000) return c.count;
+  const count: number = val(
+    "SELECT COUNT(*) FROM notifications n JOIN users u ON n.actor_id = u.id WHERE n.user_id = ? AND n.is_read = 0 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = n.user_id AND b.blocked_user_id = n.actor_id) OR (b.user_id = n.actor_id AND b.blocked_user_id = n.user_id)) AND NOT EXISTS (SELECT 1 FROM user_mutes m WHERE m.user_id = n.user_id AND m.muted_user_id = n.actor_id)",
+    u,
   );
-
-  const count = result.length === 0 ? 0 : (result[0].values[0][0] as number);
-
-  unreadCountCache.set(userId, { count, timestamp: now });
-
-  if (unreadCountCache.size > 100) {
-    const entries = Array.from(unreadCountCache.entries());
-    entries.sort((a, b) => a[1].timestamp - b[1].timestamp);
-    entries.slice(0, 50).forEach(([key]) => unreadCountCache.delete(key));
-  }
-
+  unread.set(u, { count, at });
+  evict(unread, 100);
   return count;
-}
+};
 
-export function invalidateUnreadCache(userId: number): void {
-  unreadCountCache.delete(userId);
-}
-
-export async function notifyNewMentions(
-  oldContent: string,
-  newContent: string,
-  actorId: number,
-  postId: number,
-  commentId?: number,
-): Promise<void> {
-  const oldNames = new Set(
-    (oldContent.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()),
-  );
-  const newNames = [
-    ...new Set(
-      (newContent.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()),
-    ),
-  ]
-    .filter((n) => !oldNames.has(n))
-    .slice(0, 10);
-  if (!newNames.length) return;
-  const db = await getDb();
-  for (const name of newNames) {
-    const r = db.exec("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", [name]);
-    if (!r.length || !r[0].values.length) continue;
-    const target = Number(r[0].values[0][0]);
-    if (target === actorId) continue;
-    await createNotification(target, actorId, "mention", postId, commentId);
-  }
-}
-
-export async function notifyMentions(
+export const mentions = (s: string) => [
+  ...new Set((s.match(/@\w{1,30}/g) ?? []).map((m) => m.slice(1).toLowerCase())),
+];
+export const notifyMentions = (
   content: string,
-  actorId: number,
-  postId: number,
-  commentId?: number,
-  excludeIds: number[] = [],
-): Promise<void> {
-  const names = [
-    ...new Set(
-      (content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()),
-    ),
-  ].slice(0, 10);
-  if (!names.length) return;
-  const db = await getDb();
-  for (const name of names) {
-    const r = db.exec("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", [name]);
-    if (!r.length || !r[0].values.length) continue;
-    const target = Number(r[0].values[0][0]);
-    if (target === actorId || excludeIds.includes(target)) continue;
-    await createNotification(target, actorId, "mention", postId, commentId);
+  actor: number,
+  post: number,
+  comment?: number,
+  skip: number[] = [],
+  old = "",
+) => {
+  const before = mentions(old);
+  for (const name of mentions(content)
+    .filter((n) => !before.includes(n))
+    .slice(0, 10)) {
+    const id = val("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", name);
+    if (id && id !== actor && !skip.includes(id))
+      createNotification(id, actor, "mention", post, comment);
   }
-}
+};
 
-export async function sweepEndedPolls(): Promise<number> {
-  const db = await getDb();
-  try {
-    db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME");
-  } catch {}
-  const r = db.exec(
-    `SELECT p.id, p.post_id, po.user_id FROM polls p JOIN posts po ON po.id = p.post_id
-     WHERE p.notified_at IS NULL AND datetime(p.ends_at) <= datetime('now')
-       AND (po.is_published = 1 OR po.is_published IS NULL)
-     ORDER BY p.id ASC LIMIT 100`,
+export const sweepEndedPolls = () => {
+  const polls = rows(
+    "SELECT p.id, p.post_id, po.user_id FROM polls p JOIN posts po ON po.id = p.post_id WHERE p.notified_at IS NULL AND datetime(p.ends_at) <= datetime('now') AND (po.is_published = 1 OR po.is_published IS NULL) ORDER BY p.id ASC LIMIT 100",
   );
-  if (!r.length || !r[0].values.length) return 0;
-  let sent = 0;
-  for (const row of r[0].values) {
-    const pollId = Number(row[0]);
-    const postId = Number(row[1]);
-    const ownerId = Number(row[2]);
-    const claimed = db.exec(
-      "UPDATE polls SET notified_at = CURRENT_TIMESTAMP WHERE id = ? AND notified_at IS NULL RETURNING id",
-      [pollId],
-    );
-    if (!claimed.length || !claimed[0].values.length) continue;
-    const opts = db.exec(
+  for (const { id, post_id, user_id } of polls) {
+    run("UPDATE polls SET notified_at = CURRENT_TIMESTAMP WHERE id = ?", id);
+    const options = rows(
       "SELECT option_text, votes_count FROM poll_options WHERE poll_id = ? ORDER BY votes_count DESC, id ASC",
-      [pollId],
+      id,
     );
-    const options = opts.length
-      ? opts[0].values.map((v) => ({ option_text: String(v[0]), votes_count: Number(v[1] ?? 0) }))
-      : [];
-    const totalVotes = options.reduce((a, o) => a + o.votes_count, 0);
-    await createNotification(ownerId, ownerId, "poll_ended", postId, undefined, {
-      allowSelf: true,
-      data: { poll_id: pollId, total_votes: totalVotes, options },
+    createNotification(user_id, user_id, "poll_ended", post_id, undefined, {
+      poll_id: id,
+      total_votes: options.reduce((a, o) => a + o.votes_count, 0),
+      options,
     });
-    sent++;
   }
-  if (sent > 0) await saveDb();
-  return sent;
-}
+  if (polls.length) saveDb();
+  return polls.length;
+};

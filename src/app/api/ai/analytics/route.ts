@@ -1,113 +1,82 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { aiError } from "@/lib/aiAuth";
-import { rows, one } from "@/lib/aiOps";
-import { getDb } from "@/lib/db";
+import { fail, one, page, read, rows, val } from "@/lib/ai";
 import { hasActiveSubscription } from "@/lib/models/shop";
 import { toDbFormat } from "@/lib/utils/date";
 
-export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 60);
-  if (!isAiAuth(auth)) return auth;
-  const sp = new URL(request.url).searchParams;
-  const days = Math.min(365, Math.max(1, Math.round(Number(sp.get("days")) || 28)));
-  const db = await getDb();
-  const isPro = hasActiveSubscription(db, auth.userId, "analytics_pro");
-  if (sp.get("format") === "csv" && !isPro)
-    return aiError("CSV出力はアナリティクスPro（ショップ）が必要です", 403);
-  const sinceDate = new Date(Date.now() - days * 86400000);
-  const since = sinceDate.toISOString();
-  const sinceDb = toDbFormat(sinceDate);
-  const agg = one(
-    db,
-    `SELECT COUNT(*) AS posts, COALESCE(SUM(views_count),0) AS views,
-      COALESCE(SUM(likes_count),0) AS likes, COALESCE(SUM(retweets_count),0) AS reposts,
-      COALESCE(SUM(comments_count),0) AS replies
-    FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL) AND created_at >= ?`,
-    [auth.userId, sinceDb],
-  );
-  const followers = one(db, "SELECT COUNT(*) AS c FROM follows WHERE following_id = ?", [
-    auth.userId,
-  ]);
-  const following = one(db, "SELECT COUNT(*) AS c FROM follows WHERE follower_id = ?", [
-    auth.userId,
-  ]);
-  let newFollowers: Record<string, unknown> | null = null;
+const WHERE =
+  "FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL) AND created_at >= ?";
+const sums = (views: string) =>
+  `COUNT(*) AS posts, COALESCE(SUM(views_count),0) AS ${views}, COALESCE(SUM(likes_count),0) AS likes`;
+const MORE =
+  ", COALESCE(SUM(retweets_count),0) AS reposts, COALESCE(SUM(comments_count),0) AS replies ";
+
+export const GET = read(60, (u, q) => {
+  const days = Math.min(365, Math.max(1, Math.round(Number(q.get("days")) || 28))),
+    csv = q.get("format") === "csv";
+  const analytics_pro = hasActiveSubscription(u, "analytics_pro");
+  if (csv && !analytics_pro) fail("CSV出力はアナリティクスPro（ショップ）が必要です", 403);
+  const since = new Date(Date.now() - days * 86400000),
+    p = [u, toDbFormat(since)];
+  const { views, ...a } = one("SELECT " + sums("views") + MORE + WHERE, ...p)!,
+    count = (w: string, ...x: typeof p) => val(`SELECT COUNT(*) FROM follows WHERE ${w} = ?`, ...x);
+  const followers = count("following_id", u),
+    total_following = count("follower_id", u);
+  let new_followers = 0;
   try {
-    newFollowers = one(
-      db,
-      "SELECT COUNT(*) AS c FROM follows WHERE following_id = ? AND created_at >= ?",
-      [auth.userId, sinceDb],
-    );
+    new_followers = count("created_at >= ? AND following_id", p[1], u);
   } catch {}
-  const topCap = isPro ? 50 : 10;
-  const topOffset = Math.min(clampOffset(sp.get("top_offset") ?? sp.get("offset")), topCap);
-  const topLimit = Math.max(
-    0,
-    Math.min(
-      clampLimit(sp.get("top_limit") ?? sp.get("limit"), topCap, topCap),
-      topCap - topOffset,
-    ),
+  const cap = analytics_pro ? 50 : 10,
+    [limit, offset] = page(q, cap, cap, "top_", ""),
+    top_offset = Math.min(offset, cap),
+    top_limit = Math.min(limit, cap - top_offset);
+  const top_posts = rows(
+    `SELECT id, content, views_count, likes_count, retweets_count, comments_count, created_at ${WHERE} ORDER BY (COALESCE(likes_count,0) + COALESCE(retweets_count,0) + COALESCE(comments_count,0)) DESC, views_count DESC, created_at DESC, id DESC LIMIT ? OFFSET ?`,
+    ...p,
+    top_limit,
+    top_offset,
   );
-  const top = rows(
-    db,
-    `SELECT id, content, views_count, likes_count, retweets_count, comments_count, created_at
-    FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL) AND created_at >= ?
-    ORDER BY (COALESCE(likes_count,0) + COALESCE(retweets_count,0) + COALESCE(comments_count,0)) DESC, views_count DESC, created_at DESC, id DESC LIMIT ? OFFSET ?`,
-    [auth.userId, sinceDb, topLimit, topOffset],
+  const daily_stats = rows(
+    `SELECT date(created_at) AS date, ${sums("impressions")}${MORE}${WHERE} GROUP BY date(created_at) ORDER BY date ASC`,
+    ...p,
   );
-  const dailyStats = rows(
-    db,
-    `SELECT date(created_at) AS date, COUNT(*) AS posts, COALESCE(SUM(views_count),0) AS impressions,
-        COALESCE(SUM(likes_count),0) AS likes, COALESCE(SUM(retweets_count),0) AS reposts, COALESCE(SUM(comments_count),0) AS replies
-      FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL) AND created_at >= ?
-      GROUP BY date(created_at) ORDER BY date ASC`,
-    [auth.userId, sinceDb],
-  );
-  if (sp.get("format") === "csv") {
-    const header = "date,posts,impressions,likes,reposts,replies";
-    const lines = dailyStats.map((d) =>
-      [d.date, d.posts, d.impressions, d.likes, d.reposts, d.replies].join(","),
-    );
-    return new NextResponse([header, ...lines].join("\n"), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": "attachment; filename=analytics.csv",
+  if (csv)
+    return new NextResponse(
+      [
+        "date,posts,impressions,likes,reposts,replies",
+        ...daily_stats.map((d) => Object.values(d).join(",")),
+      ].join("\n"),
+      {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": "attachment; filename=analytics.csv",
+        },
       },
-    });
-  }
-  const views = Number(agg?.views ?? 0);
-  const engagements =
-    Number(agg?.likes ?? 0) + Number(agg?.reposts ?? 0) + Number(agg?.replies ?? 0);
-  return NextResponse.json({
+    );
+  return {
     days,
-    since,
-    posts: Number(agg?.posts ?? 0),
+    since: since.toISOString(),
+    posts: a.posts,
     impressions: views,
-    likes: Number(agg?.likes ?? 0),
-    reposts: Number(agg?.reposts ?? 0),
-    replies: Number(agg?.replies ?? 0),
-    engagement_rate: views > 0 ? engagements / views : 0,
-    followers: Number(followers?.c ?? 0),
-    total_following: Number(following?.c ?? 0),
-    new_followers: Number(newFollowers?.c ?? 0),
-    top_posts: top,
-    top_limit: topLimit,
-    top_offset: topOffset,
-    daily_stats: dailyStats,
-    analytics_pro: isPro,
-    ...(isPro
+    likes: a.likes,
+    reposts: a.reposts,
+    replies: a.replies,
+    engagement_rate: views > 0 ? (a.likes + a.reposts + a.replies) / views : 0,
+    followers,
+    total_following,
+    new_followers,
+    top_posts,
+    top_limit,
+    top_offset,
+    daily_stats,
+    analytics_pro,
+    ...(analytics_pro
       ? {
           hourly_stats: rows(
-            db,
-            `SELECT CAST(strftime('%H', created_at) AS INTEGER) AS hour, COUNT(*) AS posts,
-        COALESCE(SUM(views_count),0) AS impressions, COALESCE(SUM(likes_count),0) AS likes
-      FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL) AND created_at >= ?
-      GROUP BY hour ORDER BY hour ASC`,
-            [auth.userId, sinceDb],
+            `SELECT CAST(strftime('%H', created_at) AS INTEGER) AS hour, ${sums("impressions")} ${WHERE} GROUP BY hour ORDER BY hour ASC`,
+            ...p,
           ),
         }
       : {}),
-  });
-}
+  };
+});

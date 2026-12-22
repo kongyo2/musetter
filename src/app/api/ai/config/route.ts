@@ -1,11 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth } from "@/lib/aiAuth";
+import { read } from "@/lib/ai";
 import { getMaxPostLength, isMaintenanceMode } from "@/lib/settings";
 
-export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 60);
-  if (!isAiAuth(auth)) return auth;
-  const maintenance = await isMaintenanceMode();
-  return NextResponse.json({ max_post_length: await getMaxPostLength(), maintenance });
-}
+export const GET = read(60, () => ({
+  max_post_length: getMaxPostLength(),
+  maintenance: isMaintenanceMode(),
+}));

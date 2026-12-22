@@ -1,31 +1,9 @@
-import type { Database as SqlJsDatabase, SqlValue } from "sql.js";
-
-import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
-import {
-  nameColorSql,
-  avatarFrameSql,
-  badgeColorSql,
-  titleSql,
-  postCardSql,
-} from "@/lib/models/shop";
-import { parseDbDate } from "@/lib/utils/date";
-
-import { getDb, saveDb, saveDbSoon } from "../db";
-
-interface Post {
-  id: number;
-  user_id: number;
-  content: string;
-  image_url: string | null;
-  image_alt?: string | null;
-  quote_post_id: number | null;
-  likes_count: number;
-  dislikes_count: number;
-  comments_count: number;
-  views_count: number;
-  retweets_count: number;
-  created_at: string;
-}
+import { marks, rows, run, saveDb, saveDbSoon, db, tx, val, type Row } from "../db";
+import { invalidateTrendsCache } from "../trends";
+import { parseDbDate } from "../utils/date";
+import { createNotification, notifyMentions } from "./notification";
+import { decor, pinLimit, POST_DECOR, scheduledLimit } from "./shop";
+import { rewardPost } from "./wallet";
 
 export interface QuotedPost {
   id: number;
@@ -36,797 +14,193 @@ export interface QuotedPost {
   created_at: string;
 }
 
-export interface PostWithUser extends Post {
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  is_verified?: number;
-  name_color?: string | null;
-  avatar_frame?: string | null;
-  badge_color?: string | null;
-  title?: string | null;
-  post_card?: string | null;
-  boosted_until?: string | null;
-  quoted_post?: QuotedPost | null;
-  reposted_by_user_id?: number;
-  reposted_by_username?: string;
-  reposted_by_display_name?: string;
-  reposted_at?: string;
-}
+let lastCheck = 0;
+export const publishDueScheduledPosts = (): number[] => {
+  const list = rows(
+    "UPDATE posts SET is_published = 1, created_at = datetime(scheduled_at) WHERE is_published = 0 AND scheduled_at IS NOT NULL AND datetime(scheduled_at) <= datetime('now') AND NOT EXISTS (SELECT 1 FROM users WHERE users.id = posts.user_id AND users.is_suspended = 1) RETURNING id, user_id, content, quote_post_id, silent_quote, spam_score",
+  );
+  if (!list.length) return [];
+  for (const { id, user_id, content, quote_post_id, silent_quote, spam_score } of [...list].sort(
+    (a, b) => a.id - b.id,
+  )) {
+    const poll = val(
+        "UPDATE polls SET ends_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || COALESCE(duration_minutes, 1440) || ' minutes') WHERE post_id = ? RETURNING id",
+        id,
+      ),
+      author =
+        quote_post_id &&
+        silent_quote !== 1 &&
+        val("SELECT user_id FROM posts WHERE id = ?", quote_post_id);
+    notifyMentions(content, user_id, id);
+    if (author && author !== user_id) createNotification(author, user_id, "quote", id);
+    if (spam_score < 30) rewardPost(user_id, id, !!poll);
+  }
+  saveDb();
+  invalidateTrendsCache();
+  return list.map((p) => p.id);
+};
 
-export interface GetPostsOptions {
+const BASE =
+  "posts.id, posts.user_id, posts.content, posts.image_url, posts.image_alt, posts.quote_post_id, posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, posts.retweets_count, posts.created_at, COALESCE(posts.spam_score, 0) as spam_score";
+const AUTHOR = "users.username, users.display_name, users.avatar_url, users.is_verified";
+const BY = ["user_id", "username", "display_name"]
+  .map((c) => (c === "user_id" ? "retweets." : "by_users.") + c + " as reposted_by_" + c)
+  .join(", ");
+const FROM = " FROM posts JOIN users ON posts.user_id = users.id",
+  REPOSTS =
+    " FROM retweets JOIN posts ON retweets.post_id = posts.id JOIN users ON posts.user_id = users.id JOIN users AS by_users ON retweets.user_id = by_users.id";
+const PUBLISHED = "(posts.is_published = 1 OR posts.is_published IS NULL)";
+const none = (s: string) => s.replace(/[\w.]+ as/g, "NULL as") + ", posts.created_at as sort_time";
+const select = (by: string) =>
+  `SELECT ${BASE}, ${AUTHOR}, ${decor("users", ...POST_DECOR)}, posts.boosted_until, ${by}`;
+
+export const withQuotes = (posts: Row[]) => {
+  const ids = posts.flatMap((p) => p.quote_post_id || []),
+    map = new Map(
+      ids.length
+        ? rows(
+            `SELECT posts.id, posts.content, posts.created_at, users.username, users.display_name, users.avatar_url${FROM} WHERE posts.id IN (${marks(ids)})`,
+            ...ids,
+          ).map((q) => [q.id, q])
+        : [],
+    );
+  for (const p of posts) if (p.quote_post_id) p.quoted_post = map.get(p.quote_post_id) ?? null;
+  return posts;
+};
+
+export const getAllPosts = ({
+  limit = 100,
+  offset = 0,
+  excludeUserIds: not = [],
+  followingUserIds: only,
+  hideMirror,
+}: {
   limit?: number;
   offset?: number;
   excludeUserIds?: number[];
   followingUserIds?: number[];
   hideMirror?: boolean;
-}
-
-let lastScheduledCheck = 0;
-const SCHEDULED_CHECK_INTERVAL = 5 * 60 * 1000;
-
-async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void> {
-  if (postIds.length === 0) return;
-  const db = await getDb();
-  const placeholders = postIds.map(() => "?").join(",");
-
-  db.run(
-    `UPDATE polls
-     SET ends_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || COALESCE(duration_minutes, 1440) || ' minutes')
-     WHERE post_id IN (${placeholders})`,
-    postIds,
-  );
-
-  const published = db.exec(
-    `SELECT id, user_id, content, quote_post_id, silent_quote,
-            COALESCE(spam_score, 0),
-            EXISTS(SELECT 1 FROM polls WHERE polls.post_id = posts.id)
-     FROM posts WHERE id IN (${placeholders})`,
-    postIds,
-  );
-  if (published.length === 0 || published[0].values.length === 0) {
-    await saveDb();
-    return;
+}) => {
+  if (Date.now() - lastCheck >= 300000) {
+    lastCheck = Date.now();
+    publishDueScheduledPosts();
   }
+  const skip = (c: string) => (not.length ? ` AND ${c}.user_id NOT IN (${not})` : ""),
+    where = ` WHERE ${PUBLISHED} AND COALESCE(users.is_suspended, 0) = 0${skip("posts")}${hideMirror ? " AND users.username NOT LIKE 'x_%'" : ""}`;
+  const list = only?.length
+    ? rows(
+        `SELECT * FROM (${select(none(BY))}, 'post' as item_type${FROM}${where} AND posts.user_id IN (${only}) UNION ALL ${select(BY)}, retweets.created_at as sort_time, 'repost' as item_type${REPOSTS}${where}${skip("retweets")} AND COALESCE(by_users.is_suspended, 0) = 0 AND retweets.user_id IN (${only})) ORDER BY sort_time DESC, id DESC LIMIT ? OFFSET ?`,
+        limit,
+        offset,
+      )
+    : rows(
+        `${select(none(BY))}${FROM}${where} ORDER BY CASE WHEN posts.boosted_until IS NOT NULL AND datetime(posts.boosted_until) > datetime('now') THEN 0 ELSE 1 END, posts.created_at DESC, posts.id DESC LIMIT ? OFFSET ?`,
+        limit,
+        offset,
+      );
+  for (const p of list) if (p.item_type === "repost") p.reposted_at = p.sort_time;
+  return withQuotes(list);
+};
 
-  const { createNotification } = await import("./notification");
-  for (const row of published[0].values) {
-    const postId = Number(row[0]);
-    const authorId = Number(row[1]);
-    const content = typeof row[2] === "string" ? row[2] : "";
-    const quotePostId = row[3] === null || row[3] === undefined ? null : Number(row[3]);
-    const silentQuote = Number(row[4] ?? 0) === 1;
+export const getPostById = (id: number): Row | undefined =>
+  withQuotes(rows(`SELECT posts.*, ${AUTHOR}${FROM} WHERE posts.id = ?`, id))[0];
 
-    const mentionNames = Array.from(
-      new Set((content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase())),
-    ).slice(0, 10);
-    for (const username of mentionNames) {
-      const mentioned = db.exec("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", [
-        username,
-      ]);
-      const mentionedId =
-        mentioned.length > 0 && mentioned[0].values.length > 0
-          ? Number(mentioned[0].values[0][0])
-          : null;
-      if (!mentionedId || mentionedId === authorId) continue;
-      try {
-        await createNotification(mentionedId, authorId, "mention", postId);
-      } catch (error) {
-        console.error("Scheduled mention notification error:", error);
-      }
-    }
-
-    if (quotePostId && !silentQuote) {
-      const quoted = db.exec("SELECT user_id FROM posts WHERE id = ? LIMIT 1", [quotePostId]);
-      const quotedUserId =
-        quoted.length > 0 && quoted[0].values.length > 0 ? Number(quoted[0].values[0][0]) : null;
-      if (quotedUserId && quotedUserId !== authorId) {
-        try {
-          await createNotification(quotedUserId, authorId, "quote", postId);
-        } catch (error) {
-          console.error("Scheduled quote notification error:", error);
-        }
-      }
-    }
-
-    const spamScore = Number(row[5] ?? 0);
-    const hasPoll = Number(row[6] ?? 0) === 1;
-    const releasePostRewardLock = await acquireKeyedLock(rewardLockKey(authorId));
-    try {
-      if (spamScore < 30) {
-        try {
-          const { addCoins, getTodayRewardCount, hasReceivedReward } = await import("./wallet");
-          const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
-
-          if ((await getTodayRewardCount(authorId, TRANSACTION_TYPES.FIRST_POST_BONUS)) < 1) {
-            await addCoins(
-              authorId,
-              COIN_REWARDS.FIRST_POST_OF_DAY,
-              TRANSACTION_TYPES.FIRST_POST_BONUS,
-              "1日最初の投稿ボーナス",
-              undefined,
-              postId,
-              { locked: true },
-            );
-          }
-
-          if (
-            !(await hasReceivedReward(authorId, TRANSACTION_TYPES.POST_REWARD, undefined, postId))
-          ) {
-            const MAX_DAILY_POST_REWARDS = 5;
-            const todayPostRewards = await getTodayRewardCount(
-              authorId,
-              TRANSACTION_TYPES.POST_REWARD,
-            );
-            if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
-              await addCoins(
-                authorId,
-                COIN_REWARDS.POST_CREATED,
-                TRANSACTION_TYPES.POST_REWARD,
-                "投稿作成報酬",
-                undefined,
-                postId,
-                { locked: true },
-              );
-            }
-          }
-
-          if (
-            hasPoll &&
-            !(await hasReceivedReward(
-              authorId,
-              TRANSACTION_TYPES.POLL_CREATED_REWARD,
-              undefined,
-              postId,
-            ))
-          ) {
-            const MAX_DAILY_POLL_REWARDS = 3;
-            const todayPollRewards = await getTodayRewardCount(
-              authorId,
-              TRANSACTION_TYPES.POLL_CREATED_REWARD,
-            );
-            if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
-              await addCoins(
-                authorId,
-                COIN_REWARDS.POLL_CREATED,
-                TRANSACTION_TYPES.POLL_CREATED_REWARD,
-                "投票作成報酬",
-                undefined,
-                postId,
-                { locked: true },
-              );
-            }
-          }
-        } catch (error) {
-          console.error("Scheduled post reward error:", error);
-        }
-      }
-    } finally {
-      releasePostRewardLock();
-    }
-  }
-  await saveDb();
-}
-
-async function publishDueScheduledPostsInternal(db: SqlJsDatabase): Promise<number[]> {
-  const published = db.exec(`
-    UPDATE posts
-    SET is_published = 1, created_at = datetime(scheduled_at)
-    WHERE is_published = 0
-    AND scheduled_at IS NOT NULL
-    AND datetime(scheduled_at) <= datetime('now')
-    AND NOT EXISTS (
-      SELECT 1 FROM users
-      WHERE users.id = posts.user_id AND COALESCE(users.is_suspended, 0) = 1
-    )
-    RETURNING id
-  `);
-  if (published.length === 0 || published[0].values.length === 0) return [];
-  const postIds = published[0].values
-    .map((row: unknown[]) => Number(row[0]))
-    .filter((id: number) => Number.isFinite(id));
-  await applyScheduledPublishSideEffects(postIds);
-  const { invalidateTrendsCache } = await import("@/lib/trendsCache");
-  invalidateTrendsCache();
-  return postIds;
-}
-
-export async function publishDueScheduledPosts(): Promise<number[]> {
-  const db = await getDb();
-  return publishDueScheduledPostsInternal(db);
-}
-
-async function publishScheduledPosts(db: SqlJsDatabase) {
-  const now = Date.now();
-  if (now - lastScheduledCheck < SCHEDULED_CHECK_INTERVAL) return;
-  lastScheduledCheck = now;
-  await publishDueScheduledPostsInternal(db);
-}
-
-export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUser[]> {
-  const db = await getDb();
-  const limit = options?.limit || 100;
-  const offset = options?.offset || 0;
-
-  await publishScheduledPosts(db);
-
-  let hasSpamScore = false;
-  try {
-    db.exec("SELECT spam_score FROM posts LIMIT 1");
-    hasSpamScore = true;
-  } catch {
-    try {
-      db.run("ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0");
-      hasSpamScore = true;
-    } catch {}
-  }
-
-  const spamScoreCol = hasSpamScore ? "COALESCE(posts.spam_score, 0)" : "0";
-  try {
-    db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME");
-  } catch {}
-
-  if (options?.followingUserIds?.length) {
-    const followingPlaceholders = options.followingUserIds.map(() => "?").join(",");
-    const excludePlaceholders = options.excludeUserIds?.length
-      ? options.excludeUserIds.map(() => "?").join(",")
-      : "";
-    const mirrorCondition = options.hideMirror ? "AND users.username NOT LIKE 'x_%'" : "";
-    const mirrorConditionPost = options.hideMirror ? "AND post_users.username NOT LIKE 'x_%'" : "";
-    const excludeCondition = excludePlaceholders
-      ? `AND posts.user_id NOT IN (${excludePlaceholders})`
-      : "";
-    const excludeRepostCondition = excludePlaceholders
-      ? `AND retweets.user_id NOT IN (${excludePlaceholders})`
-      : "";
-
-    const params: (string | number)[] = [];
-
-    params.push(...options.followingUserIds);
-    if (options.excludeUserIds?.length) params.push(...options.excludeUserIds);
-
-    params.push(...options.followingUserIds);
-    if (options.excludeUserIds?.length)
-      params.push(...options.excludeUserIds, ...options.excludeUserIds);
-
-    params.push(limit, offset);
-
-    const result = db.exec(
-      `
-      SELECT * FROM (
-        SELECT 
-          posts.id, posts.user_id, posts.content, posts.image_url, posts.image_alt, posts.quote_post_id,
-          posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
-          posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
-          users.username, users.display_name, users.avatar_url, users.is_verified,
-          ${nameColorSql("users")},
-          ${avatarFrameSql("users")},
-          ${badgeColorSql("users")},
-          ${titleSql("users")},
-          ${postCardSql("users")},
-          posts.boosted_until,
-          NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
-          posts.created_at as sort_time,
-          'post' as item_type
-        FROM posts
-        JOIN users ON posts.user_id = users.id
-        WHERE (posts.is_published = 1 OR posts.is_published IS NULL)
-          AND COALESCE(users.is_suspended, 0) = 0
-          AND posts.user_id IN (${followingPlaceholders})
-          ${excludeCondition}
-          ${mirrorCondition}
-        
-        UNION ALL
-        
-        SELECT 
-          posts.id, posts.user_id, posts.content, posts.image_url, posts.image_alt, posts.quote_post_id,
-          posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
-          posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
-          post_users.username, post_users.display_name, post_users.avatar_url, post_users.is_verified,
-          ${nameColorSql("post_users")},
-          ${avatarFrameSql("post_users")},
-          ${badgeColorSql("post_users")},
-          ${titleSql("post_users")},
-          ${postCardSql("post_users")},
-          posts.boosted_until,
-          retweets.user_id as reposted_by_user_id, 
-          repost_users.username as reposted_by_username, 
-          repost_users.display_name as reposted_by_display_name,
-          retweets.created_at as sort_time,
-          'repost' as item_type
-        FROM retweets
-        JOIN posts ON retweets.post_id = posts.id
-        JOIN users AS post_users ON posts.user_id = post_users.id
-        JOIN users AS repost_users ON retweets.user_id = repost_users.id
-        WHERE (posts.is_published = 1 OR posts.is_published IS NULL)
-          AND COALESCE(post_users.is_suspended, 0) = 0
-          AND COALESCE(repost_users.is_suspended, 0) = 0
-          AND retweets.user_id IN (${followingPlaceholders})
-          ${excludeCondition}
-          ${excludeRepostCondition}
-          ${mirrorConditionPost}
-      ) combined
-      ORDER BY sort_time DESC, id DESC
-      LIMIT ? OFFSET ?
-    `,
-      params,
-    );
-
-    if (!result.length) return [];
-
-    const columns = result[0].columns;
-    const allPosts: PostWithUser[] = [];
-    const seenPostIds = new Set<number>();
-
-    result[0].values.forEach((row) => {
-      const post: Record<string, SqlValue> = {};
-      columns.forEach((col: string, idx: number) => {
-        post[col] = row[idx];
-      });
-
-      const isRepost = post.item_type === "repost";
-      if (isRepost) {
-        post.reposted_at = post.sort_time;
-        allPosts.push(post as unknown as PostWithUser);
-      } else if (!seenPostIds.has(post.id as number)) {
-        seenPostIds.add(post.id as number);
-        allPosts.push(post as unknown as PostWithUser);
-      }
-    });
-
-    const quotePostIds = allPosts
-      .filter((p) => p.quote_post_id)
-      .map((p) => p.quote_post_id as number);
-
-    if (quotePostIds.length > 0) {
-      const quotedPostsMap = await getQuotedPostsByIds(quotePostIds);
-      allPosts.forEach((post) => {
-        if (post.quote_post_id) {
-          post.quoted_post = quotedPostsMap.get(post.quote_post_id) || null;
-        }
-      });
-    }
-
-    return allPosts;
-  }
-
-  const conditions: string[] = [
-    "(posts.is_published = 1 OR posts.is_published IS NULL)",
-    "COALESCE(users.is_suspended, 0) = 0",
-  ];
-  const params: (string | number)[] = [];
-
-  if (options?.excludeUserIds?.length) {
-    conditions.push(`posts.user_id NOT IN (${options.excludeUserIds.map(() => "?").join(",")})`);
-    params.push(...options.excludeUserIds);
-  }
-
-  if (options?.hideMirror) {
-    conditions.push(`users.username NOT LIKE 'x_%'`);
-  }
-
-  const whereClause = conditions.join(" AND ");
-
-  const postsResult = db.exec(
-    `
-    SELECT 
-      posts.id, posts.user_id, posts.content, posts.image_url, posts.image_alt, posts.quote_post_id,
-      posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
-      posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
-      users.username, users.display_name, users.avatar_url, users.is_verified,
-      ${nameColorSql("users")},
-          ${avatarFrameSql("users")},
-          ${badgeColorSql("users")},
-          ${titleSql("users")},
-          ${postCardSql("users")},
-      posts.boosted_until,
-      NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
-      posts.created_at as sort_time
-    FROM posts
-    JOIN users ON posts.user_id = users.id
-    WHERE ${whereClause}
-    ORDER BY CASE WHEN posts.boosted_until IS NOT NULL AND datetime(posts.boosted_until) > datetime('now') THEN 0 ELSE 1 END,
-      posts.created_at DESC, posts.id DESC
-    LIMIT ? OFFSET ?
-  `,
-    [...params, limit, offset],
-  );
-
-  if (!postsResult.length) return [];
-
-  const columns = postsResult[0].columns;
-  const allPosts: PostWithUser[] = postsResult[0].values.map((row) => {
-    const post: Record<string, SqlValue> = {};
-    columns.forEach((col: string, idx: number) => {
-      post[col] = row[idx];
-    });
-    return post as unknown as PostWithUser;
-  });
-
-  const quotePostIds = allPosts
-    .filter((p) => p.quote_post_id)
-    .map((p) => p.quote_post_id as number);
-
-  if (quotePostIds.length > 0) {
-    const quotedPostsMap = await getQuotedPostsByIds(quotePostIds);
-    allPosts.forEach((post) => {
-      if (post.quote_post_id) {
-        post.quoted_post = quotedPostsMap.get(post.quote_post_id) || null;
-      }
-    });
-  }
-
-  return allPosts;
-}
-
-export async function getQuotedPostsByIds(ids: number[]): Promise<Map<number, QuotedPost>> {
-  if (ids.length === 0) return new Map();
-
-  const db = await getDb();
-  const placeholders = ids.map(() => "?").join(",");
-  const result = db.exec(
-    `
-    SELECT 
-      posts.id,
-      posts.content,
-      posts.created_at,
-      users.username,
-      users.display_name,
-      users.avatar_url
-    FROM posts
-    JOIN users ON posts.user_id = users.id
-    WHERE posts.id IN (${placeholders})
-  `,
-    ids,
-  );
-
-  const map = new Map<number, QuotedPost>();
-  if (result.length === 0) return map;
-
-  const columns = result[0].columns;
-  result[0].values.forEach((row) => {
-    const post: Record<string, SqlValue> = {};
-    columns.forEach((col: string, idx: number) => {
-      post[col] = row[idx];
-    });
-    map.set(post.id as number, post as unknown as QuotedPost);
-  });
-
-  return map;
-}
-
-export async function getPostById(id: number): Promise<PostWithUser | undefined> {
-  const db = await getDb();
-  const result = db.exec(
-    `
-    SELECT 
-      posts.*,
-      users.username,
-      users.display_name,
-      users.avatar_url,
-      users.is_verified
-    FROM posts
-    JOIN users ON posts.user_id = users.id
-    WHERE posts.id = ?
-  `,
-    [id],
-  );
-
-  if (result.length === 0 || result[0].values.length === 0) return undefined;
-
-  const columns = result[0].columns;
-  const row = result[0].values[0];
-  const post: Record<string, SqlValue> = {};
-  columns.forEach((col: string, idx: number) => {
-    post[col] = row[idx];
-  });
-
-  if (post.quote_post_id) {
-    const quotedPostsMap = await getQuotedPostsByIds([post.quote_post_id as number]);
-    post.quoted_post = (quotedPostsMap.get(post.quote_post_id as number) ||
-      null) as unknown as SqlValue;
-  }
-
-  return post as unknown as PostWithUser;
-}
-
-interface PollData {
-  options: string[];
-  duration: number;
-}
-
-import { acquirePostCreationLock } from "../locks";
-
-export async function createPost(
-  userId: number,
+export const pinPost = (u: number, id: number) => {
+  const pin_limit = pinLimit(u),
+    old = rows(
+      "SELECT id FROM posts WHERE user_id = ? AND is_pinned = 1 AND id != ? ORDER BY id ASC",
+      u,
+      id,
+    ).map((p) => p.id),
+    unpinned_post_ids = old.slice(0, Math.max(0, old.length - pin_limit + 1));
+  for (const o of unpinned_post_ids) run("UPDATE posts SET is_pinned = 0 WHERE id = ?", o);
+  run("UPDATE posts SET is_pinned = 1 WHERE id = ?", id);
+  saveDb();
+  return { pinned: true, pin_limit, unpinned_post_ids };
+};
+export const createPost = (
+  u: number,
   content: string,
-  imageUrl?: string,
-  pollData?: PollData,
-  quotePostId?: number,
-  scheduledAt?: string,
-  imageAlt?: string,
+  imageUrl?: string | null,
+  poll?: { options: string[]; duration: number } | null,
+  quote?: number | null,
+  scheduledAt?: string | null,
+  imageAlt?: string | null,
   silentQuote?: boolean,
   spamScore?: number,
-): Promise<PostWithUser> {
-  const releaseLock = await acquirePostCreationLock();
-
-  try {
-    return await doCreatePost(
-      userId,
-      content,
-      imageUrl,
-      pollData,
-      quotePostId,
-      scheduledAt,
-      imageAlt,
-      silentQuote,
-      spamScore,
-    );
-  } finally {
-    releaseLock();
-  }
-}
-
-async function doCreatePost(
-  userId: number,
-  content: string,
-  imageUrl?: string,
-  pollData?: PollData,
-  quotePostId?: number,
-  scheduledAt?: string,
-  imageAlt?: string,
-  silentQuote?: boolean,
-  spamScore?: number,
-): Promise<PostWithUser> {
-  const db = await getDb();
-
-  const userCheck = db.exec("SELECT id FROM users WHERE id = ?", [userId]);
-
-  if (userCheck.length === 0 || userCheck[0].values.length === 0) {
-    throw new Error(`User with id ${userId} not found`);
-  }
-
-  if (quotePostId) {
-    const quoteCheck = db.exec("SELECT id FROM posts WHERE id = ?", [quotePostId]);
-    if (quoteCheck.length === 0 || quoteCheck[0].values.length === 0) {
-      throw new Error(`Quote post with id ${quotePostId} not found`);
-    }
-  }
-
-  const isPublished = scheduledAt ? 0 : 1;
-
+) => {
   if (scheduledAt) {
-    const { scheduledLimit } = await import("./shop");
-    const limit = scheduledLimit(db, userId);
-    const countResult = db.exec(
-      "SELECT COUNT(*) FROM posts WHERE user_id = ? AND is_published = 0 AND scheduled_at IS NOT NULL",
-      [userId],
-    );
-    const count = countResult.length ? Number(countResult[0].values[0][0]) : 0;
-    if (count >= limit) {
+    const limit = scheduledLimit(u);
+    if (
+      val(
+        "SELECT COUNT(*) FROM posts WHERE user_id = ? AND is_published = 0 AND scheduled_at IS NOT NULL",
+        u,
+      ) >= limit
+    )
       throw new Error(
         `予約投稿は${limit}件までです。ショップの「予約投稿枠拡張」で50件まで増やせます`,
       );
-    }
   }
-
-  try {
-    db.exec("SELECT spam_score FROM posts LIMIT 1");
-  } catch {
-    db.run("ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0");
-  }
-
-  db.run("BEGIN EXCLUSIVE");
-
-  let postId: number;
-
-  try {
-    const insertResult = db.exec(
+  const id: number = tx(() => {
+    const id = val(
       "INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote, spam_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-      [
-        userId,
-        content,
-        imageUrl || null,
-        imageAlt || null,
-        quotePostId || null,
-        scheduledAt || null,
-        isPublished,
-        silentQuote ? 1 : 0,
-        spamScore || 0,
-      ],
+      u,
+      content,
+      imageUrl || null,
+      imageAlt || null,
+      quote || null,
+      scheduledAt || null,
+      scheduledAt ? 0 : 1,
+      silentQuote ? 1 : 0,
+      spamScore || 0,
     );
-
-    postId = insertResult[0]?.values[0]?.[0] as number;
-
-    if (!postId) {
-      throw new Error("Failed to get post ID from INSERT");
-    }
-
-    if (pollData && pollData.options.length >= 2) {
-      const endsAt = new Date();
-      endsAt.setMinutes(endsAt.getMinutes() + pollData.duration);
-
-      const pollIdResult = db.exec(
+    if (poll && poll.options.length > 1) {
+      const end = new Date();
+      end.setMinutes(end.getMinutes() + poll.duration);
+      const p = val(
         "INSERT INTO polls (post_id, duration_minutes, ends_at) VALUES (?, ?, ?) RETURNING id",
-        [postId, pollData.duration, endsAt.toISOString()],
+        id,
+        poll.duration,
+        end.toISOString(),
       );
-      const pollId = pollIdResult[0]?.values[0]?.[0] as number;
-
-      for (const option of pollData.options) {
-        db.run("INSERT INTO poll_options (poll_id, option_text) VALUES (?, ?)", [pollId, option]);
-      }
+      for (const o of poll.options)
+        run("INSERT INTO poll_options (poll_id, option_text) VALUES (?, ?)", p, o);
     }
+    return id;
+  });
+  saveDb();
+  if (!scheduledAt) notifyMentions(content, u, id);
+  return getPostById(id)!;
+};
 
-    db.run("COMMIT");
-  } catch (error) {
-    db.run("ROLLBACK");
-    throw error;
-  }
-
-  await saveDb();
-
-  const post = await getPostById(postId);
-
-  if (!post) {
-    throw new Error(`Failed to retrieve created post with id ${postId}`);
-  }
-
-  if (isPublished === 1) {
-    try {
-      const mentionNames = Array.from(
-        new Set(
-          (content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()),
-        ),
-      )
-        .filter((name) => name.length > 0)
-        .slice(0, 10);
-
-      if (mentionNames.length > 0) {
-        const { createNotification } = await import("./notification");
-        for (const name of mentionNames) {
-          const userRow = db.exec("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", [name]);
-          const mentionedId = userRow[0]?.values[0]?.[0] as number | undefined;
-          if (mentionedId && mentionedId !== userId) {
-            await createNotification(mentionedId, userId, "mention", postId);
-          }
-        }
-      }
-    } catch (mentionError) {
-      console.error("Mention notification error:", mentionError);
-    }
-  }
-
-  return JSON.parse(JSON.stringify(post));
-}
-
-export async function incrementViewsBatch(
-  postIds: number[],
-  viewerId: number | null = null,
-): Promise<number> {
-  if (postIds.length === 0) return 0;
-  const db = await getDb();
-  const placeholders = postIds.map(() => "?").join(",");
-  const viewer = viewerId ?? -1;
-  const params: number[] = [...postIds, viewer, viewer, viewer];
-  let blockFilter = "";
-  if (viewerId !== null) {
-    blockFilter = ` AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ? AND b.blocked_user_id = p.user_id) OR (b.user_id = p.user_id AND b.blocked_user_id = ?))`;
-    params.push(viewerId, viewerId);
-  }
-  params.push(viewer, viewer);
-  db.run(
-    `UPDATE posts SET views_count = views_count + 1 WHERE id IN (
-       SELECT p.id FROM posts p JOIN users u ON u.id = p.user_id
-       WHERE p.id IN (${placeholders})
-         AND (p.is_published IS NULL OR p.is_published = 1 OR p.user_id = ?)
-         AND (COALESCE(u.is_private, 0) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = p.user_id))${blockFilter} AND (? = -1 OR p.user_id <> ?)
-     )`,
-    params,
+export const incrementViewsBatch = (ids: number[], v: number | null) => {
+  if (!ids.length) return 0;
+  run(
+    `UPDATE posts SET views_count = views_count + 1 WHERE id IN (SELECT p.id FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id IN (${marks(ids)}) AND (p.is_published IS NULL OR p.is_published = 1 OR p.user_id = ${v ?? -1}) AND (COALESCE(u.is_private, 0) = 0${v === null ? "" : ` OR p.user_id = ${v} OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ${v} AND f.following_id = p.user_id)) AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ${v} AND b.blocked_user_id = p.user_id) OR (b.user_id = p.user_id AND b.blocked_user_id = ${v})) AND (p.user_id <> ${v}`}))`,
+    ...ids,
   );
   const counted = db.getRowsModified();
-  void saveDbSoon();
+  saveDbSoon();
   return counted;
-}
+};
 
-export async function getPostsByUserId(
-  userId: number,
-  limit = 500,
-  offset = 0,
-): Promise<PostWithUser[]> {
-  const db = await getDb();
-  const fetchCap = Math.min(Math.max(limit, 1) + Math.max(offset, 0), 2000);
-
-  const postsResult = db.exec(
-    `
-    SELECT 
-      posts.*,
-      users.username,
-      users.display_name,
-      users.avatar_url,
-      users.is_verified,
-      NULL as reposted_by_user_id,
-      NULL as reposted_by_username,
-      NULL as reposted_by_display_name,
-      posts.created_at as sort_time
-    FROM posts
-    JOIN users ON posts.user_id = users.id
-    WHERE posts.user_id = ? AND (posts.is_published = 1 OR posts.is_published IS NULL)
-    ORDER BY posts.created_at DESC
-    LIMIT ?
-  `,
-    [userId, fetchCap],
+export const getPostsByUserId = (u: number, limit = 500, offset = 0) => {
+  const cap = Math.min(limit + offset, 2000),
+    time = (p: Row) => parseDbDate(p.sort_time || p.created_at).getTime();
+  return withQuotes(
+    [
+      ...rows(
+        `SELECT posts.*, ${AUTHOR}, ${none(BY)}${FROM} WHERE posts.user_id = ? AND ${PUBLISHED} ORDER BY posts.created_at DESC LIMIT ?`,
+        u,
+        cap,
+      ),
+      ...rows(
+        `SELECT posts.*, ${AUTHOR}, ${BY}, retweets.created_at as sort_time${REPOSTS} WHERE retweets.user_id = ? AND ${PUBLISHED} ORDER BY retweets.created_at DESC LIMIT ?`,
+        u,
+        cap,
+      ).map((p) => ({ ...p, reposted_at: p.sort_time })),
+    ]
+      .sort((a, b) => time(b) - time(a))
+      .slice(offset, offset + limit),
   );
-
-  const repostsResult = db.exec(
-    `
-    SELECT 
-      posts.*,
-      post_users.username,
-      post_users.display_name,
-      post_users.avatar_url,
-      post_users.is_verified,
-      retweets.user_id as reposted_by_user_id,
-      repost_users.username as reposted_by_username,
-      repost_users.display_name as reposted_by_display_name,
-      retweets.created_at as sort_time
-    FROM retweets
-    JOIN posts ON retweets.post_id = posts.id
-    JOIN users AS post_users ON posts.user_id = post_users.id
-    JOIN users AS repost_users ON retweets.user_id = repost_users.id
-    WHERE retweets.user_id = ? AND (posts.is_published = 1 OR posts.is_published IS NULL)
-    ORDER BY retweets.created_at DESC
-    LIMIT ?
-  `,
-    [userId, fetchCap],
-  );
-
-  const allPosts: PostWithUser[] = [];
-
-  if (postsResult.length > 0) {
-    const columns = postsResult[0].columns;
-    postsResult[0].values.forEach((row) => {
-      const post: Record<string, SqlValue> = {};
-      columns.forEach((col: string, idx: number) => {
-        post[col] = row[idx];
-      });
-      allPosts.push(post as unknown as PostWithUser);
-    });
-  }
-
-  if (repostsResult.length > 0) {
-    const columns = repostsResult[0].columns;
-    repostsResult[0].values.forEach((row) => {
-      const post: Record<string, SqlValue> = {};
-      columns.forEach((col: string, idx: number) => {
-        post[col] = row[idx];
-      });
-      post.reposted_at = post.sort_time;
-      allPosts.push(post as unknown as PostWithUser);
-    });
-  }
-
-  allPosts.sort((a, b) => {
-    const aRow = a as PostWithUser & { sort_time?: string | null };
-    const bRow = b as PostWithUser & { sort_time?: string | null };
-    const timeA = parseDbDate(aRow.sort_time || aRow.created_at).getTime();
-    const timeB = parseDbDate(bRow.sort_time || bRow.created_at).getTime();
-    return timeB - timeA;
-  });
-
-  const pagedPosts = allPosts.slice(Math.max(offset, 0), Math.max(offset, 0) + Math.max(limit, 1));
-
-  const quotePostIds = pagedPosts
-    .filter((p) => p.quote_post_id)
-    .map((p) => p.quote_post_id as number);
-
-  if (quotePostIds.length > 0) {
-    const quotedPostsMap = await getQuotedPostsByIds(quotePostIds);
-    pagedPosts.forEach((post) => {
-      if (post.quote_post_id) {
-        post.quoted_post = quotedPostsMap.get(post.quote_post_id) || null;
-      }
-    });
-  }
-
-  return pagedPosts;
-}
+};

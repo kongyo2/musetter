@@ -1,349 +1,148 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { rows, one } from "@/lib/aiOps";
-import { getDb, saveDb } from "@/lib/db";
 import {
-  SHOP_CONFIG,
-  SHOP_TRANSACTION_TYPES,
-  GACHA_TABLE,
-  GACHA_TABLE_PREMIUM,
-  GACHA_TABLE_MINI,
-  GACHA_TABLE_MEGA,
-  GACHA_TABLE_ULTRA,
-  GACHA_TABLE_TINY,
-  GACHA_TABLE_SILVER,
-  GACHA_TABLE_GOLD,
-  GACHA_TABLE_COSMIC,
-} from "@/lib/db/schema-economy";
-import { checkIdempotency, storeIdempotentResult } from "@/lib/idempotency";
-import { acquireKeyedLock } from "@/lib/locks";
+  ai,
+  fail,
+  need,
+  num,
+  one,
+  ownPost,
+  page,
+  read,
+  rows,
+  run,
+  str,
+  val,
+  type Row,
+} from "@/lib/ai";
+import { GACHA, SHOP_CONFIG } from "@/lib/db/config";
+import { checkIdempotency } from "@/lib/idempotency";
+import { listings } from "@/lib/models/handles";
 import { createNotification } from "@/lib/models/notification";
+import { subscribe } from "@/lib/models/shop";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
-import { getOrCreateWallet, spendCoins, addCoins, refundSpentCoins } from "@/lib/models/wallet";
+import { addCoins, charge, getOrCreateWallet, pay } from "@/lib/models/wallet";
 import { isBlockedBetween } from "@/lib/privacy";
 
-export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 60);
-  if (!isAiAuth(auth)) return auth;
-  await expireStaleBlueBadges();
-  const db = await getDb();
-  const sp = new URL(request.url).searchParams;
-  const page = (prefix: string, fallback: number, max: number) => ({
-    limit: clampLimit(sp.get(`${prefix}_limit`), fallback, max),
-    offset: clampOffset(sp.get(`${prefix}_offset`)),
-  });
-  const subscriptionsPage = page("subscriptions", 1000, 1000);
-  const listingsPage = page("handle_listings", 50, 200);
-  const myListingsPage = page("my_handle_listings", 1000, 1000);
-  const giftsReceivedPage = page("gifts_received", 100, 200);
-  const giftsSentPage = page("gifts_sent", 100, 200);
-  const subscriptions = rows(
-    db,
-    "SELECT * FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC, id DESC LIMIT ? OFFSET ?",
-    [auth.userId, subscriptionsPage.limit, subscriptionsPage.offset],
-  );
-  const wallet = await getOrCreateWallet(auth.userId);
-  const handleListings = rows(
-    db,
-    `SELECT hl.*, u.username AS seller_username, u.display_name AS seller_display_name
-    FROM handle_listings hl JOIN users u ON u.id = hl.seller_id WHERE hl.status = 'active' ORDER BY hl.created_at DESC, hl.id DESC LIMIT ? OFFSET ?`,
-    [listingsPage.limit, listingsPage.offset],
-  );
-  const myListings = rows(
-    db,
-    "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-    [auth.userId, myListingsPage.limit, myListingsPage.offset],
-  );
-  let giftsReceived: unknown[] = [];
-  let giftsSent: unknown[] = [];
-  try {
-    giftsReceived = rows(
-      db,
-      `SELECT g.item_id, g.sender_id, u.username AS sender_username, g.created_at
-      FROM shop_gifts g JOIN users u ON u.id = g.sender_id WHERE g.receiver_id = ? ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`,
-      [auth.userId, giftsReceivedPage.limit, giftsReceivedPage.offset],
+export const GET = read(60, (u, q) => {
+  expireStaleBlueBadges();
+  const { balance, locked_balance } = getOrCreateWallet(u),
+    p = (k: string, d = 1000, max = d) => page(q, d, max, k + "_");
+  const gifts = (k: string, mine: string, other: string, extra = "") =>
+    rows(
+      `SELECT g.item_id, g.${other}_id, u.username AS ${other}_username,${extra} g.created_at FROM shop_gifts g JOIN users u ON u.id = g.${other}_id WHERE g.${mine}_id = ? ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`,
+      u,
+      ...p(k, 100, 200),
     );
-    giftsSent = rows(
-      db,
-      `SELECT g.item_id, g.receiver_id, u.username AS receiver_username, g.price, g.created_at
-      FROM shop_gifts g JOIN users u ON u.id = g.receiver_id WHERE g.sender_id = ? ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`,
-      [auth.userId, giftsSentPage.limit, giftsSentPage.offset],
-    );
-  } catch {}
-  return NextResponse.json({
+  return {
     items: SHOP_CONFIG,
-    gacha_table: GACHA_TABLE,
-    gacha_table_premium: GACHA_TABLE_PREMIUM,
-    gacha_table_mini: GACHA_TABLE_MINI,
-    gacha_table_mega: GACHA_TABLE_MEGA,
-    gacha_table_ultra: GACHA_TABLE_ULTRA,
-    gacha_table_tiny: GACHA_TABLE_TINY,
-    gacha_table_silver: GACHA_TABLE_SILVER,
-    gacha_table_gold: GACHA_TABLE_GOLD,
-    gacha_table_cosmic: GACHA_TABLE_COSMIC,
-    subscriptions,
-    balance: wallet.balance,
-    locked_balance: wallet.locked_balance ?? 0,
-    transferable_balance: wallet.balance - (wallet.locked_balance ?? 0),
-    handle_listings: handleListings,
-    my_handle_listings: myListings,
-    gifts_received: giftsReceived,
-    gifts_sent: giftsSent,
-  });
-}
+    ...Object.fromEntries(
+      Object.entries(GACHA).map(([id, prizes]) => [id.replace("gacha_box", "gacha_table"), prizes]),
+    ),
+    subscriptions: rows(
+      "SELECT * FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC, id DESC LIMIT ? OFFSET ?",
+      u,
+      ...p("subscriptions"),
+    ),
+    balance,
+    locked_balance,
+    transferable_balance: balance - locked_balance,
+    handle_listings: listings(
+      "",
+      "hl.status = 'active' ORDER BY hl.created_at DESC, hl.id DESC",
+      ...p("handle_listings", 50, 200),
+    ),
+    my_handle_listings: rows(
+      "SELECT * FROM handle_listings WHERE seller_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+      u,
+      ...p("my_handle_listings"),
+    ),
+    gifts_received: gifts("gifts_received", "receiver", "sender"),
+    gifts_sent: gifts("gifts_sent", "sender", "receiver", " g.price,"),
+  };
+});
 
-export async function POST(request: NextRequest) {
-  const auth = await requireAi(request, "wallet", 10);
-  if (!isAiAuth(auth)) return auth;
-  const body = await readJson(request);
-  const item = Object.values(SHOP_CONFIG).find((i) => i.id === body.item_id);
-  if (!item) return aiError("item_id が不正です", 400);
-  const release = await acquireKeyedLock(`purchase:${auth.userId}`);
-  try {
-    const db = await getDb();
-    const idem = await checkIdempotency(request, auth.userId, "shop_purchase", body);
-    if (idem.kind === "response") return idem.response;
-
-    let boostPostId: number | null = null;
-    let giftTarget: { id: number; username: string } | null = null;
-    if (item.kind === "boost" || item.kind === "poll_boost") {
-      boostPostId = typeof body.post_id === "number" ? body.post_id : null;
-      if (!boostPostId) return aiError("ブーストには post_id が必要です", 400);
-      const post = one(db, "SELECT id, user_id FROM posts WHERE id = ?", [boostPostId]);
-      if (!post) return aiError("投稿が見つかりません", 404);
-      if (Number(post.user_id) !== auth.userId)
-        return aiError("自分の投稿だけブーストできます", 403);
-      if (
-        item.kind === "poll_boost" &&
-        !one(db, "SELECT id FROM polls WHERE post_id = ?", [boostPostId])
-      ) {
-        return aiError("投票付き投稿だけ投票ブーストできます", 400);
-      }
-    }
-    if (item.kind === "gift") {
-      if (typeof body.target_user_id === "number") {
-        const u = one(db, "SELECT id, username FROM users WHERE id = ?", [body.target_user_id]);
-        if (u) giftTarget = { id: Number(u.id), username: String(u.username) };
-      } else if (typeof body.target_username === "string" && body.target_username.trim()) {
-        const u = one(db, "SELECT id, username FROM users WHERE lower(username) = lower(?)", [
-          body.target_username.trim().replace(/^@/, ""),
-        ]);
-        if (u) giftTarget = { id: Number(u.id), username: String(u.username) };
-      }
-      if (!giftTarget)
-        return aiError("ギフトの宛先（target_username / target_user_id）が見つかりません", 404);
-      if (giftTarget.id === auth.userId) return aiError("自分にはギフトを贈れません", 400);
-      if (await isBlockedBetween(auth.userId, giftTarget.id))
-        return aiError("ブロック関係の相手にはギフトを贈れません", 403);
-    }
-
-    const wallet = await getOrCreateWallet(auth.userId);
-    if (wallet.balance < item.price)
-      return aiError(`残高が不足しています（必要: ${item.price}、残高: ${wallet.balance}）`, 400);
-
-    const txType =
-      item.kind === "boost" || item.kind === "poll_boost"
-        ? SHOP_TRANSACTION_TYPES.POST_BOOST
-        : item.kind === "gacha"
-          ? SHOP_TRANSACTION_TYPES.GACHA_PURCHASE
-          : item.kind === "gift"
-            ? SHOP_TRANSACTION_TYPES.GIFT_SENT
-            : item.kind === "consumable"
-              ? SHOP_TRANSACTION_TYPES.USERNAME_PASS
-              : SHOP_TRANSACTION_TYPES.SUBSCRIPTION_PURCHASE;
-    const spend = await spendCoins(
-      auth.userId,
-      item.price,
-      txType,
-      `${item.name}購入`,
-      undefined,
-      undefined,
-      { unlockedOnly: item.kind === "gift" || item.kind === "gacha" },
+export const POST = ai("wallet", 10, (u, b, _, { r }) => {
+  const item =
+      Object.values(SHOP_CONFIG).find((i) => i.id === b.item_id) ?? fail("item_id が不正です"),
+    { id, kind, price, name } = item,
+    done = checkIdempotency(r, u, "shop_purchase", b),
+    boost = kind.endsWith("boost"),
+    gift = kind === "gift";
+  let to: Row = {},
+    post = 0;
+  if (boost) {
+    post = num(b.post_id) || fail("ブーストには post_id が必要です");
+    ownPost(post, u, "自分の投稿だけブーストできます");
+    need(
+      kind === "boost" || val("SELECT 1 FROM polls WHERE post_id = ?", post),
+      "投票付き投稿だけ投票ブーストできます",
     );
-    if (!spend.success) return aiError(spend.error || "残高が不足しています", 400);
-
-    try {
-      if (item.kind === "subscription" || item.kind === "bundle") {
-        const subTypes =
-          item.kind === "bundle" ? (item.grants ?? []) : [item.subscription_type ?? item.id];
-        const granted: { type: string; expires_at: string; extended: boolean }[] = [];
-        for (const subType of subTypes) {
-          const existing = one(
-            db,
-            "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC, id DESC LIMIT 1",
-            [auth.userId, subType],
-          );
-          const expiresAt = existing ? new Date(String(existing.expires_at)) : new Date();
-          expiresAt.setDate(expiresAt.getDate() + item.duration_days);
-          if (existing) {
-            db.run(
-              "UPDATE subscriptions SET expires_at = ?, starts_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE id = ?",
-              [expiresAt.toISOString(), Number(existing.id)],
-            );
-          } else {
-            db.run(
-              "INSERT INTO subscriptions (user_id, type, starts_at, expires_at) VALUES (?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'), ?)",
-              [auth.userId, subType, expiresAt.toISOString()],
-            );
-          }
-          if (
-            ["blue_badge", "badge_gold", "badge_gray", "badge_purple", "premium"].includes(subType)
-          )
-            db.run("UPDATE users SET is_verified = 1 WHERE id = ?", [auth.userId]);
-          granted.push({
-            type: subType,
-            expires_at: expiresAt.toISOString(),
-            extended: !!existing,
-          });
-        }
-        await saveDb();
-        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, {
-          purchased: item.id,
-          expires_at: granted[0]?.expires_at,
-          extended: granted[0]?.extended ?? false,
-          granted,
-        });
-      }
-
-      if (item.kind === "boost" && boostPostId) {
-        try {
-          db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME");
-        } catch {}
-        const cur = one(db, "SELECT boosted_until FROM posts WHERE id = ?", [boostPostId]);
-        const base =
-          cur?.boosted_until && new Date(String(cur.boosted_until)).getTime() > Date.now()
-            ? new Date(String(cur.boosted_until))
-            : new Date();
-        base.setHours(base.getHours() + 24 * item.duration_days);
-        db.run("UPDATE posts SET boosted_until = ? WHERE id = ?", [
-          base.toISOString(),
-          boostPostId,
-        ]);
-        await saveDb();
-        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, {
-          purchased: item.id,
-          post_id: boostPostId,
-          boosted_until: base.toISOString(),
-        });
-      }
-
-      if (item.kind === "poll_boost" && boostPostId) {
-        const poll = one(db, "SELECT ends_at FROM polls WHERE post_id = ?", [boostPostId]);
-        const endsBase =
-          poll?.ends_at && new Date(String(poll.ends_at)).getTime() > Date.now()
-            ? new Date(String(poll.ends_at))
-            : new Date();
-        endsBase.setHours(endsBase.getHours() + 24 * item.duration_days);
-        try {
-          db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME");
-        } catch {}
-        db.run("UPDATE polls SET ends_at = ?, notified_at = NULL WHERE post_id = ?", [
-          endsBase.toISOString(),
-          boostPostId,
-        ]);
-        try {
-          db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME");
-        } catch {}
-        const cur = one(db, "SELECT boosted_until FROM posts WHERE id = ?", [boostPostId]);
-        const boostBase =
-          cur?.boosted_until && new Date(String(cur.boosted_until)).getTime() > Date.now()
-            ? new Date(String(cur.boosted_until))
-            : new Date();
-        boostBase.setHours(boostBase.getHours() + 24 * item.duration_days);
-        db.run("UPDATE posts SET boosted_until = ? WHERE id = ?", [
-          boostBase.toISOString(),
-          boostPostId,
-        ]);
-        await saveDb();
-        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, {
-          purchased: item.id,
-          post_id: boostPostId,
-          poll_ends_at: endsBase.toISOString(),
-          boosted_until: boostBase.toISOString(),
-        });
-      }
-
-      if (item.kind === "gacha") {
-        const table =
-          item.id === "gacha_box_premium"
-            ? GACHA_TABLE_PREMIUM
-            : item.id === "gacha_box_mini"
-              ? GACHA_TABLE_MINI
-              : item.id === "gacha_box_mega"
-                ? GACHA_TABLE_MEGA
-                : item.id === "gacha_box_ultra"
-                  ? GACHA_TABLE_ULTRA
-                  : item.id === "gacha_box_tiny"
-                    ? GACHA_TABLE_TINY
-                    : item.id === "gacha_box_silver"
-                      ? GACHA_TABLE_SILVER
-                      : item.id === "gacha_box_gold"
-                        ? GACHA_TABLE_GOLD
-                        : item.id === "gacha_box_cosmic"
-                          ? GACHA_TABLE_COSMIC
-                          : GACHA_TABLE;
-        const roll = Math.random() * 100;
-        let acc = 0;
-        let prize = table[0].amount;
-        for (const row of table) {
-          acc += row.probability;
-          if (roll < acc) {
-            prize = row.amount;
-            break;
-          }
-        }
-        await addCoins(
-          auth.userId,
-          prize,
-          SHOP_TRANSACTION_TYPES.GACHA_PRIZE,
-          `${item.name}当選 ${prize} MSC`,
-        );
-        const after = await getOrCreateWallet(auth.userId);
-        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, {
-          purchased: item.id,
-          prize,
-          balance: after.balance,
-        });
-      }
-
-      if (item.kind === "gift" && giftTarget) {
-        db.run(
-          "INSERT INTO shop_gifts (sender_id, receiver_id, item_id, price) VALUES (?, ?, ?, ?)",
-          [auth.userId, giftTarget.id, item.id, item.price],
-        );
-        await saveDb();
-        await createNotification(giftTarget.id, auth.userId, "gift", undefined, undefined, {
-          data: { item_id: item.id, price: item.price },
-        });
-        return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, {
-          purchased: item.id,
-          gifted_to: giftTarget.username,
-        });
-      }
-
-      db.run(
-        "UPDATE users SET username_change_count = 0, username_changed_at = NULL WHERE id = ?",
-        [auth.userId],
-      );
-      await saveDb();
-      return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, {
-        purchased: item.id,
-        effect: "username_change_limit_reset",
-      });
-    } catch {
-      await refundSpentCoins(
-        auth.userId,
-        item.price,
-        "refund",
-        `${item.name}購入失敗の返金`,
-        undefined,
-        undefined,
-        { lockedAmount: spend.lockedSpent },
-      );
-      return aiError("購入処理に失敗しました。コインは返金されました", 500);
-    }
-  } finally {
-    release();
   }
-}
+  if (gift) {
+    const byId = typeof b.target_user_id === "number";
+    to =
+      one(
+        `SELECT id, username FROM users WHERE ${byId ? "id = ?" : "lower(username) = lower(?)"}`,
+        byId ? b.target_user_id : str(b.target_username).trim().replace(/^@/, ""),
+      ) ?? fail("ギフトの宛先（target_username / target_user_id）が見つかりません", 404);
+    need(to.id !== u, "自分にはギフトを贈れません");
+    need(!isBlockedBetween(u, to.id), "ブロック関係の相手にはギフトを贈れません", 403);
+  }
+  const bought = charge(u, "購入処理", () => {
+    pay(
+      u,
+      price,
+      boost
+        ? "post_boost"
+        : kind === "gacha"
+          ? "gacha_purchase"
+          : gift
+            ? "gift_sent"
+            : kind === "consumable"
+              ? "username_change_pass"
+              : "subscription_purchase",
+      name + "購入",
+      "",
+      gift || kind === "gacha",
+    );
+    if (kind === "subscription" || kind === "bundle") {
+      const granted = subscribe(u, item, true);
+      return { expires_at: granted[0].expires_at, extended: granted[0].extended, granted };
+    }
+    if (boost) {
+      const extend = (table: string, column: string, key: string, also = "") => {
+        const old = new Date(val(`SELECT ${column} FROM ${table} WHERE ${key} = ?`, post)),
+          d = old.getTime() > Date.now() ? old : new Date();
+        d.setHours(d.getHours() + 24 * item.duration_days);
+        run(`UPDATE ${table} SET ${column} = ?${also} WHERE ${key} = ?`, d.toISOString(), post);
+        return d.toISOString();
+      };
+      const poll_ends_at =
+          kind === "boost"
+            ? undefined
+            : extend("polls", "ends_at", "post_id", ", notified_at = NULL"),
+        boosted_until = extend("posts", "boosted_until", "id");
+      return { post_id: post, poll_ends_at, boosted_until };
+    }
+    if (kind === "gacha") {
+      const roll = Math.random() * 100,
+        table = GACHA[id];
+      let acc = 0;
+      const prize = (table.find((x) => roll < (acc += x.probability)) ?? table[0]).amount;
+      return { prize, balance: addCoins(u, prize, "gacha_prize", `${name}当選 ${prize} MSC`) };
+    }
+    if (gift) {
+      run(
+        "INSERT INTO shop_gifts (sender_id, receiver_id, item_id, price) VALUES (?, ?, ?, ?)",
+        u,
+        to.id,
+        id,
+        price,
+      );
+      createNotification(to.id, u, "gift", undefined, undefined, { item_id: id, price });
+      return { gifted_to: to.username };
+    }
+    run("UPDATE users SET username_change_count = 0, username_changed_at = NULL WHERE id = ?", u);
+    return { effect: "username_change_limit_reset" };
+  });
+  return done(201, { purchased: id, ...bought });
+});

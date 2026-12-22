@@ -1,108 +1,67 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { rows, one, POST_SELECT } from "@/lib/aiOps";
-import { getDb, saveDb } from "@/lib/db";
+import { ai, fail, in3Years, need, num, POST_SELECT, run, saveDb, text, val } from "@/lib/ai";
 import { publishDueScheduledPosts } from "@/lib/models/post";
 import { effectivePostLength } from "@/lib/models/shop";
-import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
+import { isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseClientDateTime } from "@/lib/utils/date";
 
-export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 60);
-  if (!isAiAuth(auth)) return auth;
-  const db = await getDb();
-  const sp = new URL(request.url).searchParams;
-  const posts = rows(
-    db,
-    `SELECT ${POST_SELECT} FROM posts p JOIN users u ON u.id = p.user_id
-    WHERE p.user_id = ? AND p.is_published = 0 AND p.scheduled_at IS NOT NULL ORDER BY p.scheduled_at ASC, p.id ASC LIMIT ? OFFSET ?`,
-    [auth.userId, clampLimit(sp.get("limit"), 1000, 1000), clampOffset(sp.get("offset"))],
+import { deleteOwned, listOwned } from "../owned";
+
+const WAITING = "is_published = 0 AND scheduled_at IS NOT NULL";
+
+export const GET = listOwned(
+  "scheduled",
+  1000,
+  1000,
+  `SELECT ${POST_SELECT} FROM posts p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND ${WAITING} ORDER BY p.scheduled_at ASC, p.id ASC`,
+);
+
+export const PATCH = ai("write", 30, (u, b) => {
+  const id = num(b.id) || fail("id が必要です"),
+    old =
+      val(`SELECT content FROM posts WHERE id = ? AND user_id = ? AND ${WAITING}`, id, u) ??
+      fail("予約投稿が見つかりません", 404),
+    content_edited = typeof b.content === "string",
+    content = text(b.content);
+  need(
+    !content_edited || isValidPostContent(content, effectivePostLength(u, getMaxPostLength())),
+    "content が不正です",
   );
-  return NextResponse.json({ scheduled: posts });
-}
-export async function PATCH(request: NextRequest) {
-  const auth = await requireAi(request, "write", 30);
-  if (!isAiAuth(auth)) return auth;
-  const body = await readJson(request);
-  const id = typeof body.id === "number" ? body.id : null;
-  if (!id) return aiError("id が必要です", 400);
-  const db = await getDb();
-  const post = one(
-    db,
-    "SELECT id, content FROM posts WHERE id = ? AND user_id = ? AND is_published = 0 AND scheduled_at IS NOT NULL",
-    [id, auth.userId],
-  );
-  if (!post) return aiError("予約投稿が見つかりません", 404);
-  let content: string | null = null;
-  if (typeof body.content === "string") {
-    content = sanitizeContent(body.content);
-    if (
-      !isValidPostContent(content, effectivePostLength(db, auth.userId, await getMaxPostLength()))
-    )
-      return aiError("content が不正です", 400);
-  }
-  let when: Date | null = null;
-  if (body.scheduled_at !== undefined) {
-    when = typeof body.scheduled_at === "string" ? parseClientDateTime(body.scheduled_at) : null;
-    if (!when || when.getTime() <= Date.now())
-      return aiError(
+  const at =
+    b.scheduled_at !== undefined &&
+    ((typeof b.scheduled_at === "string" && parseClientDateTime(b.scheduled_at)) ||
+      fail(
         "scheduled_at は未来のISO日時で指定してください（タイムゾーン無指定は日本時間として解釈）",
-        400,
-      );
-    const maxWhen = new Date();
-    maxWhen.setFullYear(maxWhen.getFullYear() + 3);
-    if (when > maxWhen) return aiError("予約は最大3年先までです", 400);
+      ));
+  if (at) {
+    need(
+      at.getTime() > Date.now(),
+      "scheduled_at は未来のISO日時で指定してください（タイムゾーン無指定は日本時間として解釈）",
+    );
+    need(at <= in3Years(), "予約は最大3年先までです");
   }
-  if (content === null && !when && body.publish_now !== true)
-    return aiError("scheduled_at / content / publish_now のいずれかが必要です", 400);
-  let contentEdited = false;
-  if (content !== null) {
-    db.run("INSERT INTO post_edit_history (post_id, content) VALUES (?, ?)", [
-      id,
-      String(post.content),
-    ]);
-    db.run("UPDATE posts SET content = ? WHERE id = ?", [content, id]);
-    contentEdited = true;
-  }
-  if (body.publish_now === true) {
-    db.run("UPDATE posts SET scheduled_at = datetime('now', '-1 minute') WHERE id = ?", [id]);
-    await saveDb();
-    const published = await publishDueScheduledPosts();
-    return NextResponse.json({
-      published: published.includes(id),
-      post_id: id,
-      content_edited: contentEdited,
-    });
-  }
-  if (!when) {
-    await saveDb();
-    return NextResponse.json({ post_id: id, content_edited: true });
-  }
-  db.run("UPDATE posts SET scheduled_at = ? WHERE id = ?", [when.toISOString(), id]);
-  await saveDb();
-  return NextResponse.json({
-    post_id: id,
-    scheduled_at: when.toISOString(),
-    content_edited: contentEdited,
-  });
-}
-export async function DELETE(request: NextRequest) {
-  const auth = await requireAi(request, "write", 30);
-  if (!isAiAuth(auth)) return auth;
-  const body = await readJson(request);
-  const id =
-    typeof body.id === "number"
-      ? body.id
-      : Number(new URL(request.url).searchParams.get("id")) || null;
-  if (!id) return aiError("id が必要です", 400);
-  const db = await getDb();
-  const removed = db.exec(
-    "DELETE FROM posts WHERE id = ? AND user_id = ? AND is_published = 0 AND scheduled_at IS NOT NULL RETURNING id",
-    [id, auth.userId],
+  need(
+    content_edited || at || b.publish_now === true,
+    "scheduled_at / content / publish_now のいずれかが必要です",
   );
-  if (!removed.length || !removed[0].values.length) return aiError("予約投稿が見つかりません", 404);
-  await saveDb();
-  return NextResponse.json({ deleted: true, post_id: id });
-}
+  if (content_edited) {
+    run("INSERT INTO post_edit_history (post_id, content) VALUES (?, ?)", id, old);
+    run("UPDATE posts SET content = ? WHERE id = ?", content, id);
+  }
+  if (b.publish_now === true) {
+    run("UPDATE posts SET scheduled_at = datetime('now', '-1 minute') WHERE id = ?", id);
+    saveDb();
+    return { published: publishDueScheduledPosts().includes(id), post_id: id, content_edited };
+  }
+  const scheduled_at = at ? at.toISOString() : undefined;
+  if (at) run("UPDATE posts SET scheduled_at = ? WHERE id = ?", scheduled_at!, id);
+  saveDb();
+  return { post_id: id, scheduled_at, content_edited };
+});
+
+export const DELETE = deleteOwned(
+  "post_id",
+  30,
+  "予約投稿",
+  `posts WHERE id = ? AND user_id = ? AND ${WAITING}`,
+);

@@ -1,287 +1,108 @@
 import type { LookupAddress } from "node:dns";
 import dns from "node:dns/promises";
-import http, { type RequestOptions as HttpRequestOptions } from "node:http";
-import https, { type RequestOptions as HttpsRequestOptions } from "node:https";
-import net from "node:net";
+import http from "node:http";
+import https from "node:https";
+import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
-export type UrlSafetyResult =
-  | { ok: true; url: URL; addresses: LookupAddress[] }
-  | { ok: false; reason: string };
-
-const BLOCKED_V4: Array<[string, number]> = [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.0.0.0", 24],
-  ["192.0.2.0", 24],
-  ["192.168.0.0", 16],
-  ["198.18.0.0", 15],
-  ["198.51.100.0", 24],
-  ["203.0.113.0", 24],
-  ["224.0.0.0", 4],
-  ["240.0.0.0", 4],
-];
-
-function ipv4ToInt(ip: string): number | null {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return null;
-  let n = 0;
-  for (const part of parts) {
-    const v = Number(part);
-    if (!Number.isInteger(v) || v < 0 || v > 255) return null;
-    n = n * 256 + v;
-  }
-  return n;
+const blocked = new BlockList();
+for (const s of "0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4".split(
+  " ",
+)) {
+  const [ip, bits] = s.split("/"),
+    hex = ip
+      .split(".")
+      .map((n) => (+n).toString(16).padStart(2, "0"))
+      .join("");
+  blocked.addSubnet(ip, +bits);
+  blocked.addSubnet(`2002:${hex.slice(0, 4)}:${hex.slice(4)}::`, 16 + +bits, "ipv6");
+}
+for (const s of "::/96 ::ffff:0:0:0/96 fc00::/7 fe80::/10 ff00::/8 2001:db8::/32 64:ff9b::/32 2001::/32".split(
+  " ",
+)) {
+  const [ip, bits] = s.split("/");
+  blocked.addSubnet(ip, +bits, "ipv6");
 }
 
-function isPublicIpv4(ip: string): boolean {
-  const n = ipv4ToInt(ip);
-  if (n === null) return false;
-  for (const [base, bits] of BLOCKED_V4) {
-    const b = ipv4ToInt(base);
-    if (b === null) continue;
-    const mask = bits === 0 ? 0 : (-1 << (32 - bits)) >>> 0;
-    if ((n & mask) >>> 0 === (b & mask) >>> 0) return false;
-  }
-  return true;
-}
-
-function parseIpv6Groups(ip: string): number[] | null {
-  let text = ip.toLowerCase();
-  const zoneIndex = text.indexOf("%");
-  if (zoneIndex !== -1) text = text.slice(0, zoneIndex);
-
-  if (text.includes(".")) {
-    const lastColon = text.lastIndexOf(":");
-    if (lastColon === -1) return null;
-    const v4 = ipv4ToInt(text.slice(lastColon + 1));
-    if (v4 === null) return null;
-    text =
-      text.slice(0, lastColon + 1) + (v4 >>> 16).toString(16) + ":" + (v4 & 0xffff).toString(16);
-  }
-
-  const halves = text.split("::");
-  if (halves.length > 2) return null;
-  const parseHalf = (half: string): number[] | null => {
-    if (!half) return [];
-    const groups: number[] = [];
-    for (const part of half.split(":")) {
-      if (!/^[0-9a-f]{1,4}$/.test(part)) return null;
-      groups.push(parseInt(part, 16));
-    }
-    return groups;
-  };
-  const left = parseHalf(halves[0]);
-  const right = halves.length === 2 ? parseHalf(halves[1]) : [];
-  if (!left || !right) return null;
-
-  if (halves.length === 1) {
-    return left.length === 8 ? left : null;
-  }
-  const missing = 8 - left.length - right.length;
-  if (missing < 1) return null;
-  return [...left, ...Array<number>(missing).fill(0), ...right];
-}
-
-function ipv4FromGroups(hi: number, lo: number): string {
-  return `${hi >>> 8}.${hi & 0xff}.${lo >>> 8}.${lo & 0xff}`;
-}
-
-function isPublicIpv6(ip: string): boolean {
-  const groups = parseIpv6Groups(ip);
-  if (!groups) return false;
-
-  if (groups.slice(0, 6).every((g) => g === 0)) return false;
+export const assertPublicHttpUrl = async (
+  raw: string,
+): Promise<{ ok: false; reason: string } | { ok: true; url: URL; addresses: LookupAddress[] }> => {
+  const url = URL.canParse(raw) && new URL(raw),
+    no = (reason: string) => ({ ok: false as const, reason });
+  if (!url) return no("Invalid URL");
+  const host = url.hostname.replace(/^\[|\]$/g, ""),
+    literal = isIP(host);
+  if (!/^https?:$/.test(url.protocol)) return no("Invalid URL protocol");
+  if (url.username || url.password) return no("Credentials in URL are not allowed");
+  if (url.port && !/^(80|443)$/.test(url.port)) return no("Port not allowed");
+  if (/^(localhost(\.localdomain)?|metadata|.*\.(local|internal))$/.test(host))
+    return no("Host not allowed");
+  const addresses = literal
+    ? [{ address: host, family: literal }]
+    : await dns.lookup(host, { all: true, verbatim: true }).catch(() => []);
+  if (!addresses.length) return no("Host not resolvable");
   if (
-    groups[0] === 0 &&
-    groups[1] === 0 &&
-    groups[2] === 0 &&
-    groups[3] === 0 &&
-    groups[4] === 0xffff &&
-    groups[5] === 0
-  ) {
-    return false;
-  }
-  if (
-    groups[0] === 0 &&
-    groups[1] === 0 &&
-    groups[2] === 0 &&
-    groups[3] === 0 &&
-    groups[4] === 0 &&
-    groups[5] === 0xffff
-  ) {
-    return isPublicIpv4(ipv4FromGroups(groups[6], groups[7]));
-  }
+    addresses.some(
+      ({ address: a }) => !isIP(a) || blocked.check(a, isIP(a) === 4 ? "ipv4" : "ipv6"),
+    )
+  )
+    return no("Private address not allowed");
+  return { ok: true, url, addresses: addresses.sort((a, b) => a.family - b.family) };
+};
 
-  if ((groups[0] & 0xfe00) === 0xfc00) return false;
-  if ((groups[0] & 0xffc0) === 0xfe80) return false;
-  if ((groups[0] & 0xff00) === 0xff00) return false;
-  if (groups[0] === 0x2001 && groups[1] === 0x0db8) return false;
-  if (groups[0] === 0x64 && groups[1] === 0xff9b) return false;
-  if (groups[0] === 0x2001 && groups[1] === 0x0000) return false;
-  if (groups[0] === 0x2002) {
-    return isPublicIpv4(ipv4FromGroups(groups[1], groups[2]));
-  }
-
-  return true;
-}
-
-function isPublicIp(ip: string): boolean {
-  if (net.isIPv4(ip)) return isPublicIpv4(ip);
-  if (net.isIPv6(ip)) return isPublicIpv6(ip);
-  return false;
-}
-
-export async function assertPublicHttpUrl(raw: string): Promise<UrlSafetyResult> {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return { ok: false, reason: "Invalid URL" };
-  }
-  if (!["http:", "https:"].includes(url.protocol)) {
-    return { ok: false, reason: "Invalid URL protocol" };
-  }
-  if (url.username || url.password) {
-    return { ok: false, reason: "Credentials in URL are not allowed" };
-  }
-  const port = url.port === "" ? (url.protocol === "https:" ? "443" : "80") : url.port;
-  if (port !== "80" && port !== "443") {
-    return { ok: false, reason: "Port not allowed" };
-  }
-  const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (!host) return { ok: false, reason: "Invalid host" };
-
-  const literalFamily = net.isIP(host);
-  if (literalFamily) {
-    return isPublicIp(host)
-      ? { ok: true, url, addresses: [{ address: host, family: literalFamily }] }
-      : { ok: false, reason: "Private address not allowed" };
-  }
-
-  const blockedHostnames = [
-    "localhost",
-    "localhost.localdomain",
-    "metadata",
-    "metadata.google.internal",
-  ];
-  if (
-    blockedHostnames.includes(host.toLowerCase()) ||
-    host.toLowerCase().endsWith(".local") ||
-    host.toLowerCase().endsWith(".internal")
-  ) {
-    return { ok: false, reason: "Host not allowed" };
-  }
-
-  let records: LookupAddress[];
-  try {
-    records = await dns.lookup(host, { all: true, verbatim: true });
-    if (records.length === 0) return { ok: false, reason: "Host not resolvable" };
-    for (const rec of records) {
-      if (!isPublicIp(rec.address)) {
-        return { ok: false, reason: "Private address not allowed" };
-      }
-    }
-  } catch {
-    return { ok: false, reason: "Host not resolvable" };
-  }
-
-  const ordered = [...records].sort((a, b) => (a.family === 4 ? 0 : 1) - (b.family === 4 ? 0 : 1));
-  return { ok: true, url, addresses: ordered };
-}
-
-type PinnedLookup = NonNullable<HttpRequestOptions["lookup"]>;
-
-function requestPinned(url: URL, addresses: LookupAddress[], init: RequestInit): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const headers: Record<string, string> = {};
-    new Headers(init.headers).forEach((value, key) => {
-      headers[key] = value;
-    });
-    if (!headers["accept-encoding"]) headers["accept-encoding"] = "identity";
-
-    const lookup: PinnedLookup = (_hostname, options, callback) => {
-      if (options.all) {
-        callback(null, addresses);
-        return;
-      }
-      const first = addresses[0];
-      callback(null, first.address, first.family);
-    };
-
-    const options: HttpsRequestOptions = {
-      method: init.method || "GET",
-      headers,
-      signal: init.signal ?? undefined,
-      lookup,
-    };
-
-    const onResponse = (res: http.IncomingMessage) => {
-      const responseHeaders = new Headers();
-      for (const [key, value] of Object.entries(res.headers)) {
-        if (value === undefined) continue;
-        responseHeaders.set(key, Array.isArray(value) ? value.join(", ") : String(value));
-      }
-
-      const encoding = String(res.headers["content-encoding"] || "").toLowerCase();
-      let stream: NodeJS.ReadableStream = res;
-      if (encoding === "gzip") stream = res.pipe(createGunzip());
-      else if (encoding === "deflate") stream = res.pipe(createInflate());
-      else if (encoding === "br") stream = res.pipe(createBrotliDecompress());
-      if (encoding) {
-        responseHeaders.delete("content-encoding");
-        responseHeaders.delete("content-length");
-      }
-
-      resolve(
-        new Response(Readable.toWeb(stream as Readable) as unknown as BodyInit, {
-          status: res.statusCode || 502,
-          statusText: res.statusMessage,
-          headers: responseHeaders,
-        }),
-      );
-    };
-
-    const req =
-      url.protocol === "https:"
-        ? https.request(url, options, onResponse)
-        : http.request(url, options, onResponse);
-    req.on("error", reject);
-    if (init.body) {
-      if (typeof init.body === "string") req.write(init.body);
-      else if (init.body instanceof Uint8Array) req.write(init.body);
-      else {
-        req.destroy(new Error("Unsupported request body"));
-        return;
-      }
-    }
-    req.end();
+const request = (
+  url: URL,
+  addresses: LookupAddress[],
+  init: { headers: Record<string, string>; signal: AbortSignal },
+) =>
+  new Promise<Response>((resolve, reject) => {
+    (url.protocol === "https:" ? https : http)
+      .request(
+        url,
+        {
+          method: "GET",
+          ...init,
+          headers: {
+            ...Object.fromEntries(new Headers(init.headers)),
+            "accept-encoding": "identity",
+          },
+          lookup: (_, { all }, done) =>
+            all ? done(null, addresses) : done(null, addresses[0].address, addresses[0].family),
+        },
+        (res) => {
+          const headers = new Headers(),
+            encoding = (res.headers["content-encoding"] || "").toLowerCase(),
+            decode =
+              encoding === "gzip"
+                ? createGunzip()
+                : encoding === "deflate"
+                  ? createInflate()
+                  : encoding === "br" && createBrotliDecompress();
+          for (const [k, v] of Object.entries(res.headers))
+            if (v !== undefined && !(encoding && /^content-(encoding|length)$/.test(k)))
+              headers.set(k, [v].flat().join(", "));
+          resolve(
+            new Response(Readable.toWeb(decode ? res.pipe(decode) : res) as unknown as BodyInit, {
+              status: res.statusCode || 502,
+              statusText: res.statusMessage,
+              headers,
+            }),
+          );
+        },
+      )
+      .on("error", reject)
+      .end();
   });
-}
-
-export async function fetchPublicHtml(
-  rawUrl: string,
-  init: RequestInit,
-  maxHops = 3,
-): Promise<Response> {
-  let current = rawUrl;
-  for (let hop = 0; hop <= maxHops; hop++) {
-    const check = await assertPublicHttpUrl(current);
-    if (!check.ok) throw new Error("Blocked URL: " + check.reason);
-    const response = await requestPinned(check.url, check.addresses, init);
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get("location");
-      if (!location) return response;
-      await response.body?.cancel();
-      current = new URL(location, check.url).toString();
-      continue;
-    }
-    return response;
+export const fetchPublicHtml = async (raw: string, init: Parameters<typeof request>[2]) => {
+  for (let hop = 0; hop < 4; hop++) {
+    const safe = await assertPublicHttpUrl(raw);
+    if (!safe.ok) throw new Error("Blocked URL: " + safe.reason);
+    const res = await request(safe.url, safe.addresses, init),
+      next = res.status >= 300 && res.status < 400 && res.headers.get("location");
+    if (!next) return res;
+    await res.body?.cancel();
+    raw = new URL(next, safe.url).toString();
   }
   throw new Error("Too many redirects");
-}
+};

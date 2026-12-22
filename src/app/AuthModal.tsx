@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { copyToClipboard } from "@/lib/clipboard";
 import { useAuth } from "@/lib/context/AuthContext";
-import { validatePasswordRequirements } from "@/lib/passwordStrength";
+import { passwordErrors } from "@/lib/passwordStrength";
 
 interface AuthModalProps {
   isLogin: boolean;
@@ -84,17 +84,15 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
             if (
               errorMsg.includes("email not confirmed") ||
               errorMsg.includes("email_not_confirmed")
-            ) {
+            )
               setError(
                 "メールアドレスが確認されていません。登録時に送信された確認メールをご確認ください。",
               );
-            } else if (errorMsg.includes("invalid") || errorMsg.includes("credentials")) {
+            else if (errorMsg.includes("invalid") || errorMsg.includes("credentials"))
               setError(
                 "アカウント番号・ユーザー名のいずれか、またはパスフレーズが正しくありません",
               );
-            } else {
-              setError(`ログインに失敗しました: ${result.error}`);
-            }
+            else setError(`ログインに失敗しました: ${result.error}`);
           }
         } else if (result.data?.user) {
           const { user, accessToken } = result.data;
@@ -103,9 +101,9 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
         }
       } else {
         if (!autoPassphrase) {
-          const passwordCheck = validatePasswordRequirements(password);
-          if (!passwordCheck.valid) {
-            setError(passwordCheck.errors[0].replace(/パスワード/g, "パスフレーズ"));
+          const [weak] = passwordErrors(password);
+          if (weak) {
+            setError(weak.replace(/パスワード/g, "パスフレーズ"));
             setIsLoading(false);
             return;
           }
@@ -128,20 +126,16 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           body: JSON.stringify(payload),
         });
 
-        if (inviteCode) {
-          sessionStorage.removeItem("inviteCode");
-        }
+        if (inviteCode) sessionStorage.removeItem("inviteCode");
 
         const result = await response
           .json()
           .catch(() => ({ error: "サーバーからの応答が不正です" }));
 
         if (!response.ok || result.error) {
-          if (result.error?.includes("already registered")) {
+          if (result.error?.includes("already registered"))
             setError("このユーザー名は既に使われています");
-          } else {
-            setError(result.error || "アカウント作成に失敗しました");
-          }
+          else setError(result.error || "アカウント作成に失敗しました");
         } else if (result.data?.user) {
           const { user, accessToken, accountNumber, initialPassphrase } = result.data;
           if (accountNumber) setNewAccountNumber(accountNumber);
@@ -255,9 +249,8 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
               handle={handle}
               autoLoggedIn={autoLoggedIn}
               onDone={() => {
-                if (autoLoggedIn) {
-                  router.push("/home");
-                } else {
+                if (autoLoggedIn) router.push("/home");
+                else {
                   setNewAccountNumber("");
                   onToggleMode();
                 }

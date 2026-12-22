@@ -1,80 +1,41 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth, aiError, resolveUserId } from "@/lib/aiAuth";
-import { one } from "@/lib/aiOps";
-import { getDb, saveDb } from "@/lib/db";
-import { followUser, unfollowUser, isFollowing, sendFollowRequest } from "@/lib/models/follow";
+import { need, read, run, saveDb, toggles, uid, val } from "@/lib/ai";
+import { follow, requestFollow } from "@/lib/models/follow";
 import { createNotification } from "@/lib/models/notification";
-import { rewardFollow } from "@/lib/models/rewards";
-import { isSuspendedUser } from "@/lib/privacy";
+import { rewardFollow } from "@/lib/models/wallet";
+import { isBlockedBetween, isFollowing, isPrivateUser, isSuspendedUser } from "@/lib/privacy";
 
-async function handle(request: NextRequest, params: Promise<{ id: string }>, follow: boolean) {
-  const auth = await requireAi(request, "engagement", 60);
-  if (!isAiAuth(auth)) return auth;
-  const targetId = await resolveUserId((await params).id);
-  if (!targetId) return aiError("ユーザーが見つかりません", 404);
-  if (targetId === auth.userId) return aiError("自分自身はフォローできません", 400);
-  const db = await getDb();
-  if (follow) {
-    if (await isSuspendedUser(targetId)) return aiError("ユーザーが見つかりません", 404);
-    const blocked = one(
-      db,
-      "SELECT 1 AS x FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1",
-      [auth.userId, targetId, targetId, auth.userId],
-    );
-    if (blocked) return aiError("ブロック関係のためフォローできません", 403);
-    const target = one(db, "SELECT COALESCE(is_private,0) AS is_private FROM users WHERE id = ?", [
-      targetId,
-    ]);
-    if (Number(target?.is_private ?? 0) === 1 && !(await isFollowing(auth.userId, targetId))) {
-      const sent = await sendFollowRequest(auth.userId, targetId);
-      if (sent) await createNotification(targetId, auth.userId, "follow");
-      return NextResponse.json({
-        user_id: targetId,
-        following: false,
-        requested: true,
-        changed: sent,
-      });
-    }
-    const changed = await followUser(auth.userId, targetId);
-    if (changed) {
-      await createNotification(targetId, auth.userId, "follow");
-      await rewardFollow(auth.userId, targetId);
-    }
-    return NextResponse.json({ user_id: targetId, following: true, requested: false, changed });
+const PENDING =
+  " FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending'";
+
+export const { POST, DELETE } = toggles((u, user_id, add) => {
+  need(user_id !== u, "自分自身はフォローできません");
+  if (!add) {
+    const changed = follow(u, user_id, false);
+    run("DELETE" + PENDING, u, user_id);
+    saveDb();
+    return { user_id, following: false, changed };
   }
-  const changed = await unfollowUser(auth.userId, targetId);
-  db.run(
-    "DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending'",
-    [auth.userId, targetId],
-  );
-  await saveDb();
-  return NextResponse.json({
-    user_id: targetId,
-    following: await isFollowing(auth.userId, targetId),
-    changed,
-  });
-}
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return handle(request, params, true);
-}
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  return handle(request, params, false);
-}
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireAi(request, "read", 120);
-  if (!isAiAuth(auth)) return auth;
-  const targetId = await resolveUserId((await params).id);
-  if (!targetId) return aiError("ユーザーが見つかりません", 404);
-  const db = await getDb();
-  const following = await isFollowing(auth.userId, targetId);
-  const req = one(
-    db,
-    "SELECT 1 AS x FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending'",
-    [auth.userId, targetId],
-  );
-  return NextResponse.json({ user_id: targetId, following, requested: !!req, active: following });
-}
+  need(!isSuspendedUser(user_id), "ユーザーが見つかりません", 404);
+  need(!isBlockedBetween(u, user_id), "ブロック関係のためフォローできません", 403);
+  const requested = isPrivateUser(user_id) && !isFollowing(u, user_id),
+    changed = (requested ? requestFollow : follow)(u, user_id, true);
+  if (changed) {
+    createNotification(user_id, u, "follow");
+    if (!requested) rewardFollow(u, user_id);
+  }
+  return { user_id, following: !requested, requested, changed };
+}, uid);
+
+export const GET = read(
+  120,
+  (u, _, user_id) => {
+    const following = isFollowing(u, user_id);
+    return {
+      user_id,
+      following,
+      requested: !!val("SELECT 1" + PENDING, u, user_id),
+      active: following,
+    };
+  },
+  uid,
+);

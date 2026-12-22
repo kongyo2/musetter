@@ -1,19 +1,11 @@
 import { NextResponse } from "next/server";
 
+import { apiError } from "@/lib/apiResponse";
+import { evict } from "@/lib/cache";
+import type { Row } from "@/lib/db";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const CACHE_TTL = 10 * 60 * 1000;
-const CACHE_MAX = 800;
-const FETCH_TIMEOUT = 8000;
-
-type Rec = Record<string, unknown>;
-
-const asRec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
-const asStr = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-const asNum = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
-const asArr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 export interface XMedia {
   type: "photo" | "video" | "gif";
@@ -24,36 +16,25 @@ export interface XMedia {
   duration: number | null;
   alt: string | null;
 }
-
-export interface XAuthor {
-  name: string;
-  screenName: string;
-  avatar: string | null;
-  verified: boolean;
-  verifiedType: string | null;
-}
-
 export interface XPoll {
   choices: { label: string; count: number; percentage: number }[];
   totalVotes: number;
   endsAt: string | null;
 }
-
 export interface XTweet {
   id: string;
   url: string;
   text: string;
   lang: string | null;
   createdAt: string | null;
-  author: XAuthor | null;
-  metrics: {
-    replies: number;
-    retweets: number;
-    likes: number;
-    quotes: number;
-    bookmarks: number;
-    views: number;
-  };
+  author: {
+    name: string;
+    screenName: string;
+    avatar: string | null;
+    verified: boolean;
+    verifiedType: string | null;
+  } | null;
+  metrics: Record<"replies" | "retweets" | "likes" | "quotes" | "bookmarks" | "views", number>;
   media: XMedia[];
   poll: XPoll | null;
   quote: XTweet | null;
@@ -61,184 +42,134 @@ export interface XTweet {
   communityNote: string | null;
 }
 
-const cache = new Map<string, { data: XTweet; at: number }>();
-const missing = new Map<string, number>();
-const MISSING_TTL = 60 * 60 * 1000;
+const rec = (v: unknown): Row => (v && typeof v === "object" ? v : {});
+const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const cache = new Map<string, { data?: XTweet; at: number }>(),
+  missing: typeof cache = new Map();
 
-function normalizeAuthor(raw: unknown): XAuthor | null {
-  const a = asRec(raw);
-  const screenName = asStr(a.screen_name);
-  if (!screenName) return null;
-  const avatar = asStr(a.avatar_url);
-  const verification = asRec(a.verification);
-  return {
-    name: asStr(a.name) || screenName,
-    screenName,
-    avatar: avatar ? avatar.replace("_normal.", "_200x200.") : null,
-    verified: Boolean(verification.verified),
-    verifiedType: asStr(verification.type),
-  };
-}
-
-function normalizeMedia(raw: unknown): XMedia[] {
-  const media = asRec(raw);
-  let list = asArr(media.all);
-  if (list.length === 0) list = [...asArr(media.photos), ...asArr(media.videos)];
-
-  const out: XMedia[] = [];
-  for (const item of list.slice(0, 8)) {
-    const m = asRec(item);
-    const kind = asStr(m.type);
-    const type: XMedia["type"] = kind === "video" ? "video" : kind === "gif" ? "gif" : "photo";
-
-    let url = asStr(m.url);
-    if (type !== "photo") {
-      const mp4s = asArr(m.variants)
-        .map((v) => asRec(v))
-        .filter((v) => {
-          const u = asStr(v.url);
-          if (!u) return false;
-          const ct = asStr(v.content_type);
-          return ct === "video/mp4" || /\.mp4(\?|$)/i.test(u);
-        });
-      if (mp4s.length > 0) {
-        mp4s.sort((a, b) => (asNum(b.bitrate) ?? 0) - (asNum(a.bitrate) ?? 0));
-        url = asStr(mp4s[0].url) ?? url;
+const mediaOf = (raw: unknown) => {
+  const { all, photos, videos } = rec(raw),
+    list = arr(all);
+  return (list.length ? list : [...arr(photos), ...arr(videos)])
+    .slice(0, 8)
+    .flatMap((x): XMedia[] => {
+      const m = rec(x),
+        type = m.type === "video" || m.type === "gif" ? m.type : "photo",
+        [best] =
+          type === "photo"
+            ? []
+            : arr(m.variants)
+                .map(rec)
+                .filter(
+                  (v) =>
+                    str(v.url) && (v.content_type === "video/mp4" || /\.mp4(\?|$)/i.test(v.url)),
+                )
+                .sort((a, b) => (num(b.bitrate) ?? 0) - (num(a.bitrate) ?? 0)),
+        url = best?.url ?? str(m.url);
+      return url
+        ? [
+            {
+              type,
+              url,
+              thumbnail: str(m.thumbnail_url),
+              width: num(m.width),
+              height: num(m.height),
+              duration: num(m.duration),
+              alt: str(m.altText),
+            },
+          ]
+        : [];
+    });
+};
+const tweetOf = (raw: unknown, nested?: boolean): XTweet | null => {
+  const t = rec(raw),
+    id = str(t.id),
+    a = rec(t.author),
+    screenName = str(a.screen_name),
+    p = rec(t.poll),
+    choices = arr(p.choices).map(rec),
+    n = (k: string) => num(t[k]) ?? 0;
+  return id
+    ? {
+        id,
+        url: str(t.url) || "https://x.com/i/status/" + id,
+        text: str(t.text) || "",
+        lang: str(t.lang),
+        createdAt: str(t.created_at),
+        author: screenName
+          ? {
+              name: str(a.name) || screenName,
+              screenName,
+              avatar: str(a.avatar_url)?.replace("_normal.", "_200x200.") ?? null,
+              verified: Boolean(rec(a.verification).verified),
+              verifiedType: str(rec(a.verification).type),
+            }
+          : null,
+        metrics: {
+          replies: n("replies"),
+          retweets: n("retweets"),
+          likes: n("likes"),
+          quotes: n("quotes"),
+          bookmarks: n("bookmarks"),
+          views: n("views"),
+        },
+        media: mediaOf(t.media),
+        poll: choices.length
+          ? {
+              choices: choices.map((c) => ({
+                label: str(c.label) || "",
+                count: num(c.count) ?? 0,
+                percentage: num(c.percentage) ?? 0,
+              })),
+              totalVotes: num(p.total_votes) ?? 0,
+              endsAt: str(p.ends_at),
+            }
+          : null,
+        quote: !nested && t.quote ? tweetOf(t.quote, true) : null,
+        replyingTo: str(t.replying_to),
+        communityNote: str(rec(t.community_note).text),
       }
-    }
-    if (!url) continue;
+    : null;
+};
 
-    out.push({
-      type,
-      url,
-      thumbnail: asStr(m.thumbnail_url),
-      width: asNum(m.width),
-      height: asNum(m.height),
-      duration: asNum(m.duration),
-      alt: asStr(m.altText),
-    });
-  }
-  return out;
-}
-
-function normalizePoll(raw: unknown): XPoll | null {
-  const p = asRec(raw);
-  const choices = asArr(p.choices);
-  if (choices.length === 0) return null;
-  return {
-    choices: choices.map((c) => {
-      const choice = asRec(c);
-      return {
-        label: asStr(choice.label) || "",
-        count: asNum(choice.count) ?? 0,
-        percentage: asNum(choice.percentage) ?? 0,
-      };
-    }),
-    totalVotes: asNum(p.total_votes) ?? 0,
-    endsAt: asStr(p.ends_at),
-  };
-}
-
-function normalizeTweet(raw: unknown, depth = 0): XTweet | null {
-  const t = asRec(raw);
-  const id = asStr(t.id);
-  if (!id) return null;
-  const author = normalizeAuthor(t.author);
-  const note = asRec(t.community_note);
-
-  return {
-    id,
-    url: asStr(t.url) || "https://x.com/i/status/" + id,
-    text: asStr(t.text) || "",
-    lang: asStr(t.lang),
-    createdAt: asStr(t.created_at),
-    author,
-    metrics: {
-      replies: asNum(t.replies) ?? 0,
-      retweets: asNum(t.retweets) ?? 0,
-      likes: asNum(t.likes) ?? 0,
-      quotes: asNum(t.quotes) ?? 0,
-      bookmarks: asNum(t.bookmarks) ?? 0,
-      views: asNum(t.views) ?? 0,
-    },
-    media: normalizeMedia(t.media),
-    poll: normalizePoll(t.poll),
-    quote: depth === 0 && t.quote ? normalizeTweet(t.quote, depth + 1) : null,
-    replyingTo: asStr(t.replying_to),
-    communityNote: asStr(note.text),
-  };
-}
-
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  if (!/^\d{5,25}$/.test(id)) {
-    return NextResponse.json({ error: "Invalid tweet ID" }, { status: 400 });
-  }
-
-  const hit = cache.get(id);
-  if (hit && Date.now() - hit.at < CACHE_TTL) {
-    return NextResponse.json(hit.data, {
-      headers: { "Cache-Control": "public, max-age=300" },
-    });
-  }
-
-  const missAt = missing.get(id);
-  if (missAt && Date.now() - missAt < MISSING_TTL) {
-    return NextResponse.json(
-      { notFound: true, error: "tweet not found" },
-      { headers: { "Cache-Control": "public, max-age=600" } },
-    );
-  }
-
-  const endpoint = "https://api.fxtwitter.com/i/status/" + id;
-  let payload: Rec | null = null;
+export const GET = async (_: Request, { params }: { params: Promise<{ id: string }> }) => {
+  const { id } = await params,
+    send = (data: unknown, age: number) =>
+      NextResponse.json(data, { headers: { "Cache-Control": "public, max-age=" + age } }),
+    none = (error = "tweet not found") => send({ notFound: true, error }, 600),
+    hit = cache.get(id),
+    miss = missing.get(id),
+    put = (m: typeof cache, data?: XTweet) => {
+      m.set(id, { data, at: Date.now() });
+      evict(m, 800);
+    };
+  if (!/^\d{5,25}$/.test(id)) return apiError("Invalid tweet ID");
+  if (hit && Date.now() - hit.at < 600000) return send(hit.data, 300);
+  if (miss && Date.now() - miss.at < 3600000) return none();
+  let payload: Row;
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetch("https://api.fxtwitter.com/i/status/" + id, {
       headers: {
         "User-Agent": "Musetter/1.0 (+https://musetter.hikamers.app)",
         Accept: "application/json",
       },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT),
+      signal: AbortSignal.timeout(8000),
       cache: "no-store",
       redirect: "manual",
     });
-    if (res.status >= 300 && res.status < 400) {
-      return NextResponse.json({ error: "upstream redirect" }, { status: 502 });
-    }
-    payload = asRec(await res.json().catch(() => ({})));
+    if (res.status >= 300 && res.status < 400) return apiError("upstream redirect", 502);
+    payload = rec(await res.json().catch(() => {}));
   } catch {
-    return NextResponse.json({ error: "upstream unavailable" }, { status: 502 });
+    return apiError("upstream unavailable", 502);
   }
-
-  const code = asNum(payload.code) ?? 0;
-  if (code !== 200 || !payload.tweet) {
-    missing.set(id, Date.now());
-    if (missing.size > CACHE_MAX) {
-      const oldestMiss = Array.from(missing.entries())
-        .sort((a, b) => a[1] - b[1])
-        .slice(0, Math.floor(CACHE_MAX / 2));
-      for (const [key] of oldestMiss) missing.delete(key);
-    }
-    return NextResponse.json(
-      { notFound: true, error: asStr(payload.message) || "tweet not found" },
-      { headers: { "Cache-Control": "public, max-age=600" } },
-    );
+  if (payload.code !== 200 || !payload.tweet) {
+    put(missing);
+    return none(str(payload.message) ?? undefined);
   }
-
-  const tweet = normalizeTweet(payload.tweet);
-  if (!tweet) {
-    return NextResponse.json({ error: "invalid tweet payload" }, { status: 502 });
-  }
-
-  cache.set(id, { data: tweet, at: Date.now() });
-  if (cache.size > CACHE_MAX) {
-    const oldest = Array.from(cache.entries())
-      .sort((a, b) => a[1].at - b[1].at)
-      .slice(0, Math.floor(CACHE_MAX / 2));
-    for (const [key] of oldest) cache.delete(key);
-  }
-
-  return NextResponse.json(tweet, {
-    headers: { "Cache-Control": "public, max-age=300" },
-  });
-}
+  const tweet = tweetOf(payload.tweet);
+  if (!tweet) return apiError("invalid tweet payload", 502);
+  put(cache, tweet);
+  return send(tweet, 300);
+};

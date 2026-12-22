@@ -1,118 +1,62 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { rows, one } from "@/lib/aiOps";
-import { parseAiPostInput, parseAiUploadUrl } from "@/lib/aiPostInput";
-import { getDb, saveDb } from "@/lib/db";
+import { ai, fail, made, need, one, postInput, run, saveDb, text, upload, val } from "@/lib/ai";
 import { createPost } from "@/lib/models/post";
-import { rewardPostCreated } from "@/lib/models/rewards";
-import { effectivePostLength, draftLimit } from "@/lib/models/shop";
-import { sanitizeContent, graphemeLength } from "@/lib/sanitize";
+import { draftLimit, effectivePostLength } from "@/lib/models/shop";
+import { rewardPost } from "@/lib/models/wallet";
+import { graphemeLength } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 
-export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 60);
-  if (!isAiAuth(auth)) return auth;
-  const db = await getDb();
-  const { searchParams } = new URL(request.url);
-  const drafts = rows(
-    db,
-    "SELECT id, content, image_url, created_at, updated_at FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
-    [
-      auth.userId,
-      clampLimit(searchParams.get("limit"), 100, 100),
-      clampOffset(searchParams.get("offset")),
-    ],
-  );
-  return NextResponse.json({ drafts });
-}
-export async function POST(request: NextRequest) {
-  const auth = await requireAi(request, "write", 60);
-  if (!isAiAuth(auth)) return auth;
-  const body = await readJson(request);
-  const db = await getDb();
-  if (body.publish === true && typeof body.id === "number") {
-    const draft = one(db, "SELECT * FROM drafts WHERE id = ? AND user_id = ?", [
-      body.id,
-      auth.userId,
-    ]);
-    if (!draft) return aiError("下書きが見つかりません", 404);
-    const input = await parseAiPostInput(
-      {
-        content: typeof draft.content === "string" ? draft.content : "",
-        image_url: draft.image_url ?? undefined,
-      },
-      { allowEmptyContent: true, userId: auth.userId },
-    );
-    if (input instanceof NextResponse) return input;
-    if (!input.content.trim() && !input.imageUrl)
-      return aiError("空の下書きは公開できません（本文か画像が必要です）", 400);
-    const post = await createPost(auth.userId, input.content, input.imageUrl);
-    db.run("DELETE FROM drafts WHERE id = ?", [body.id]);
-    await saveDb();
-    await rewardPostCreated(auth.userId, post.id, false);
-    return NextResponse.json(
-      { published: true, post_id: post.id, draft_id: body.id },
-      { status: 201 },
-    );
+import { deleteOwned, listOwned } from "../owned";
+
+export const GET = listOwned(
+  "drafts",
+  100,
+  100,
+  "SELECT id, content, image_url, created_at, updated_at FROM drafts WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
+);
+
+const draft = (id: number) => one("SELECT * FROM drafts WHERE id = ?", id);
+
+export const POST = ai("write", 60, (u, b) => {
+  const own = () =>
+      one("SELECT * FROM drafts WHERE id = ? AND user_id = ?", b.id, u) ??
+      fail("下書きが見つかりません", 404),
+    id = typeof b.id === "number" && b.id;
+  if (b.publish === true && id !== false) {
+    const d = own(),
+      { content, imageUrl } = postInput({ content: d.content, image_url: d.image_url }, u, true);
+    need(content || imageUrl, "空の下書きは公開できません（本文か画像が必要です）");
+    const post = createPost(u, content, imageUrl);
+    run("DELETE FROM drafts WHERE id = ?", id);
+    saveDb();
+    rewardPost(u, post.id, false);
+    return made({ published: true, post_id: post.id, draft_id: id });
   }
-  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  if (!content && !(typeof body.image_url === "string" && body.image_url))
-    return aiError("content が必要です", 400);
-  const maxLength = effectivePostLength(db, auth.userId, await getMaxPostLength());
-  if (graphemeLength(content) > maxLength)
-    return aiError(`content は${maxLength}文字以内にしてください`, 400);
-  const imageUrl = parseAiUploadUrl(body.image_url);
-  if (body.image_url !== undefined && body.image_url !== null && body.image_url !== "" && !imageUrl)
-    return aiError(
-      "image_url が不正です（アップロード済みURLを2048文字以内で指定してください）",
-      400,
-    );
-  if (typeof body.id === "number") {
-    const existing = one(db, "SELECT * FROM drafts WHERE id = ? AND user_id = ?", [
-      body.id,
-      auth.userId,
-    ]);
-    if (!existing) return aiError("下書きが見つかりません", 404);
-    const nextImage =
-      "image_url" in body ? imageUrl : existing.image_url ? String(existing.image_url) : null;
-    db.run(
+  const content = text(b.content),
+    max = effectivePostLength(u, getMaxPostLength());
+  need(content || (typeof b.image_url === "string" && b.image_url), "content が必要です");
+  need(graphemeLength(content) <= max, `content は${max}文字以内にしてください`);
+  const image = upload(b.image_url);
+  if (id !== false) {
+    const d = own();
+    run(
       "UPDATE drafts SET content = ?, image_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-      [content, nextImage, body.id],
+      content,
+      "image_url" in b ? image : d.image_url || null,
+      id,
     );
-    await saveDb();
-    return NextResponse.json({ draft: one(db, "SELECT * FROM drafts WHERE id = ?", [body.id]) });
+    saveDb();
+    return { draft: draft(id) };
   }
-  const count = one(db, "SELECT COUNT(*) AS c FROM drafts WHERE user_id = ?", [auth.userId]);
-  const maxDrafts = draftLimit(db, auth.userId);
-  if (Number(count?.c ?? 0) >= maxDrafts) return aiError(`下書きは${maxDrafts}件までです`, 400);
-  db.run("INSERT INTO drafts (user_id, content, image_url) VALUES (?, ?, ?)", [
-    auth.userId,
+  const most = draftLimit(u);
+  need(val("SELECT COUNT(*) FROM drafts WHERE user_id = ?", u) < most, `下書きは${most}件までです`);
+  const made_ = val(
+    "INSERT INTO drafts (user_id, content, image_url) VALUES (?, ?, ?) RETURNING id",
+    u,
     content,
-    imageUrl,
-  ]);
-  const id = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
-  await saveDb();
-  return NextResponse.json(
-    { draft: one(db, "SELECT * FROM drafts WHERE id = ?", [id]) },
-    { status: 201 },
+    image,
   );
-}
-export async function DELETE(request: NextRequest) {
-  const auth = await requireAi(request, "write", 60);
-  if (!isAiAuth(auth)) return auth;
-  const body = await readJson(request);
-  const id =
-    typeof body.id === "number"
-      ? body.id
-      : Number(new URL(request.url).searchParams.get("id")) || null;
-  if (!id) return aiError("id が必要です", 400);
-  const db = await getDb();
-  const removed = db.exec("DELETE FROM drafts WHERE id = ? AND user_id = ? RETURNING id", [
-    id,
-    auth.userId,
-  ]);
-  if (!removed.length || !removed[0].values.length) return aiError("下書きが見つかりません", 404);
-  await saveDb();
-  return NextResponse.json({ deleted: true, draft_id: id });
-}
+  saveDb();
+  return made({ draft: draft(made_) });
+});
+
+export const DELETE = deleteOwned("draft_id", 60, "下書き", "drafts WHERE id = ? AND user_id = ?");

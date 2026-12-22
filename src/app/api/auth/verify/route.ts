@@ -1,17 +1,24 @@
+import "@/lib/crypto";
 import { NextRequest, NextResponse } from "next/server";
 
-import { readFormDataLimited } from "@/lib/middleware/readBodyLimited";
-import { verifyUserEmail } from "@/lib/models/user";
+import { logAudit } from "@/lib/audit";
+import { readFormDataLimited } from "@/lib/body";
+import { getDb, saveDb, val } from "@/lib/db";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
+import { hashOpaqueToken } from "@/lib/tokenHash";
 
-const TOKEN_PATTERN = /^[a-f0-9]{64}$/i;
+const to = (r: NextRequest, query: string, status = 307) =>
+  NextResponse.redirect(new URL("/?modal=login&" + query, getSiteBaseUrl(r)), status);
+const problem = (token: unknown) =>
+  typeof token !== "string" || !token ? "missing" : /^[a-f0-9]{64}$/i.test(token) ? "" : "invalid";
 
-function redirectToLogin(request: NextRequest, query: string, status = 307) {
-  return NextResponse.redirect(new URL("/?modal=login&" + query, getSiteBaseUrl(request)), status);
-}
-
-function confirmationPage(token: string) {
-  const html = `<!DOCTYPE html>
+export const GET = (r: NextRequest) => {
+  const token = r.nextUrl.searchParams.get("token"),
+    bad = problem(token);
+  return bad
+    ? to(r, `verify_error=${bad}_token`)
+    : new NextResponse(
+        `<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
@@ -36,57 +43,35 @@ function confirmationPage(token: string) {
   </form>
 </main>
 </body>
-</html>`;
-  return new NextResponse(html, {
-    status: 200,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      "x-frame-options": "DENY",
-      "referrer-policy": "no-referrer",
-    },
-  });
-}
+</html>`,
+        {
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+            "x-frame-options": "DENY",
+            "referrer-policy": "no-referrer",
+          },
+        },
+      );
+};
 
-export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get("token");
-
-  if (!token) {
-    return redirectToLogin(request, "verify_error=missing_token");
-  }
-
-  if (!TOKEN_PATTERN.test(token)) {
-    return redirectToLogin(request, "verify_error=invalid_token");
-  }
-
-  return confirmationPage(token);
-}
-
-export async function POST(request: NextRequest) {
+export const POST = async (r: NextRequest) => {
   try {
-    const form = await readFormDataLimited(request, 16 * 1024);
-    if (!form) {
-      return redirectToLogin(request, "verify_error=invalid_token", 303);
-    }
-    const token = form.get("token");
-
-    if (typeof token !== "string" || !token) {
-      return redirectToLogin(request, "verify_error=missing_token", 303);
-    }
-
-    if (!TOKEN_PATTERN.test(token)) {
-      return redirectToLogin(request, "verify_error=invalid_token", 303);
-    }
-
-    const success = await verifyUserEmail(token);
-
-    if (!success) {
-      return redirectToLogin(request, "verify_error=expired_token", 303);
-    }
-
-    return redirectToLogin(request, "verified=true", 303);
-  } catch (error: unknown) {
+    const form = await readFormDataLimited(r, 16 * 1024),
+      token = form?.get("token"),
+      bad = form ? problem(token) : "invalid";
+    await getDb();
+    if (bad) return to(r, `verify_error=${bad}_token`, 303);
+    const userId = val(
+      "UPDATE users SET email_verified = 1, verification_token = NULL, verification_token_expiry = NULL WHERE verification_token = ? AND verification_token_expiry > datetime('now') RETURNING id",
+      hashOpaqueToken(token as string),
+    );
+    if (!userId) return to(r, "verify_error=expired_token", 303);
+    saveDb();
+    logAudit("USER_EMAIL_VERIFIED", { userId, details: `Email verified for user ${userId}` });
+    return to(r, "verified=true", 303);
+  } catch (error) {
     console.error("Verification error:", error);
-    return redirectToLogin(request, "verify_error=server_error", 303);
+    return to(r, "verify_error=server_error", 303);
   }
-}
+};

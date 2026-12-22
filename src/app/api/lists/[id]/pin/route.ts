@@ -1,144 +1,46 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { getDb, saveDb } from "@/lib/db";
-import { acquireKeyedLock } from "@/lib/locks";
-import { requireCSRF } from "@/lib/middleware/auth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { requireSelf } from "@/lib/middleware/selfAuth";
+import { api, claim, fail, listOf, need, one, run, saveDb, self, toggle, val } from "@/lib/human";
 import { canViewUserContent } from "@/lib/privacy";
-import { parseStrictId } from "@/lib/queryParams";
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-    const { id } = await params;
-    const { userId } = await readJsonSafe(request);
-    {
-      const deny = await requireSelf(request, userId);
-      if (deny) return deny;
-    }
+const PIN = " FROM list_pins WHERE list_id = ? AND user_id = ?";
 
-    if (!userId) {
-      return NextResponse.json({ error: "userId is required" }, { status: 400 });
-    }
+export const POST = claim(
+  "Pin list error:",
+  (u, _, { p }) => {
+    const id = listOf(p),
+      l =
+        one("SELECT user_id, is_private FROM lists WHERE id = ?", id) ??
+        fail("List not found", 404);
+    need(
+      l.user_id === u || (l.is_private !== 1 && canViewUserContent(u, l.user_id)),
+      "List not found",
+      404,
+    );
+    need(!val("SELECT 1" + PIN, id, u), "Already pinned");
+    need(
+      val("SELECT COUNT(*) FROM list_pins WHERE user_id = ?", u) < 5,
+      "Maximum 5 lists can be pinned",
+    );
+    toggle("list_pins", "list_id", u, id, true);
+    return { message: "List pinned" };
+  },
+  "Failed to pin list",
+);
 
-    const db = await getDb();
-    const listId = parseStrictId(id);
-    if (listId === null) {
-      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
-    }
+export const DELETE = claim(
+  "Unpin list error:",
+  (u, _, { p }) => {
+    run("DELETE" + PIN, listOf(p), u);
+    saveDb();
+    return { message: "List unpinned" };
+  },
+  "Failed to unpin list",
+);
 
-    const listCheck = db.exec("SELECT id, user_id, is_private FROM lists WHERE id = ?", [listId]);
-    if (listCheck.length === 0 || listCheck[0].values.length === 0) {
-      return NextResponse.json({ error: "List not found" }, { status: 404 });
-    }
-    const listRow = listCheck[0].values[0];
-    if (Number(listRow[2]) === 1 && Number(listRow[1]) !== Number(userId)) {
-      return NextResponse.json({ error: "List not found" }, { status: 404 });
-    }
-    if (
-      Number(listRow[1]) !== Number(userId) &&
-      !(await canViewUserContent(Number(userId), Number(listRow[1])))
-    ) {
-      return NextResponse.json({ error: "List not found" }, { status: 404 });
-    }
-
-    const releasePinLock = await acquireKeyedLock("list-pin:" + userId);
-    try {
-      const existing = db.exec("SELECT id FROM list_pins WHERE list_id = ? AND user_id = ?", [
-        listId,
-        userId,
-      ]);
-
-      if (existing.length > 0 && existing[0].values.length > 0) {
-        return NextResponse.json({ error: "Already pinned" }, { status: 400 });
-      }
-
-      const pinCount = db.exec("SELECT COUNT(*) FROM list_pins WHERE user_id = ?", [userId]);
-      if (pinCount.length > 0 && (pinCount[0].values[0][0] as number) >= 5) {
-        return NextResponse.json({ error: "Maximum 5 lists can be pinned" }, { status: 400 });
-      }
-
-      db.run("INSERT INTO list_pins (list_id, user_id) VALUES (?, ?)", [listId, userId]);
-
-      await saveDb();
-
-      return NextResponse.json({ message: "List pinned" });
-    } finally {
-      releasePinLock();
-    }
-  } catch (error) {
-    console.error("Pin list error:", error);
-    return NextResponse.json({ error: "Failed to pin list" }, { status: 500 });
-  }
-}
-
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-    const { id } = await params;
-    const { userId } = await readJsonSafe(request);
-    {
-      const deny = await requireSelf(request, userId);
-      if (deny) return deny;
-    }
-
-    if (!userId) {
-      return NextResponse.json({ error: "userId is required" }, { status: 400 });
-    }
-
-    const db = await getDb();
-    const listId = parseStrictId(id);
-    if (listId === null) {
-      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
-    }
-
-    db.run("DELETE FROM list_pins WHERE list_id = ? AND user_id = ?", [listId, userId]);
-
-    await saveDb();
-
-    return NextResponse.json({ message: "List unpinned" });
-  } catch (error) {
-    console.error("Unpin list error:", error);
-    return NextResponse.json({ error: "Failed to unpin list" }, { status: 500 });
-  }
-}
-
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
-    {
-      const deny = await requireSelf(request, userId);
-      if (deny) return deny;
-    }
-
-    if (!userId) {
-      return NextResponse.json({ pinned: false });
-    }
-
-    const db = await getDb();
-    const listId = parseStrictId(id);
-    if (listId === null) {
-      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
-    }
-
-    const result = db.exec("SELECT id FROM list_pins WHERE list_id = ? AND user_id = ?", [
-      listId,
-      parseInt(userId),
-    ]);
-
-    return NextResponse.json({
-      pinned: result.length > 0 && result[0].values.length > 0,
-    });
-  } catch (error) {
-    console.error("Get pin status error:", error);
-    return NextResponse.json({ error: "Failed to get pin status" }, { status: 500 });
-  }
-}
+export const GET = api(
+  "Get pin status error:",
+  async (r, p, q) => {
+    const u = await self(r, q.get("userId"));
+    return { pinned: !!val("SELECT 1" + PIN, listOf(p), u) };
+  },
+  "Failed to get pin status",
+);

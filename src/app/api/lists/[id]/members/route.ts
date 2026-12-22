@@ -1,212 +1,83 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { getDb, saveDb } from "@/lib/db";
-import { acquireKeyedLock } from "@/lib/locks";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { listMemberLimit } from "@/lib/models/shop";
-import { getViewerId, getBlockRelatedUserIds, canViewUserContent } from "@/lib/privacy";
-import { parseStrictId } from "@/lib/queryParams";
-import { checkRateLimit } from "@/lib/rateLimit";
+import {
+  act,
+  api,
+  cap,
+  fail,
+  listOf,
+  need,
+  ok,
+  one,
+  rows,
+  run,
+  val,
+  type In,
+  type Row,
+} from "@/lib/open";
+import { canViewUserContent, getViewerId, openSql } from "@/lib/privacy";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const listId = parseStrictId(id);
-    if (listId === null) {
-      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
-    }
-    const viewerId = await getViewerId(request);
-
-    const db = await getDb();
-
-    const listResult = db.exec("SELECT user_id, is_private FROM lists WHERE id = ?", [listId]);
-
-    if (listResult.length === 0 || listResult[0].values.length === 0) {
-      return NextResponse.json({ error: "List not found" }, { status: 404 });
-    }
-
-    const listOwnerId = listResult[0].values[0][0] as number;
-    const isPrivate = listResult[0].values[0][1] as number;
-
-    if (isPrivate && viewerId !== listOwnerId) {
-      return NextResponse.json({ error: "This list is private" }, { status: 403 });
-    }
-
-    if (
-      viewerId !== Number(listOwnerId) &&
-      !(await canViewUserContent(viewerId, Number(listOwnerId)))
-    ) {
-      return NextResponse.json({ error: "List not found" }, { status: 404 });
-    }
-
-    const conditions: string[] = ["lm.list_id = ?"];
-    const sqlParams: number[] = [listId];
-    if (viewerId !== listOwnerId) {
-      conditions.push(`(COALESCE(u.is_private, 0) = 0 OR u.id = ? OR EXISTS (
-        SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id
-      ))`);
-      sqlParams.push(viewerId ?? 0, viewerId ?? 0);
-      if (viewerId) {
-        const blockedUserIds = await getBlockRelatedUserIds(viewerId);
-        if (blockedUserIds.length > 0) {
-          conditions.push(`u.id NOT IN (${blockedUserIds.map(() => "?").join(",")})`);
-          sqlParams.push(...blockedUserIds);
-        }
-      }
-    }
-
-    const result = db.exec(
-      `
-      SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio
-      FROM list_members lm
-      JOIN users u ON lm.user_id = u.id
-      WHERE ${conditions.join(" AND ")}
-      ORDER BY lm.created_at DESC
-    `,
-      sqlParams,
+export const GET = api(
+  "Get list members error:",
+  async (r, p) => {
+    const id = listOf(p),
+      v = await getViewerId(r),
+      l =
+        one("SELECT user_id, is_private FROM lists WHERE id = ?", id) ??
+        fail("List not found", 404),
+      own = v === l.user_id;
+    need(own || !l.is_private, "This list is private", 403);
+    need(canViewUserContent(v, l.user_id), "List not found", 404);
+    return rows(
+      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio FROM list_members lm JOIN users u ON lm.user_id = u.id WHERE lm.list_id = ?${own ? "" : " AND " + openSql("u", v)} ORDER BY lm.created_at DESC`,
+      id,
     );
+  },
+  "Failed to get members",
+);
 
-    if (result.length === 0) return NextResponse.json([]);
+const member = ({ memberId: m }: In) => {
+  need(Number.isInteger(m) && m > 0, "memberId が不正です");
+  return m as number;
+};
+const mine = (u: number, id: number) =>
+  need(val("SELECT user_id FROM lists WHERE id = ?", id) === u, "Unauthorized", 403);
 
-    const columns = result[0].columns;
-    const members = result[0].values.map((row) => {
-      const member: Record<string, unknown> = {};
-      columns.forEach((col, idx) => {
-        member[col] = row[idx];
-      });
-      return member;
-    });
+export const POST = act(
+  "Add member error:",
+  (u, b, { p }) => {
+    const id = listOf(p),
+      m = member(b);
+    cap(
+      `list-member:${u}`,
+      60,
+      "リストへの追加が多すぎます。しばらく待ってから再試行してください。",
+      60,
+    );
+    need(val("SELECT 1 FROM users WHERE id = ?", m), "ユーザーが見つかりません", 404);
+    mine(u, id);
+    const max = listMemberLimit(u);
+    need(
+      !val("SELECT 1 FROM list_members WHERE list_id = ? AND user_id = ?", id, m),
+      "Already a member",
+    );
+    need(
+      val("SELECT COUNT(*) FROM list_members WHERE list_id = ?", id) < max,
+      `リストのメンバーは${max}人までです`,
+    );
+    run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", id, m);
+    return ok();
+  },
+  "Failed to add member",
+);
 
-    return NextResponse.json(members);
-  } catch (error) {
-    console.error("Get list members error:", error);
-    return NextResponse.json({ error: "Failed to get members" }, { status: 500 });
-  }
-}
-
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { verifyAccessToken, requireCSRF } = await import("@/lib/middleware/auth");
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-
-    const authUser = await verifyAccessToken(request);
-    if (!authUser) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    const { id } = await params;
-    const listId = parseStrictId(id);
-    if (listId === null) {
-      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
-    }
-    const { memberId } = await readJsonSafe(request);
-
-    const userId = authUser.userId;
-
-    if (typeof memberId !== "number" || !Number.isInteger(memberId) || memberId <= 0) {
-      return NextResponse.json({ error: "memberId が不正です" }, { status: 400 });
-    }
-
-    const rateLimit = checkRateLimit(`list-member:${userId}`, {
-      windowMs: 60 * 1000,
-      maxRequests: 60,
-    });
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: "リストへの追加が多すぎます。しばらく待ってから再試行してください。" },
-        {
-          status: 429,
-          headers: { "Retry-After": String(Math.max(1, rateLimit.retryAfter ?? 60)) },
-        },
-      );
-    }
-
-    const db = await getDb();
-
-    const memberExists = db.exec("SELECT id FROM users WHERE id = ?", [memberId]);
-    if (memberExists.length === 0 || memberExists[0].values.length === 0) {
-      return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
-    }
-
-    const ownerCheck = db.exec("SELECT user_id FROM lists WHERE id = ?", [listId]);
-    if (ownerCheck.length === 0 || ownerCheck[0].values[0][0] !== Number(userId)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-    }
-
-    const releaseLock = await acquireKeyedLock(`list-member:${listId}`);
-    try {
-      const existCheck = db.exec("SELECT id FROM list_members WHERE list_id = ? AND user_id = ?", [
-        listId,
-        memberId,
-      ]);
-      if (existCheck.length > 0 && existCheck[0].values.length > 0) {
-        return NextResponse.json({ error: "Already a member" }, { status: 400 });
-      }
-
-      const countResult = db.exec("SELECT COUNT(*) FROM list_members WHERE list_id = ?", [listId]);
-      const memberCount = Number(countResult[0]?.values[0]?.[0] ?? 0);
-      const maxMembers = listMemberLimit(db, Number(userId));
-      if (memberCount >= maxMembers) {
-        return NextResponse.json(
-          { error: `リストのメンバーは${maxMembers}人までです` },
-          { status: 400 },
-        );
-      }
-
-      db.run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", [listId, memberId]);
-      await saveDb();
-
-      return NextResponse.json({ success: true });
-    } finally {
-      releaseLock();
-    }
-  } catch (error) {
-    console.error("Add member error:", error);
-    return NextResponse.json({ error: "Failed to add member" }, { status: 500 });
-  }
-}
-
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    const { verifyAccessToken, requireCSRF } = await import("@/lib/middleware/auth");
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-
-    const authUser = await verifyAccessToken(request);
-    if (!authUser) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    const { id } = await params;
-    const listId = parseStrictId(id);
-    if (listId === null) {
-      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
-    }
-    const { memberId } = await readJsonSafe(request);
-
-    const userId = authUser.userId;
-
-    if (typeof memberId !== "number" || !Number.isInteger(memberId) || memberId <= 0) {
-      return NextResponse.json({ error: "memberId が不正です" }, { status: 400 });
-    }
-
-    const db = await getDb();
-
-    const ownerCheck = db.exec("SELECT user_id FROM lists WHERE id = ?", [listId]);
-    if (ownerCheck.length === 0 || ownerCheck[0].values[0][0] !== Number(userId)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-    }
-
-    db.run("DELETE FROM list_members WHERE list_id = ? AND user_id = ?", [listId, memberId]);
-    await saveDb();
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Remove member error:", error);
-    return NextResponse.json({ error: "Failed to remove member" }, { status: 500 });
-  }
-}
+export const DELETE = act(
+  "Remove member error:",
+  (u, b, { p }) => {
+    const id = listOf(p),
+      m = member(b);
+    mine(u, id);
+    run("DELETE FROM list_members WHERE list_id = ? AND user_id = ?", id, m);
+    return ok();
+  },
+  "Failed to remove member",
+);

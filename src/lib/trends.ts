@@ -1,0 +1,59 @@
+import { page, rows, type In } from "./route";
+
+const NONE = "まだトレンドがありません",
+  HASHTAG = /#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+/g;
+const COMMON =
+  "です,ます,した,ない,ある,いる,する,なる,れる,られる,こと,もの,ところ,よう,ため,それ,これ,あれ,どれ,the,is,are,was,were,be,been,being,have,has,had,do,does,did,will,would,could,should,and,but,or,so,if,then,that,this,what,which,🔗,元ツイート,元ツイート:,RT,rt".split(
+    ",",
+  );
+let cache: { data: object[]; at: number } | null = null;
+export const invalidateTrendsCache = () => {
+  cache = null;
+};
+
+export const trends = (q: In) => {
+  let data = cache && Date.now() - cache.at < 600000 ? cache.data : null;
+  if (!data) {
+    const tags: Record<string, number> = {},
+      words: Record<string, number> = {},
+      add = (m: Record<string, number>, list?: string[] | null) =>
+        list?.forEach((w) => {
+          m[w] = (m[w] || 0) + 1;
+        });
+    for (const { content } of rows(
+      "SELECT p.content FROM posts p JOIN users u ON p.user_id = u.id WHERE p.created_at >= datetime('now', '-24 hours') AND (p.is_published = 1 OR p.is_published IS NULL) AND COALESCE(u.is_private, 0) = 0 AND COALESCE(u.is_suspended, 0) = 0 ORDER BY p.created_at DESC LIMIT 500",
+    )) {
+      add(tags, content.match(HASHTAG));
+      add(
+        words,
+        content
+          .replace(HASHTAG, "")
+          .replace(/https?:\/\/\S+/g, "")
+          .replace(/@\w+/g, "")
+          .split(/[\s、。！？\n]+/)
+          .filter((w: string) => w.length >= 2 && w.length <= 20),
+      );
+    }
+    const top = (m: Record<string, number>, min: number, bad: (w: string) => boolean) =>
+      Object.entries(m)
+        .filter(
+          ([w, n]) =>
+            n >= min &&
+            !bad(w) &&
+            !/^[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]+$|🔗|元ツイート|http|www/u.test(
+              w,
+            ),
+        )
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([title, n]) => ({ category: "トレンド", title, posts: `${n}件のポスト` }));
+    data = [
+      ...top(tags, 1, () => false),
+      ...top(words, 2, (w) => COMMON.includes(w.toLowerCase()) || COMMON.includes(w)),
+    ].map((t, i) => ({ id: i + 1, ...t }));
+    if (data.length) cache = { data, at: Date.now() };
+    else data = [{ category: "トレンド", title: NONE, posts: null }];
+  }
+  const [limit, offset] = page(q, 10, 10);
+  return data.slice(offset, offset + limit);
+};

@@ -1,126 +1,37 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { getDb, saveDbSoon } from "@/lib/db";
-import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { verifyAccessToken } from "@/lib/auth";
+import { api, csrf, listOf, me, need, run, saveDbSoon, val } from "@/lib/human";
 import { isBlockedBetween } from "@/lib/privacy";
-import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
+import { viewers } from "../profile";
 
-    const authUser = await verifyAccessToken(request);
-    if (!authUser) {
-      return NextResponse.json({ success: false });
-    }
-
-    const { id } = await params;
-    const profileUserId = parseStrictId(id);
-    if (profileUserId === null) {
-      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
-    }
-
-    if (profileUserId === authUser.userId) {
-      return NextResponse.json({ success: true });
-    }
-
-    const db = await getDb();
-
-    const targetUser = db.exec("SELECT id FROM users WHERE id = ?", [profileUserId]);
-    if (targetUser.length === 0 || targetUser[0].values.length === 0) {
-      return NextResponse.json({ success: true });
-    }
-
-    if (await isBlockedBetween(authUser.userId, profileUserId)) {
-      return NextResponse.json({ success: true });
-    }
-
-    const recentView = db.exec(
-      `SELECT id FROM profile_views 
-       WHERE profile_user_id = ? AND viewer_user_id = ? 
-       AND viewed_at > datetime('now', '-1 hour')`,
-      [profileUserId, authUser.userId],
-    );
-
-    if (recentView.length > 0 && recentView[0].values.length > 0) {
-      return NextResponse.json({ success: true });
-    }
-
-    db.run("INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)", [
-      profileUserId,
-      authUser.userId,
-    ]);
-
-    void saveDbSoon();
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Record profile view error:", error);
-    return NextResponse.json({ success: false });
+export const POST = api("Record profile view error:", async (r, p) => {
+  csrf(r);
+  const u = (await verifyAccessToken(r))?.userId;
+  if (!u) return { success: false };
+  const id = listOf(p);
+  if (
+    id !== u &&
+    val("SELECT 1 FROM users WHERE id = ?", id) &&
+    !isBlockedBetween(u, id) &&
+    !val(
+      "SELECT 1 FROM profile_views WHERE profile_user_id = ? AND viewer_user_id = ? AND viewed_at > datetime('now', '-1 hour')",
+      id,
+      u,
+    )
+  ) {
+    run("INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)", id, u);
+    saveDbSoon();
   }
-}
+  return { success: true };
+});
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const authUser = await verifyAccessToken(request);
-    if (!authUser) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    const { id } = await params;
-    const profileUserId = parseStrictId(id);
-    if (profileUserId === null) {
-      return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
-    }
-
-    if (profileUserId !== authUser.userId) {
-      return NextResponse.json({ error: "権限がありません" }, { status: 403 });
-    }
-
-    const db = await getDb();
-
-    const result = db.exec(
-      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.is_verified,
-              MAX(pv.viewed_at) as last_viewed_at,
-              COUNT(*) as view_count
-       FROM profile_views pv
-       JOIN users u ON u.id = pv.viewer_user_id
-       WHERE pv.profile_user_id = ?
-         AND NOT EXISTS (
-           SELECT 1 FROM user_blocks b
-           WHERE (b.user_id = ? AND b.blocked_user_id = u.id)
-              OR (b.user_id = u.id AND b.blocked_user_id = ?)
-         )
-       GROUP BY pv.viewer_user_id
-       ORDER BY last_viewed_at DESC, pv.viewer_user_id DESC
-       LIMIT ? OFFSET ?`,
-      [
-        profileUserId,
-        authUser.userId,
-        authUser.userId,
-        parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
-        parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000),
-      ],
-    );
-
-    if (result.length === 0 || result[0].values.length === 0) {
-      return NextResponse.json([]);
-    }
-
-    const viewers = result[0].values.map((row) => ({
-      id: row[0],
-      username: row[1],
-      display_name: row[2],
-      avatar_url: row[3],
-      is_verified: row[4],
-      last_viewed_at: row[5],
-      view_count: row[6],
-    }));
-
-    return NextResponse.json(viewers);
-  } catch (error) {
-    console.error("Get profile viewers error:", error);
-    return NextResponse.json({ error: "Failed to get profile viewers" }, { status: 500 });
-  }
-}
+export const GET = api(
+  "Get profile viewers error:",
+  async (r, p, q) => {
+    const { userId: u } = await me(r),
+      id = listOf(p);
+    need(u === id, "権限がありません", 403);
+    return viewers("profile_view", id, u, q);
+  },
+  "Failed to get profile viewers",
+);

@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
 
-export async function GET() {
-  const publicKey = process.env.VAPID_PUBLIC_KEY || "";
-  if (!publicKey) {
-    return NextResponse.json({ enabled: false }, { headers: { "Cache-Control": "no-store" } });
-  }
+export const GET = () => {
+  const publicKey = process.env.VAPID_PUBLIC_KEY || undefined;
   return NextResponse.json(
-    { enabled: true, publicKey },
+    { enabled: !!publicKey, publicKey },
     { headers: { "Cache-Control": "no-store" } },
   );
-}
+};

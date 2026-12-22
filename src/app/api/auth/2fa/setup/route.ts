@@ -1,108 +1,37 @@
-import bcrypt from "bcryptjs";
-import { NextRequest, NextResponse } from "next/server";
-
+import { checkPassword, userById } from "@/lib/account";
 import { logAudit } from "@/lib/audit";
-import { getDb, saveDb } from "@/lib/db";
-import { verifyAccessToken } from "@/lib/middleware/auth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getUserByIdForAuth } from "@/lib/models/user";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { generateSecret, generateOTPAuthURI, generateBackupCodes } from "@/lib/totp";
+import { act, limit, need, run, saveDb, str } from "@/lib/human";
+import { generateBackupCodes, generateSecret, protectTotpSecret, sealed } from "@/lib/totp";
 
-export async function POST(request: NextRequest) {
-  try {
-    const { requireCSRF } = await import("@/lib/middleware/auth");
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-
-    const payload = await verifyAccessToken(request);
-    if (!payload) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    const rateLimit = checkRateLimit(`2fa-setup:${payload.userId}`, {
-      windowMs: 60 * 60 * 1000,
-      maxRequests: 5,
-    });
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: "セットアップ試行回数が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 },
-      );
-    }
-
-    const { password } = await readJsonSafe(request);
-    if (typeof password !== "string" || !password) {
-      return NextResponse.json({ error: "パスワードを入力してください" }, { status: 400 });
-    }
-
-    const user = await getUserByIdForAuth(payload.userId);
-    if (!user) {
-      return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
-    }
-
-    const { addPepper, isPepperConfigured } = await import("@/lib/crypto");
-    let isPasswordValid = false;
-    if (isPepperConfigured()) {
-      isPasswordValid = await bcrypt.compare(addPepper(password), user.password);
-    }
-    if (!isPasswordValid) {
-      isPasswordValid = await bcrypt.compare(password, user.password);
-    }
-    if (!isPasswordValid) {
-      return NextResponse.json({ error: "パスワードが正しくありません" }, { status: 400 });
-    }
-
-    const db = await getDb();
-
-    const userResult = db.exec("SELECT totp_secret, totp_enabled FROM users WHERE id = ?", [
-      payload.userId,
-    ]);
-
-    if (userResult.length > 0 && userResult[0].values.length > 0) {
-      const totpEnabled = userResult[0].values[0][1];
-      if (totpEnabled === 1) {
-        return NextResponse.json({ error: "2要素認証は既に有効です" }, { status: 400 });
-      }
-    }
-
-    const secret = generateSecret();
-    const backupCodes = generateBackupCodes();
-
-    const { encrypt, isEncryptionConfigured } = await import("@/lib/crypto");
-    const backupCodesData = isEncryptionConfigured()
-      ? encrypt(JSON.stringify(backupCodes))
-      : JSON.stringify(backupCodes);
-
-    const { protectTotpSecret } = await import("@/lib/twoFactor");
-    const protectedSecret = protectTotpSecret(secret);
-
-    db.run("UPDATE users SET totp_secret_temp = ?, backup_codes_temp = ? WHERE id = ?", [
-      protectedSecret,
-      backupCodesData,
-      payload.userId,
-    ]);
-    await saveDb();
-
-    const nameRow = db.exec("SELECT username FROM users WHERE id = ?", [payload.userId]);
-    const currentUsername =
-      nameRow.length > 0 && nameRow[0].values.length > 0
-        ? String(nameRow[0].values[0][0])
-        : payload.username;
-    const otpAuthUri = generateOTPAuthURI(secret, currentUsername);
-
-    await logAudit("2FA_SETUP_STARTED", {
-      userId: payload.userId,
-      details: "2FA setup initiated",
-    });
-
-    return NextResponse.json({
+export const POST = act(
+  "2FA setup error:",
+  async (userId, { password }) => {
+    limit(
+      `2fa-setup:${userId}`,
+      5,
+      "セットアップ試行回数が多すぎます。しばらく待ってから再試行してください。",
+      3600000,
+    );
+    need(str(password), "パスワードを入力してください");
+    const user = userById(userId);
+    need(await checkPassword(password, user.password), "パスワードが正しくありません");
+    need(user.totp_enabled !== 1, "2要素認証は既に有効です");
+    const secret = generateSecret(),
+      backupCodes = generateBackupCodes(),
+      codes = sealed(JSON.stringify(backupCodes));
+    run(
+      "UPDATE users SET totp_secret_temp = ?, backup_codes_temp = ? WHERE id = ?",
+      protectTotpSecret(secret),
+      codes,
+      userId,
+    );
+    saveDb();
+    logAudit("2FA_SETUP_STARTED", { userId, details: "2FA setup initiated" });
+    return {
       secret,
-      otpAuthUri,
+      otpAuthUri: `otpauth://totp/HikakinMania%20SNS:${encodeURIComponent(user.username)}?secret=${secret}&issuer=HikakinMania%20SNS&algorithm=SHA1&digits=6&period=30`,
       backupCodes,
-    });
-  } catch (error) {
-    console.error("2FA setup error:", error);
-    return NextResponse.json({ error: "2FAのセットアップに失敗しました" }, { status: 500 });
-  }
-}
+    };
+  },
+  "2FAのセットアップに失敗しました",
+);

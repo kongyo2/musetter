@@ -1,30 +1,20 @@
 import type { NextRequest } from "next/server";
 
-export function getSiteBaseUrl(request: NextRequest): string {
-  const configured = process.env.NEXT_PUBLIC_BASE_URL;
-  if (configured) return configured.replace(/\/+$/, "");
-
-  const allowedHosts = (process.env.ALLOWED_HOSTS ?? "")
-    .split(",")
-    .map((h) => h.trim().toLowerCase())
-    .filter(Boolean);
-
-  const trustProxy = process.env.TRUST_PROXY_HEADERS === "true";
-  const forwardedHost = trustProxy ? request.headers.get("x-forwarded-host") : null;
-  const host = forwardedHost ?? request.headers.get("host");
-  const hostSyntax = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i;
-
-  if (host && hostSyntax.test(host) && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) {
-    const bare = host.replace(/:\d+$/, "").toLowerCase();
-    if (allowedHosts.includes(bare)) {
-      const proto = trustProxy ? (request.headers.get("x-forwarded-proto") ?? "https") : "https";
-      return proto + "://" + host;
-    }
-  }
-
-  if (process.env.NODE_ENV === "production") {
-    return "https://musetter.hikamers.app";
-  }
-
-  return new URL(request.url).origin;
-}
+export const getSiteBaseUrl = (r: NextRequest) => {
+  const site = process.env.NEXT_PUBLIC_BASE_URL,
+    forwarded = (k: string) =>
+      process.env.TRUST_PROXY_HEADERS === "true" ? r.headers.get("x-forwarded-" + k) : null,
+    host = forwarded("host") ?? r.headers.get("host") ?? "";
+  if (site) return site.replace(/\/+$/, "");
+  if (
+    /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i.test(host) &&
+    !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host) &&
+    (process.env.ALLOWED_HOSTS ?? "")
+      .split(",")
+      .some((h) => h.trim().toLowerCase() === host.replace(/:\d+$/, "").toLowerCase())
+  )
+    return (forwarded("proto") ?? "https") + "://" + host;
+  return process.env.NODE_ENV === "production"
+    ? "https://musetter.hikamers.app"
+    : new URL(r.url).origin;
+};

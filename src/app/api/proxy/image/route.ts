@@ -1,130 +1,64 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { apiError } from "@/lib/apiResponse";
+import { readBytes } from "@/lib/body";
+import { fail, guard, need } from "@/lib/route";
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
+import { isProxied } from "@/lib/utils/imageProxy";
 
-const FETCH_TIMEOUT_MS = 10_000;
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const allowed = (url: string) => {
+  const { hostname, protocol } = new URL(url);
+  return /^https?:$/.test(protocol) && isProxied(hostname);
+};
 
-export async function GET(request: NextRequest) {
-  const url = request.nextUrl.searchParams.get("url");
-
-  if (!url || url.length > 2048) {
-    return NextResponse.json({ error: "URL is required" }, { status: 400 });
-  }
-
-  try {
-    const decodedUrl = safeDecodeURIComponent(url);
-
-    const allowedDomains = [
-      "pbs.twimg.com",
-      "abs.twimg.com",
-      "rts-pctr.c.yimg.jp",
-      "video.twimg.com",
-      "ton.twimg.com",
-      "t.co",
-      "pic.twitter.com",
-      "twimg.com",
-      "yimg.jp",
-    ];
-
-    const urlObj = new URL(decodedUrl);
-    const isAllowed = allowedDomains.some(
-      (domain) => urlObj.hostname === domain || urlObj.hostname.endsWith(`.${domain}`),
-    );
-
-    if (!isAllowed) {
-      return NextResponse.json({ error: "Domain not allowed" }, { status: 403 });
-    }
-
-    const isAllowedUrl = (candidate: string) => {
+export const GET = (r: NextRequest) =>
+  guard(
+    async () => {
+      const raw = r.nextUrl.searchParams.get("url"),
+        bad = "Failed to fetch image";
+      need(raw && raw.length <= 2048, "URL is required");
+      const stop = new AbortController(),
+        timer = setTimeout(() => stop.abort(), 10000);
+      let url = safeDecodeURIComponent(raw),
+        res: Response | undefined;
       try {
-        const u = new URL(candidate);
-        if (!["http:", "https:"].includes(u.protocol)) return false;
-        return allowedDomains.some(
-          (domain) => u.hostname === domain || u.hostname.endsWith(`.${domain}`),
-        );
-      } catch {
-        return false;
+        for (let hop = 0; hop < 3; hop++) {
+          need(allowed(url), "Domain not allowed", 403);
+          res = await fetch(url, {
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+              Accept: "image/*,*/*;q=0.8",
+              Referer: "https://x.com/",
+            },
+            redirect: "manual",
+            signal: stop.signal,
+          });
+          const next = res.status >= 300 && res.status < 400 && res.headers.get("location");
+          if (!next) break;
+          url = new URL(next, url).toString();
+        }
+      } finally {
+        clearTimeout(timer);
       }
-    };
-
-    let targetUrl = decodedUrl;
-    let response: Response | null = null;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    for (let hop = 0; hop < 3; hop++) {
-      if (!isAllowedUrl(targetUrl)) {
-        return NextResponse.json({ error: "Domain not allowed" }, { status: 403 });
-      }
-      response = await fetch(targetUrl, {
+      need(res?.ok, bad, res?.status === 404 ? 404 : 502);
+      const type = (res.headers.get("content-type") || "").toLowerCase();
+      need(type.startsWith("image/") && !type.includes("svg"), "Unsupported content type", 415);
+      const bytes = (await readBytes(res, 10 * 1024 * 1024)) ?? fail("Image too large", 413);
+      need(res.body, bad, 502);
+      return new NextResponse(bytes as unknown as BodyInit, {
         headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          Accept: "image/*,*/*;q=0.8",
-          Referer: "https://x.com/",
+          "Content-Type": type,
+          "Content-Length": String(bytes.length),
+          "Cache-Control": "public, max-age=86400",
+          "Cross-Origin-Resource-Policy": "cross-origin",
+          "X-Content-Type-Options": "nosniff",
         },
-        redirect: "manual",
-        signal: controller.signal,
       });
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get("location");
-        if (!location) break;
-        targetUrl = new URL(location, targetUrl).toString();
-        continue;
-      }
-      break;
-    }
-    clearTimeout(timeout);
-    if (!response) {
-      return NextResponse.json({ error: "Failed to fetch image" }, { status: 502 });
-    }
-
-    if (!response.ok) {
-      return NextResponse.json(
-        { error: "Failed to fetch image" },
-        { status: response.status === 404 ? 404 : 502 },
-      );
-    }
-
-    const contentType = (response.headers.get("content-type") || "").toLowerCase();
-    if (!contentType.startsWith("image/") || contentType.includes("svg")) {
-      return NextResponse.json({ error: "Unsupported content type" }, { status: 415 });
-    }
-
-    const declaredLength = Number(response.headers.get("content-length") || "0");
-    if (declaredLength > MAX_IMAGE_BYTES) {
-      return NextResponse.json({ error: "Image too large" }, { status: 413 });
-    }
-
-    const reader = response.body?.getReader();
-    if (!reader) {
-      return NextResponse.json({ error: "Failed to fetch image" }, { status: 502 });
-    }
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > MAX_IMAGE_BYTES) {
-        await reader.cancel().catch(() => {});
-        return NextResponse.json({ error: "Image too large" }, { status: 413 });
-      }
-      chunks.push(value);
-    }
-
-    return new NextResponse(Buffer.concat(chunks), {
-      headers: {
-        "Content-Type": contentType,
-        "Content-Length": String(total),
-        "Cache-Control": "public, max-age=86400",
-        "Cross-Origin-Resource-Policy": "cross-origin",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  } catch (error) {
-    console.warn("Image proxy error:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: "Failed to proxy image" }, { status: 404 });
-  }
-}
+    },
+    apiError,
+    (error) => {
+      console.warn("Image proxy error:", error instanceof Error ? error.message : error);
+      return apiError("Failed to proxy image", 404);
+    },
+  );

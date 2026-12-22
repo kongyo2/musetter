@@ -1,146 +1,51 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { getDb, saveDbSoon } from "@/lib/db";
-import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { act, api, limit, me, need, page, rows, run, saveDbSoon, str } from "@/lib/human";
 import { searchHistoryLimit } from "@/lib/models/shop";
-import { parseBoundedInt } from "@/lib/queryParams";
-import { checkRateLimit } from "@/lib/rateLimit";
 
-const MAX_SEARCH_HISTORY_QUERY_LENGTH = 500;
+export const GET = api(
+  "Get search history error:",
+  async (r, _, q) =>
+    rows(
+      "SELECT DISTINCT query, MAX(created_at) as created_at FROM search_history WHERE user_id = ? GROUP BY query ORDER BY created_at DESC, query ASC LIMIT ? OFFSET ?",
+      (await me(r)).userId,
+      ...page(q, 10, 100),
+    ),
+  "Failed to get history",
+);
 
-export async function GET(request: NextRequest) {
-  try {
-    const authUser = await verifyAccessToken(request);
-    if (!authUser) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    const userId = authUser.userId;
-
-    const db = await getDb();
-    const sp = new URL(request.url).searchParams;
-    const result = db.exec(
-      `
-      SELECT DISTINCT query, MAX(created_at) as created_at
-      FROM search_history
-      WHERE user_id = ?
-      GROUP BY query
-      ORDER BY created_at DESC, query ASC
-      LIMIT ? OFFSET ?
-    `,
-      [
-        userId,
-        parseBoundedInt(sp.get("limit"), 10, 1, 100),
-        parseBoundedInt(sp.get("offset"), 0, 0, 1000000),
-      ],
+export const POST = act(
+  "Add search history error:",
+  (u, b) => {
+    const query = str(b.query).trim();
+    need(query, "query is required");
+    need(query.length <= 500, "検索語は500文字以内で指定してください");
+    limit(
+      `search-history:${u}`,
+      30,
+      "検索履歴の保存が多すぎます。しばらく待ってから再試行してください。",
     );
-
-    if (result.length === 0) return NextResponse.json([]);
-
-    const history = result[0].values.map((row) => ({
-      query: row[0],
-      created_at: row[1],
-    }));
-
-    return NextResponse.json(history);
-  } catch (error) {
-    console.error("Get search history error:", error);
-    return NextResponse.json({ error: "Failed to get history" }, { status: 500 });
-  }
-}
-
-export async function POST(request: NextRequest) {
-  try {
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-
-    const authUser = await verifyAccessToken(request);
-    if (!authUser) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    const { query } = await readJsonSafe(request);
-
-    if (typeof query !== "string" || !query.trim()) {
-      return NextResponse.json({ error: "query is required" }, { status: 400 });
-    }
-
-    const trimmedQuery = query.trim();
-    if (trimmedQuery.length > MAX_SEARCH_HISTORY_QUERY_LENGTH) {
-      return NextResponse.json(
-        { error: `検索語は${MAX_SEARCH_HISTORY_QUERY_LENGTH}文字以内で指定してください` },
-        { status: 400 },
-      );
-    }
-
-    const rateLimit = checkRateLimit(`search-history:${authUser.userId}`, {
-      windowMs: 60 * 1000,
-      maxRequests: 30,
-    });
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: "検索履歴の保存が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 },
-      );
-    }
-
-    const db = await getDb();
-    db.run("INSERT INTO search_history (user_id, query) VALUES (?, ?)", [
-      authUser.userId,
-      trimmedQuery,
-    ]);
-    db.run(
-      `DELETE FROM search_history
-       WHERE user_id = ?
-         AND id NOT IN (
-           SELECT id FROM search_history
-           WHERE user_id = ?
-           ORDER BY id DESC
-           LIMIT ${searchHistoryLimit(db, Number(authUser.userId))}
-         )`,
-      [authUser.userId, authUser.userId],
+    run("INSERT INTO search_history (user_id, query) VALUES (?, ?)", u, query);
+    run(
+      "DELETE FROM search_history WHERE user_id = ?1 AND id NOT IN (SELECT id FROM search_history WHERE user_id = ?1 ORDER BY id DESC LIMIT ?2)",
+      u,
+      searchHistoryLimit(u),
     );
-    void saveDbSoon();
+    saveDbSoon();
+    return { success: true };
+  },
+  "Failed to add history",
+);
 
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Add search history error:", error);
-    return NextResponse.json({ error: "Failed to add history" }, { status: 500 });
-  }
-}
-
-export async function DELETE(request: NextRequest) {
-  try {
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-
-    const authUser = await verifyAccessToken(request);
-    if (!authUser) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    const { query } = await readJsonSafe(request);
-
-    if (query !== undefined && query !== null && typeof query !== "string") {
-      return NextResponse.json({ error: "query must be a string" }, { status: 400 });
-    }
-
-    const db = await getDb();
-
-    if (typeof query === "string" && query) {
-      db.run("DELETE FROM search_history WHERE user_id = ? AND query = ?", [
-        authUser.userId,
-        query,
-      ]);
-    } else {
-      db.run("DELETE FROM search_history WHERE user_id = ?", [authUser.userId]);
-    }
-
-    void saveDbSoon();
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Delete search history error:", error);
-    return NextResponse.json({ error: "Failed to delete history" }, { status: 500 });
-  }
-}
+export const DELETE = act(
+  "Delete search history error:",
+  (u, { query }) => {
+    need(query == null || typeof query === "string", "query must be a string");
+    run(
+      "DELETE FROM search_history WHERE user_id = ?" + (query ? " AND query = ?" : ""),
+      u,
+      ...(query ? [query] : []),
+    );
+    saveDbSoon();
+    return { success: true };
+  },
+  "Failed to delete history",
+);

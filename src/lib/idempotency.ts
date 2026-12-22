@@ -2,104 +2,66 @@ import { createHash } from "node:crypto";
 
 import { NextRequest, NextResponse } from "next/server";
 
-import { aiError } from "./aiAuth";
-import { getDb, saveDb } from "./db";
+import { need, one, run, saveDb, type Row } from "./db";
 
-export type IdempotencyCheck =
-  | { kind: "none" }
-  | { kind: "proceed"; key: string; requestHash: string }
-  | { kind: "response"; response: NextResponse };
+const canon = (v: unknown): string =>
+  v === null || typeof v !== "object"
+    ? (JSON.stringify(v) ?? "null")
+    : Array.isArray(v)
+      ? `[${v.map(canon)}]`
+      : `{${Object.keys(v)
+          .filter((k) => k !== "idempotency_key")
+          .sort()
+          .map((k) => JSON.stringify(k) + ":" + canon((v as Row)[k]))}}`;
 
-function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  const obj = value as Record<string, unknown>;
-  const keys = Object.keys(obj)
-    .filter((k) => k !== "idempotency_key")
-    .sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
-}
-
-export type IdempotencyErrorFactory = (
-  message: string,
-  status: number,
-  code?: string,
-) => NextResponse;
-
-export async function checkIdempotency(
-  request: NextRequest,
-  userId: number,
-  scope: string,
-  body: Record<string, unknown>,
-  errorFactory: IdempotencyErrorFactory = aiError,
-): Promise<IdempotencyCheck> {
-  const raw =
-    request.headers.get("idempotency-key") ??
-    (typeof body.idempotency_key === "string" ? body.idempotency_key : null);
-  if (raw === null) return { kind: "none" };
+export const idemKey = (r: NextRequest, b: Row = {}) => {
+  const raw = r.headers.get("idempotency-key") ?? b.idempotency_key;
+  if (typeof raw !== "string") return;
   const key = raw.trim();
-  if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) {
-    return {
-      kind: "response",
-      response: errorFactory(
-        "Idempotency-Key は8〜128文字の英数字・ハイフン・アンダースコアで指定してください",
-        400,
-      ),
-    };
-  }
-  const requestHash = createHash("sha256").update(stableStringify(body)).digest("hex");
-  const db = await getDb();
-  try {
-    db.run(`CREATE TABLE IF NOT EXISTS idempotency_keys (
-      user_id INTEGER NOT NULL, scope TEXT NOT NULL, idempotency_key TEXT NOT NULL,
-      request_hash TEXT NOT NULL, response_status INTEGER NOT NULL, response_json TEXT NOT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (user_id, scope, idempotency_key))`);
-  } catch {}
-  const r = db.exec(
-    "SELECT request_hash, response_status, response_json FROM idempotency_keys WHERE user_id = ? AND scope = ? AND idempotency_key = ?",
-    [userId, scope, key],
+  need(
+    /^[\w-]{8,128}$/.test(key),
+    "Idempotency-Key は8〜128文字の英数字・ハイフン・アンダースコアで指定してください",
   );
-  if (r.length && r[0].values.length) {
-    const [savedHash, status, json] = r[0].values[0];
-    if (String(savedHash) !== requestHash) {
-      return {
-        kind: "response",
-        response: errorFactory(
-          "同じ Idempotency-Key で異なる内容が送信されました",
-          409,
-          "idempotency_conflict",
-        ),
-      };
-    }
-    let data: Record<string, unknown> = {};
-    try {
-      data = JSON.parse(String(json)) as Record<string, unknown>;
-    } catch {}
-    return {
-      kind: "response",
-      response: NextResponse.json({ ...data, duplicate: true }, { status: Number(status) }),
-    };
-  }
-  return { kind: "proceed", key, requestHash };
-}
+  return key;
+};
 
-export async function storeIdempotentResult(
-  check: IdempotencyCheck,
-  userId: number,
-  scope: string,
-  status: number,
-  data: Record<string, unknown>,
-): Promise<NextResponse> {
-  if (check.kind === "proceed") {
-    const db = await getDb();
-    try {
-      db.run(
-        "INSERT OR IGNORE INTO idempotency_keys (user_id, scope, idempotency_key, request_hash, response_status, response_json) VALUES (?, ?, ?, ?, ?, ?)",
-        [userId, scope, check.key, check.requestHash, status, JSON.stringify(data)],
+export const checkIdempotency = (r: NextRequest, u: number, scope: string, b: Row) => {
+  const key = idemKey(r, b),
+    hash = createHash("sha256").update(canon(b)).digest("hex"),
+    old =
+      key &&
+      one(
+        "SELECT * FROM idempotency_keys WHERE user_id = ? AND scope = ? AND idempotency_key = ?",
+        u,
+        scope,
+        key,
       );
-      await saveDb();
-    } catch {}
+  if (old) {
+    need(
+      old.request_hash === hash,
+      "同じ Idempotency-Key で異なる内容が送信されました",
+      409,
+      "idempotency_conflict",
+    );
+    throw NextResponse.json(
+      { ...JSON.parse(old.response_json), duplicate: true },
+      { status: old.response_status },
+    );
   }
-  return NextResponse.json(data, { status });
-}
+  return (status: number, data: Row) => {
+    if (key)
+      try {
+        run(
+          "INSERT OR IGNORE INTO idempotency_keys (user_id, scope, idempotency_key, request_hash, response_status, response_json) VALUES (?, ?, ?, ?, ?, ?)",
+          u,
+          scope,
+          key,
+          hash,
+          status,
+          JSON.stringify(data),
+        );
+        saveDb();
+      } catch {}
+    return NextResponse.json(data, { status });
+  };
+};

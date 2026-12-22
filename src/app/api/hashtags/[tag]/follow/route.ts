@@ -1,114 +1,23 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { getDb, saveDb } from "@/lib/db";
-import { requireCSRF } from "@/lib/middleware/auth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { requireSelf } from "@/lib/middleware/selfAuth";
+import { api, claim, need, run, saveDb, self, toggle, val, type Row } from "@/lib/human";
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ tag: string }> }) {
-  try {
-    const { tag } = await params;
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
-    {
-      const deny = await requireSelf(request, userId);
-      if (deny) return deny;
-    }
+const tagOf = (p: Row) => safeDecodeURIComponent(p.tag).toLowerCase();
 
-    if (!userId) {
-      return NextResponse.json({ isFollowing: false });
-    }
+export const GET = api("Get hashtag follow error:", async (r, p, q) => ({
+  isFollowing: !!val(
+    "SELECT 1 FROM hashtag_follows WHERE user_id = ? AND hashtag = ?",
+    await self(r, q.get("userId")),
+    tagOf(p),
+  ),
+}));
 
-    const db = await getDb();
-    const decodedTag = safeDecodeURIComponent(tag).toLowerCase();
+export const POST = claim("Follow hashtag error:", (u, _, { p }) => {
+  need(toggle("hashtag_follows", "hashtag", u, tagOf(p), true), "既にフォローしています");
+  return { message: "ハッシュタグをフォローしました", isFollowing: true };
+});
 
-    const result = db.exec("SELECT id FROM hashtag_follows WHERE user_id = ? AND hashtag = ?", [
-      parseInt(userId),
-      decodedTag,
-    ]);
-
-    return NextResponse.json({
-      isFollowing: result.length > 0 && result[0].values.length > 0,
-    });
-  } catch (error) {
-    console.error("Get hashtag follow error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
-
-export async function POST(request: NextRequest, { params }: { params: Promise<{ tag: string }> }) {
-  try {
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-    const { tag } = await params;
-    const body = await readJsonSafe(request);
-    const { userId } = body;
-    {
-      const deny = await requireSelf(request, userId);
-      if (deny) return deny;
-    }
-
-    if (!userId) {
-      return NextResponse.json({ error: "ユーザーIDが必要です" }, { status: 400 });
-    }
-
-    const db = await getDb();
-    const decodedTag = safeDecodeURIComponent(tag).toLowerCase();
-
-    const existing = db.exec("SELECT id FROM hashtag_follows WHERE user_id = ? AND hashtag = ?", [
-      userId,
-      decodedTag,
-    ]);
-
-    if (existing.length > 0 && existing[0].values.length > 0) {
-      return NextResponse.json({ error: "既にフォローしています" }, { status: 400 });
-    }
-
-    db.run("INSERT INTO hashtag_follows (user_id, hashtag) VALUES (?, ?)", [userId, decodedTag]);
-    await saveDb();
-
-    return NextResponse.json({
-      message: "ハッシュタグをフォローしました",
-      isFollowing: true,
-    });
-  } catch (error) {
-    console.error("Follow hashtag error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
-
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ tag: string }> },
-) {
-  try {
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-    const { tag } = await params;
-    const body = await readJsonSafe(request);
-    const { userId } = body;
-    {
-      const deny = await requireSelf(request, userId);
-      if (deny) return deny;
-    }
-
-    if (!userId) {
-      return NextResponse.json({ error: "ユーザーIDが必要です" }, { status: 400 });
-    }
-
-    const db = await getDb();
-    const decodedTag = safeDecodeURIComponent(tag).toLowerCase();
-
-    db.run("DELETE FROM hashtag_follows WHERE user_id = ? AND hashtag = ?", [userId, decodedTag]);
-    await saveDb();
-
-    return NextResponse.json({
-      message: "ハッシュタグのフォローを解除しました",
-      isFollowing: false,
-    });
-  } catch (error) {
-    console.error("Unfollow hashtag error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
+export const DELETE = claim("Unfollow hashtag error:", (u, _, { p }) => {
+  run("DELETE FROM hashtag_follows WHERE user_id = ? AND hashtag = ?", u, tagOf(p));
+  saveDb();
+  return { message: "ハッシュタグのフォローを解除しました", isFollowing: false };
+});

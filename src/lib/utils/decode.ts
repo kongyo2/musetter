@@ -1,7 +1,7 @@
-export function safeDecodeURIComponent(raw: string): string {
+export const safeDecodeURIComponent = (s: string) => {
   try {
-    return decodeURIComponent(raw);
+    return decodeURIComponent(s);
   } catch {
-    return raw;
+    return s;
   }
-}
+};

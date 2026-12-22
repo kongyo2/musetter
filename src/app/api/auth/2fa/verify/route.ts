@@ -1,99 +1,33 @@
-import { NextRequest, NextResponse } from "next/server";
-
 import { logAudit } from "@/lib/audit";
-import { getDb, saveDb } from "@/lib/db";
-import { verifyAccessToken } from "@/lib/middleware/auth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { verifyTOTP } from "@/lib/totp";
+import { act, limit, need, one, run, saveDb, str } from "@/lib/human";
+import { totpStep, unsealed } from "@/lib/totp";
 
-export async function POST(request: NextRequest) {
-  try {
-    const { requireCSRF } = await import("@/lib/middleware/auth");
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-
-    const payload = await verifyAccessToken(request);
-    if (!payload) {
-      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
-    }
-
-    const rateLimit = checkRateLimit(`2fa-verify:${payload.userId}`, {
-      windowMs: 15 * 60 * 1000,
-      maxRequests: 5,
-    });
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: "検証試行回数が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 },
-      );
-    }
-
-    const { code } = await readJsonSafe(request);
-    if (!code || typeof code !== "string" || code.length !== 6) {
-      return NextResponse.json({ error: "6桁のコードを入力してください" }, { status: 400 });
-    }
-
-    const db = await getDb();
-
-    const userResult = db.exec(
-      "SELECT totp_secret_temp, backup_codes_temp FROM users WHERE id = ?",
-      [payload.userId],
+export const POST = act(
+  "2FA verify error:",
+  (userId, { code }) => {
+    limit(
+      `2fa-verify:${userId}`,
+      5,
+      "検証試行回数が多すぎます。しばらく待ってから再試行してください。",
+      900000,
     );
-
-    if (userResult.length === 0 || userResult[0].values.length === 0) {
-      return NextResponse.json({ error: "2FAのセットアップを開始してください" }, { status: 400 });
-    }
-
-    const tempSecret = userResult[0].values[0][0] as string;
-    const backupCodesData = userResult[0].values[0][1] as string;
-
-    if (!tempSecret) {
-      return NextResponse.json({ error: "2FAのセットアップを開始してください" }, { status: 400 });
-    }
-
-    const { revealTotpSecret } = await import("@/lib/twoFactor");
-    const isValid = await verifyTOTP(revealTotpSecret(tempSecret), code);
-    if (!isValid) {
-      return NextResponse.json({ error: "コードが正しくありません" }, { status: 400 });
-    }
-
-    db.run(
-      `UPDATE users SET 
-        totp_secret = totp_secret_temp,
-        totp_enabled = 1,
-        backup_codes = backup_codes_temp,
-        totp_secret_temp = NULL,
-        backup_codes_temp = NULL,
-        totp_last_used_step = NULL
-      WHERE id = ?`,
-      [payload.userId],
+    need(str(code).length === 6, "6桁のコードを入力してください");
+    const { totp_secret_temp, backup_codes_temp } =
+      one("SELECT totp_secret_temp, backup_codes_temp FROM users WHERE id = ?", userId) ?? {};
+    need(totp_secret_temp, "2FAのセットアップを開始してください");
+    need(totpStep(totp_secret_temp, code) !== null, "コードが正しくありません");
+    run(
+      "UPDATE users SET totp_secret = totp_secret_temp, totp_enabled = 1, backup_codes = backup_codes_temp, totp_secret_temp = NULL, backup_codes_temp = NULL, totp_last_used_step = NULL WHERE id = ?",
+      userId,
     );
-    await saveDb();
-
-    await logAudit("2FA_ENABLED", {
-      userId: payload.userId,
-      details: "2FA successfully enabled",
-    });
-
-    const { decrypt, isEncryptionConfigured } = await import("@/lib/crypto");
-    let backupCodes: string[];
-    try {
-      if (isEncryptionConfigured() && backupCodesData.includes(":")) {
-        backupCodes = JSON.parse(decrypt(backupCodesData));
-      } else {
-        backupCodes = JSON.parse(backupCodesData);
-      }
-    } catch {
-      backupCodes = JSON.parse(backupCodesData);
-    }
-
-    return NextResponse.json({
+    saveDb();
+    logAudit("2FA_ENABLED", { userId, details: "2FA successfully enabled" });
+    return {
       message: "2要素認証が有効になりました",
-      backupCodes,
-    });
-  } catch (error) {
-    console.error("2FA verify error:", error);
-    return NextResponse.json({ error: "2FAの有効化に失敗しました" }, { status: 500 });
-  }
-}
+      backupCodes: JSON.parse(
+        backup_codes_temp.includes('"') ? backup_codes_temp : unsealed(backup_codes_temp),
+      ),
+    };
+  },
+  "2FAの有効化に失敗しました",
+);

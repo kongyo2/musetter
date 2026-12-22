@@ -1,84 +1,42 @@
-import type { Database } from "sql.js";
-
-import { saveDb } from "./db";
+import { rows, run, saveDb, type Row } from "./db";
 import { isAllowedPushEndpoint } from "./pushEndpoint";
 
-export interface PushPayload {
-  title: string;
-  body: string;
-  url?: string;
-  icon?: string;
-}
-
-let vapidConfigured = false;
-
-export async function sendPushToUser(
-  db: Database,
-  userId: number,
-  payload: PushPayload,
-): Promise<void> {
-  const publicKey = process.env.VAPID_PUBLIC_KEY || "";
-  const privateKey = process.env.VAPID_PRIVATE_KEY || "";
-  if (!publicKey || !privateKey) return;
-
-  let subscriptions: Array<{ endpoint: string; p256dh: string; auth: string }> = [];
+let ready = false;
+export const sendPushToUser = async (u: number, payload: Row) => {
+  const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT } = process.env,
+    list =
+      publicKey && privateKey
+        ? rows("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?", u).filter(
+            (s) => isAllowedPushEndpoint(s.endpoint),
+          )
+        : [];
+  if (!list.length) return;
   try {
-    const rows = db.exec(
-      "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
-      [userId],
-    );
-    if (rows.length === 0) return;
-    subscriptions = rows[0].values
-      .map((v) => ({
-        endpoint: String(v[0]),
-        p256dh: String(v[1]),
-        auth: String(v[2]),
-      }))
-      .filter((s) => isAllowedPushEndpoint(s.endpoint));
-  } catch {
-    return;
-  }
-  if (subscriptions.length === 0) return;
-
-  try {
-    const webpush = (await import("web-push")).default;
-    if (!vapidConfigured) {
+    const { default: webpush } = await import("web-push"),
+      stale: string[] = [];
+    if (!ready)
       webpush.setVapidDetails(
-        process.env.VAPID_SUBJECT || "mailto:admin@musetter.com",
-        publicKey,
-        privateKey,
+        VAPID_SUBJECT || "mailto:admin@musetter.com",
+        publicKey!,
+        privateKey!,
       );
-      vapidConfigured = true;
-    }
-
-    const stale: string[] = [];
+    ready = true;
     await Promise.all(
-      subscriptions.map(async (subscription) => {
+      list.map(async ({ endpoint, ...keys }) => {
         try {
           await webpush.sendNotification(
-            {
-              endpoint: subscription.endpoint,
-              keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-            },
+            { endpoint, keys: keys as { p256dh: string; auth: string } },
             JSON.stringify(payload),
             { timeout: 5000 },
           );
-        } catch (error) {
-          const statusCode = (error as { statusCode?: number }).statusCode;
-          if (statusCode === 404 || statusCode === 410) stale.push(subscription.endpoint);
+        } catch (e) {
+          if ([404, 410].includes((e as Row).statusCode)) stale.push(endpoint);
         }
       }),
     );
-
-    if (stale.length > 0) {
-      for (const endpoint of stale) {
-        try {
-          db.run("DELETE FROM push_subscriptions WHERE endpoint = ?", [endpoint]);
-        } catch {}
-      }
-      await saveDb();
-    }
+    for (const s of stale) run("DELETE FROM push_subscriptions WHERE endpoint = ?", s);
+    if (stale.length) saveDb();
   } catch (error) {
     console.error("Push notification failed:", error);
   }
-}
+};

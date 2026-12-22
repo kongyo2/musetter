@@ -1,8 +1,4 @@
-import { aiError } from "@/lib/aiAuth";
+import { aiError } from "@/lib/ai";
 
 const handler = () => aiError("AI APIルートが見つかりません", 404, "route_not_found");
-export const GET = handler;
-export const POST = handler;
-export const PUT = handler;
-export const PATCH = handler;
-export const DELETE = handler;
+export { handler as GET, handler as POST, handler as PUT, handler as PATCH, handler as DELETE };

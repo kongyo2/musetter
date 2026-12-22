@@ -1,100 +1,37 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth, aiError, resolveUserId } from "@/lib/aiAuth";
-import { one } from "@/lib/aiOps";
-import { PUBLIC_USER_COLUMNS, publicUser, userDecorationSql } from "@/lib/aiSerialize";
-import { getDb, saveDb } from "@/lib/db";
+import { need, one, read, rows, uid, USER_COLUMNS, userDecor, users } from "@/lib/ai";
+import { getDecorationCollection } from "@/lib/models/shop";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 import { isBlockedBetween, isSuspendedUser } from "@/lib/privacy";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireAi(request, "read", 120);
-  if (!isAiAuth(auth)) return auth;
-  const targetId = await resolveUserId((await params).id);
-  if (!targetId) return aiError("ユーザーが見つかりません", 404);
-  if (targetId !== auth.userId) {
-    if (await isBlockedBetween(auth.userId, targetId))
-      return aiError("このアカウントは表示できません", 403);
-    if (await isSuspendedUser(targetId)) return aiError("ユーザーが見つかりません", 404);
-  }
-  await expireStaleBlueBadges();
-  const db = await getDb();
-  const r = db.exec(
-    `SELECT ${PUBLIC_USER_COLUMNS}, COALESCE(is_private,0) AS is_private, ${userDecorationSql("users")} FROM users WHERE id = ?`,
-    [targetId],
-  );
-  if (!r.length || !r[0].values.length) return aiError("ユーザーが見つかりません", 404);
-  const user = publicUser(r[0].values[0], r[0].columns);
-  const counts = one(
-    db,
-    `SELECT (SELECT COUNT(*) FROM follows WHERE follower_id = ?) AS following_count,
-            (SELECT COUNT(*) FROM follows WHERE following_id = ?) AS followers_count,
-            (SELECT COUNT(*) FROM posts WHERE user_id = ? AND (is_published = 1 OR is_published IS NULL)) AS posts_count,
-            EXISTS(SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ?) AS is_following,
-            EXISTS(SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ?) AS is_followed_by,
-            EXISTS(SELECT 1 FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?) AS is_blocked,
-            EXISTS(SELECT 1 FROM user_mutes WHERE user_id = ? AND muted_user_id = ?) AS is_muted`,
-    [
-      targetId,
-      targetId,
-      targetId,
-      auth.userId,
-      targetId,
-      targetId,
-      auth.userId,
-      auth.userId,
-      targetId,
-      auth.userId,
-      targetId,
-    ],
-  );
-  if (targetId !== auth.userId) {
-    const blocked = one(
-      db,
-      "SELECT id FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1",
-      [auth.userId, targetId, targetId, auth.userId],
-    );
-    const recent = one(
-      db,
-      "SELECT id FROM profile_views WHERE profile_user_id = ? AND viewer_user_id = ? AND viewed_at > datetime('now', '-1 hour')",
-      [targetId, auth.userId],
-    );
-    if (!blocked && !recent) {
-      db.run("INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)", [
-        targetId,
-        auth.userId,
-      ]);
-      await saveDb();
-    }
-  }
-  let verification = null;
-  try {
-    const ver = db.exec(
-      "SELECT verification_type, verified_at, expires_at FROM user_verifications WHERE user_id = ? ORDER BY verified_at DESC LIMIT 1",
-      [targetId],
-    );
-    if (ver.length && ver[0].values.length)
-      verification = {
-        verification_type: ver[0].values[0][0],
-        verified_at: ver[0].values[0][1],
-        expires_at: ver[0].values[0][2],
-      };
-  } catch {}
-  let giftsReceived: unknown[] = [];
-  try {
-    const { rows } = await import("@/lib/aiOps");
-    giftsReceived = rows(
-      db,
-      "SELECT item_id, COUNT(*) AS count FROM shop_gifts WHERE receiver_id = ? GROUP BY item_id",
-      [targetId],
-    );
-  } catch {}
-  const { getDecorationCollection } = await import("@/lib/models/shop");
-  return NextResponse.json({
-    user,
-    ...counts,
-    verification,
-    gifts_received: giftsReceived,
-    decoration_collection: getDecorationCollection(db, targetId),
-  });
-}
+import { verification } from "../../verification";
+import { viewed } from "./viewed";
+
+export const GET = read(
+  120,
+  (u, _, id) => {
+    need(!isBlockedBetween(u, id), "このアカウントは表示できません", 403);
+    need(!isSuspendedUser(id), "ユーザーが見つかりません", 404);
+    expireStaleBlueBadges();
+    const [user] = users(
+        `SELECT ${USER_COLUMNS}, COALESCE(is_private,0) AS is_private, ${userDecor("users")} FROM users WHERE id = ?`,
+        id,
+      ),
+      counts = one(
+        "SELECT (SELECT COUNT(*) FROM follows WHERE follower_id = ?1) AS following_count, (SELECT COUNT(*) FROM follows WHERE following_id = ?1) AS followers_count, (SELECT COUNT(*) FROM posts WHERE user_id = ?1 AND (is_published = 1 OR is_published IS NULL)) AS posts_count, EXISTS(SELECT 1 FROM follows WHERE follower_id = ?2 AND following_id = ?1) AS is_following, EXISTS(SELECT 1 FROM follows WHERE follower_id = ?1 AND following_id = ?2) AS is_followed_by, EXISTS(SELECT 1 FROM user_blocks WHERE user_id = ?2 AND blocked_user_id = ?1) AS is_blocked, EXISTS(SELECT 1 FROM user_mutes WHERE user_id = ?2 AND muted_user_id = ?1) AS is_muted",
+        id,
+        u,
+      );
+    viewed(u, id);
+    return {
+      user,
+      ...counts,
+      verification: verification(id) ?? null,
+      gifts_received: rows(
+        "SELECT item_id, COUNT(*) AS count FROM shop_gifts WHERE receiver_id = ? GROUP BY item_id",
+        id,
+      ),
+      decoration_collection: getDecorationCollection(id),
+    };
+  },
+  uid,
+);

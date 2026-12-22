@@ -1,144 +1,63 @@
-import { NextRequest, NextResponse } from "next/server";
+import { ai, page, POST_SELECT, rows, USER_COLUMNS, users } from "@/lib/ai";
 
-import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { rows, POST_SELECT } from "@/lib/aiOps";
-import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
-import { getDb } from "@/lib/db";
-
-export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "export", 10);
-  if (!isAiAuth(auth)) return auth;
-  const db = await getDb();
-  const sp = new URL(request.url).searchParams;
-  const limit = clampLimit(sp.get("limit"), 1000, 1000);
-  const offset = clampOffset(sp.get("offset"));
-  const page = [auth.userId, limit, offset];
-  const me = db.exec(`SELECT ${PUBLIC_USER_COLUMNS} FROM users WHERE id = ?`, [auth.userId]);
-  return NextResponse.json({
-    user: me.length ? publicUser(me[0].values[0], me[0].columns) : null,
+export const GET = ai("export", 10, (u, q) => {
+  const [limit, offset] = page(q, 1000, 1000),
+    at = "created_at DESC, id DESC",
+    id = "id ASC",
+    desc = "id DESC";
+  const get = (sql: string, order: string) =>
+    rows(`SELECT ${sql} = ? ORDER BY ${order} LIMIT ? OFFSET ?`, u, limit, offset);
+  const soft = (from: string, order: string) => {
+    try {
+      return get("* FROM " + from, order);
+    } catch {
+      return [];
+    }
+  };
+  const follow = (a: string, b: string) =>
+    get(
+      `u.id, u.username, u.display_name FROM follows f JOIN users u ON u.id = f.${a}_id WHERE f.${b}_id`,
+      "f.created_at DESC, u.id DESC",
+    );
+  return {
+    user: users(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, u)[0] ?? null,
     limit,
     offset,
-    posts: rows(
-      db,
-      `SELECT ${POST_SELECT} FROM posts p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
-      page,
+    posts: get(
+      POST_SELECT + " FROM posts p JOIN users u ON u.id = p.user_id WHERE p.user_id",
+      "p.created_at DESC, p.id DESC",
     ),
-    replies: rows(
-      db,
-      "SELECT * FROM comments WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-      page,
+    replies: get("* FROM comments WHERE user_id", at),
+    liked_post_ids: get(
+      "post_id, created_at FROM likes WHERE user_id",
+      "created_at DESC, post_id DESC",
     ),
-    liked_post_ids: rows(
-      db,
-      "SELECT post_id, created_at FROM likes WHERE user_id = ? ORDER BY created_at DESC, post_id DESC LIMIT ? OFFSET ?",
-      page,
+    following: follow("following", "follower"),
+    followers: follow("follower", "following"),
+    lists: get("* FROM lists WHERE user_id", id),
+    drafts: get("* FROM drafts WHERE user_id", id),
+    bookmarks: get(
+      "post_id, folder_id, created_at FROM bookmarks WHERE user_id",
+      "created_at DESC, post_id DESC",
     ),
-    following: rows(
-      db,
-      "SELECT u.id, u.username, u.display_name FROM follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = ? ORDER BY f.created_at DESC, u.id DESC LIMIT ? OFFSET ?",
-      page,
+    hashtag_follows: get(
+      "hashtag, created_at FROM hashtag_follows WHERE user_id",
+      "created_at DESC, hashtag ASC",
     ),
-    followers: rows(
-      db,
-      "SELECT u.id, u.username, u.display_name FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.following_id = ? ORDER BY f.created_at DESC, u.id DESC LIMIT ? OFFSET ?",
-      page,
+    messages_sent: get(
+      "id, conversation_id, content, image_url, created_at FROM messages WHERE sender_id",
+      at,
     ),
-    lists: rows(db, "SELECT * FROM lists WHERE user_id = ? ORDER BY id ASC LIMIT ? OFFSET ?", page),
-    drafts: rows(
-      db,
-      "SELECT * FROM drafts WHERE user_id = ? ORDER BY id ASC LIMIT ? OFFSET ?",
-      page,
+    wallet_transactions: soft("transactions WHERE user_id", at),
+    subscriptions: soft("subscriptions WHERE user_id", id),
+    notifications: get(
+      "id, type, actor_id, post_id, comment_id, is_read, created_at FROM notifications WHERE user_id",
+      at,
     ),
-    bookmarks: rows(
-      db,
-      "SELECT post_id, folder_id, created_at FROM bookmarks WHERE user_id = ? ORDER BY created_at DESC, post_id DESC LIMIT ? OFFSET ?",
-      page,
-    ),
-    hashtag_follows: rows(
-      db,
-      "SELECT hashtag, created_at FROM hashtag_follows WHERE user_id = ? ORDER BY created_at DESC, hashtag ASC LIMIT ? OFFSET ?",
-      page,
-    ),
-    messages_sent: rows(
-      db,
-      "SELECT id, conversation_id, content, image_url, created_at FROM messages WHERE sender_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-      page,
-    ),
-    wallet_transactions: (() => {
-      try {
-        return rows(
-          db,
-          "SELECT * FROM transactions WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-          page,
-        );
-      } catch {
-        return [];
-      }
-    })(),
-    subscriptions: (() => {
-      try {
-        return rows(
-          db,
-          "SELECT * FROM subscriptions WHERE user_id = ? ORDER BY id ASC LIMIT ? OFFSET ?",
-          page,
-        );
-      } catch {
-        return [];
-      }
-    })(),
-    notifications: rows(
-      db,
-      "SELECT id, type, actor_id, post_id, comment_id, is_read, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-      page,
-    ),
-    bookmark_folders: (() => {
-      try {
-        return rows(
-          db,
-          "SELECT * FROM bookmark_folders WHERE user_id = ? ORDER BY id ASC LIMIT ? OFFSET ?",
-          page,
-        );
-      } catch {
-        return [];
-      }
-    })(),
-    search_history: rows(
-      db,
-      "SELECT id, query, created_at FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
-      page,
-    ),
-    reports: (() => {
-      try {
-        return rows(
-          db,
-          "SELECT * FROM reports WHERE reporter_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
-          page,
-        );
-      } catch {
-        return [];
-      }
-    })(),
-    gifts_sent: (() => {
-      try {
-        return rows(
-          db,
-          "SELECT * FROM shop_gifts WHERE sender_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
-          page,
-        );
-      } catch {
-        return [];
-      }
-    })(),
-    gifts_received: (() => {
-      try {
-        return rows(
-          db,
-          "SELECT * FROM shop_gifts WHERE receiver_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
-          page,
-        );
-      } catch {
-        return [];
-      }
-    })(),
-  });
-}
+    bookmark_folders: soft("bookmark_folders WHERE user_id", id),
+    search_history: get("id, query, created_at FROM search_history WHERE user_id", desc),
+    reports: soft("reports WHERE reporter_id", desc),
+    gifts_sent: soft("shop_gifts WHERE sender_id", desc),
+    gifts_received: soft("shop_gifts WHERE receiver_id", desc),
+  };
+});

@@ -1,91 +1,48 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { rows } from "@/lib/aiOps";
-import { getDb, saveDb } from "@/lib/db";
+import { ai, made, need, rows, run, saveDb, str } from "@/lib/ai";
 import { searchHistoryLimit } from "@/lib/models/shop";
 
-export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 60);
-  if (!isAiAuth(auth)) return auth;
-  const db = await getDb();
-  const { searchParams } = new URL(request.url);
-  const history = rows(
-    db,
-    "SELECT id, query, created_at FROM search_history WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-    [
-      auth.userId,
-      clampLimit(searchParams.get("limit"), 50, 200),
-      clampOffset(searchParams.get("offset")),
-    ],
+import { listOwned } from "../../owned";
+
+export const GET = listOwned(
+  "history",
+  50,
+  200,
+  "SELECT id, query, created_at FROM search_history WHERE user_id = ? ORDER BY created_at DESC, id DESC",
+);
+
+export const POST = ai("write", 60, (u, b) => {
+  const query = str(b.query).trim().slice(0, 200);
+  need(query, "query が必要です");
+  run("DELETE FROM search_history WHERE user_id = ? AND query = ?", u, query);
+  run("INSERT INTO search_history (user_id, query) VALUES (?, ?)", u, query);
+  run(
+    "DELETE FROM search_history WHERE user_id = ?1 AND id NOT IN (SELECT id FROM search_history WHERE user_id = ?1 ORDER BY id DESC LIMIT ?2)",
+    u,
+    searchHistoryLimit(u),
   );
-  return NextResponse.json({ history });
-}
-export async function POST(request: NextRequest) {
-  const auth = await requireAi(request, "write", 60);
-  if (!isAiAuth(auth)) return auth;
-  const body = await readJson(request);
-  const query = typeof body.query === "string" ? body.query.trim().slice(0, 200) : "";
-  if (!query) return aiError("query が必要です", 400);
-  const db = await getDb();
-  db.run("DELETE FROM search_history WHERE user_id = ? AND query = ?", [auth.userId, query]);
-  db.run("INSERT INTO search_history (user_id, query) VALUES (?, ?)", [auth.userId, query]);
-  db.run(
-    `DELETE FROM search_history WHERE user_id = ? AND id NOT IN (SELECT id FROM search_history WHERE user_id = ? ORDER BY id DESC LIMIT ${searchHistoryLimit(db, auth.userId)})`,
-    [auth.userId, auth.userId],
+  saveDb();
+  return made({ saved: true, query });
+});
+
+export const DELETE = ai("write", 60, (u, b) => {
+  const keys = ["id", "query", "all"].filter((k) => b[k] !== undefined),
+    [k] = keys,
+    v = b[k],
+    all = k === "all";
+  need(Object.keys(b).length, "JSONボディが必要です（{ id } / { query } / { all: true }）");
+  need(keys.length === 1, "{ id } / { query } / { all: true } のいずれか1つだけ指定してください");
+  need(!all || v === true, "全削除は { all: true } で指定してください");
+  need(k !== "id" || (Number.isInteger(v) && v > 0), "id は正の整数で指定してください");
+  need(
+    k !== "query" || (typeof v === "string" && v.trim()),
+    "query は空でない文字列で指定してください",
   );
-  await saveDb();
-  return NextResponse.json({ saved: true, query }, { status: 201 });
-}
-export async function DELETE(request: NextRequest) {
-  const auth = await requireAi(request, "write", 60);
-  if (!isAiAuth(auth)) return auth;
-  const b = await readJson(request);
-  if (Object.keys(b).length === 0) {
-    return aiError("JSONボディが必要です（{ id } / { query } / { all: true }）", 400);
-  }
-  const specified = ["id", "query", "all"].filter((k) => b[k] !== undefined);
-  if (specified.length !== 1) {
-    return aiError("{ id } / { query } / { all: true } のいずれか1つだけ指定してください", 400);
-  }
-  const db = await getDb();
-  if (specified[0] === "all") {
-    if (b.all !== true) return aiError("全削除は { all: true } で指定してください", 400);
-    const removed = db.exec("DELETE FROM search_history WHERE user_id = ? RETURNING id", [
-      auth.userId,
-    ]);
-    await saveDb();
-    return NextResponse.json({
-      deleted: true,
-      all: true,
-      deleted_count: removed.length ? removed[0].values.length : 0,
-    });
-  }
-  if (specified[0] === "id") {
-    if (typeof b.id !== "number" || !Number.isInteger(b.id) || b.id <= 0) {
-      return aiError("id は正の整数で指定してください", 400);
-    }
-    const removed = db.exec(
-      "DELETE FROM search_history WHERE id = ? AND user_id = ? RETURNING id",
-      [b.id, auth.userId],
-    );
-    if (!removed.length || !removed[0].values.length)
-      return aiError("検索履歴が見つかりません", 404);
-    await saveDb();
-    return NextResponse.json({ deleted: true, id: b.id, deleted_count: 1 });
-  }
-  if (typeof b.query !== "string" || !b.query.trim()) {
-    return aiError("query は空でない文字列で指定してください", 400);
-  }
-  const removed = db.exec(
-    "DELETE FROM search_history WHERE user_id = ? AND query = ? RETURNING id",
-    [auth.userId, b.query],
-  );
-  if (!removed.length || !removed[0].values.length) return aiError("検索履歴が見つかりません", 404);
-  await saveDb();
-  return NextResponse.json({
-    deleted: true,
-    query: b.query,
-    deleted_count: removed[0].values.length,
-  });
-}
+  const deleted_count = rows(
+    `DELETE FROM search_history WHERE user_id = ?${all ? "" : ` AND ${k} = ?`} RETURNING id`,
+    u,
+    ...(all ? [] : [v]),
+  ).length;
+  need(all || deleted_count, "検索履歴が見つかりません", 404);
+  saveDb();
+  return { deleted: true, [k]: v, deleted_count };
+});

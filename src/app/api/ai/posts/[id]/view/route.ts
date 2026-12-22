@@ -1,40 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
-import { parseId, requirePost, notFound, one } from "@/lib/aiOps";
-import { getDb, saveDb } from "@/lib/db";
+import { ai, need, postOf, saveDb } from "@/lib/ai";
 import { canInteractWithPost } from "@/lib/privacy";
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireAi(request, "read", 120);
-  if (!isAiAuth(auth)) return auth;
-  const postId = parseId((await params).id);
-  if (!postId) return aiError("投稿IDが不正です", 400);
-  const post = await requirePost(postId);
-  if (!post) return notFound();
-  if (!(await canInteractWithPost(auth.userId, postId))) return notFound();
-  const db = await getDb();
-  let counted = false;
-  if (Number(post.user_id) !== auth.userId) {
-    const recent = one(
-      db,
-      "SELECT id FROM post_views WHERE post_id = ? AND viewer_user_id = ? AND datetime(viewed_at) > datetime('now', '-1 hour') LIMIT 1",
-      [postId, auth.userId],
-    );
-    if (!recent) {
-      db.run("INSERT INTO post_views (post_id, viewer_user_id) VALUES (?, ?)", [
-        postId,
-        auth.userId,
-      ]);
-      db.run("UPDATE posts SET views_count = views_count + 1 WHERE id = ?", [postId]);
-      await saveDb();
-      counted = true;
-    }
-  }
-  const row = one(db, "SELECT views_count FROM posts WHERE id = ?", [postId]);
-  return NextResponse.json({
-    post_id: postId,
-    counted,
-    views_count: Number(row?.views_count ?? 0),
-  });
-}
+import { viewed } from "../../viewed";
+
+export const POST = ai(
+  "read",
+  120,
+  (u, _, post_id) => {
+    const { user_id } = postOf(post_id);
+    need(canInteractWithPost(u, post_id), "投稿が見つかりません", 404);
+    const counted = user_id !== u && viewed(post_id, u);
+    if (counted) saveDb();
+    return { post_id, counted, views_count: postOf(post_id).views_count ?? 0 };
+  },
+  "投稿",
+);

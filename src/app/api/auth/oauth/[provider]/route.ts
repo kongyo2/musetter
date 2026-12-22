@@ -1,11 +1,7 @@
-import { NextResponse } from "next/server";
+import { apiError } from "@/lib/apiResponse";
 
-export async function GET() {
-  return NextResponse.json(
-    {
-      error:
-        "SNS連携ログインは提供していません。アカウント番号とパスフレーズでログインしてください。",
-    },
-    { status: 404 },
+export const GET = () =>
+  apiError(
+    "SNS連携ログインは提供していません。アカウント番号とパスフレーズでログインしてください。",
+    404,
   );
-}

@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 
+import { getDb } from "@/lib/db";
 import { getMaxPostLength } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
-
-export async function GET() {
-  const maxPostLength = await getMaxPostLength();
-  return NextResponse.json({ maxPostLength }, { headers: { "Cache-Control": "no-store" } });
-}
+export const GET = async () => {
+  await getDb();
+  return NextResponse.json(
+    { maxPostLength: getMaxPostLength() },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+};

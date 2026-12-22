@@ -1,86 +1,42 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { requireAi, isAiAuth, readJson, aiError, resolveUserId } from "@/lib/aiAuth";
-import { getDb, saveDb } from "@/lib/db";
-import { createNotification } from "@/lib/models/notification";
+import { ai, made, need, resolveUserId, run, saveDb, text, val } from "@/lib/ai";
 import { groupDmLimit } from "@/lib/models/shop";
-import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
-import { sanitizeContent } from "@/lib/sanitize";
+import { dmBlockReason, pairs } from "@/lib/privacy";
 
-export async function POST(request: NextRequest) {
-  const auth = await requireAi(request, "dm", 20);
-  if (!isAiAuth(auth)) return auth;
-  const body = await readJson(request);
-  if (!Array.isArray(body.members) || body.members.length === 0)
-    return aiError("members が必要です", 400);
-  const dbForLimit = await getDb();
-  const maxMembers = groupDmLimit(dbForLimit, auth.userId) - 1;
-  if (body.members.length > maxMembers)
-    return aiError(
-      `メンバーは最大${maxMembers}人までです（作成者含め上限${groupDmLimit(dbForLimit, auth.userId)}人）`,
-      400,
-    );
-  const memberIds: number[] = [];
-  for (const raw of body.members) {
-    if (typeof raw !== "string" && typeof raw !== "number")
-      return aiError("members は @username の配列です", 400);
-    const uid = await resolveUserId(String(raw));
-    if (!uid) return aiError(`ユーザーが見つかりません: ${String(raw)}`, 404);
-    if (uid !== auth.userId && !memberIds.includes(uid)) memberIds.push(uid);
+import { notify, post, short } from "../shared";
+
+export const POST = ai("dm", 20, (u, b) => {
+  need(Array.isArray(b.members) && b.members.length, "members が必要です");
+  const max = groupDmLimit(u),
+    member_ids: number[] = [];
+  need(b.members.length < max, `メンバーは最大${max - 1}人までです（作成者含め上限${max}人）`);
+  for (const raw of b.members) {
+    need(typeof raw === "string" || typeof raw === "number", "members は @username の配列です");
+    const id = resolveUserId(String(raw));
+    need(id, `ユーザーが見つかりません: ${String(raw)}`, 404);
+    if (id !== u && !member_ids.includes(id)) member_ids.push(id);
   }
-  if (!memberIds.length) return aiError("有効なメンバーがいません", 400);
-  for (const uid of memberIds) {
-    const reason = await dmBlockReason(auth.userId, uid);
-    if (reason) return aiError(reason, 403);
+  need(member_ids.length, "有効なメンバーがいません");
+  for (const id of member_ids) {
+    const reason = dmBlockReason(u, id);
+    need(!reason, reason!, 403);
   }
-  for (let i = 0; i < memberIds.length; i++) {
-    for (let j = i + 1; j < memberIds.length; j++) {
-      if (await isBlockedBetween(memberIds[i], memberIds[j]))
-        return aiError("ブロック関係にあるユーザー同士は同じグループに追加できません", 403);
-    }
-  }
-  const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
-  if (content.length > 2000) return aiError("content は2000文字以内です", 400);
-  const db = await getDb();
-  if (typeof body.group_name === "string" && sanitizeContent(body.group_name).length > 100)
-    return aiError("group_name は100文字以内です", 400);
-  const groupName = typeof body.group_name === "string" ? sanitizeContent(body.group_name) : null;
-  db.run("INSERT INTO conversations (is_group, group_name) VALUES (1, ?)", [groupName]);
-  const conversationId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
-  for (const uid of [auth.userId, ...memberIds]) {
-    db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [
-      conversationId,
-      uid,
-    ]);
-  }
-  let messageId: number | null = null;
-  if (content) {
-    db.run("INSERT INTO messages (conversation_id, sender_id, content) VALUES (?, ?, ?)", [
-      conversationId,
-      auth.userId,
-      content,
-    ]);
-    messageId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
-    db.run(
-      "UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?",
-      [messageId, conversationId, auth.userId],
-    );
-  }
-  await saveDb();
-  if (messageId) {
-    for (const uid of memberIds) {
-      await createNotification(uid, auth.userId, "dm", undefined, undefined, {
-        data: { conversation_id: conversationId, message_id: messageId },
-      });
-    }
-  }
-  return NextResponse.json(
-    {
-      conversation_id: conversationId,
-      group_name: groupName,
-      member_ids: memberIds,
-      message_id: messageId,
-    },
-    { status: 201 },
+  pairs(member_ids);
+  const content = text(b.content),
+    group_name = typeof b.group_name === "string" ? text(b.group_name) : null;
+  short(content);
+  need((group_name?.length ?? 0) <= 100, "group_name は100文字以内です");
+  const conversation_id = val(
+    "INSERT INTO conversations (is_group, group_name) VALUES (1, ?) RETURNING id",
+    group_name,
   );
-}
+  for (const id of [u, ...member_ids])
+    run(
+      "INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)",
+      conversation_id,
+      id,
+    );
+  const message_id = content ? post(conversation_id, u, content) : null;
+  saveDb();
+  if (message_id) notify(member_ids, u, { conversation_id, message_id });
+  return made({ conversation_id, group_name, member_ids, message_id });
+});

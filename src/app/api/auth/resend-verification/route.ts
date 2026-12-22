@@ -1,105 +1,40 @@
-import crypto from "crypto";
+import { randomBytes } from "node:crypto";
 
-import { NextRequest, NextResponse } from "next/server";
-
+import { getClientIp } from "@/lib/auth";
 import { hashEmail } from "@/lib/crypto";
-import { getDb, saveDb } from "@/lib/db";
-import { sendVerificationEmail, isMailConfigured } from "@/lib/email";
-import { getClientIp } from "@/lib/middleware/auth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { isMailConfigured, sendVerificationEmail } from "@/lib/email";
+import { api, input, limit, need, one, run, saveDb, str } from "@/lib/human";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
-export async function POST(request: NextRequest) {
-  try {
-    const body = await readJsonSafe(request);
-    const { email } = body;
-
-    if (!email || typeof email !== "string") {
-      return NextResponse.json({ error: "メールアドレスを入力してください" }, { status: 400 });
-    }
-
-    const normalizedEmail = email.trim().toLowerCase();
-
-    const ipRateLimit = checkRateLimit(`resend-ip:${getClientIp(request)}`, {
-      maxRequests: 10,
-      windowMs: 60 * 60 * 1000,
-    });
-    if (!ipRateLimit.allowed) {
-      return NextResponse.json(
-        { error: "再送信の上限に達しました。しばらく待ってから再試行してください。" },
-        { status: 429 },
-      );
-    }
-
-    const rateLimit = checkRateLimit(`resend:${normalizedEmail}`, {
-      maxRequests: 3,
-      windowMs: 60 * 60 * 1000,
-    });
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: "再送信の上限に達しました。しばらく待ってから再試行してください。" },
-        { status: 429 },
-      );
-    }
-
-    const db = await getDb();
-
-    const result = db.exec(
-      "SELECT id, username, email_verified FROM users WHERE email_hash = ? OR LOWER(email) = LOWER(?)",
-      [hashEmail(normalizedEmail), normalizedEmail],
-    );
-
-    if (result.length === 0 || result[0].values.length === 0) {
-      return NextResponse.json({
-        message: "確認メールの再送信を受け付けました",
-      });
-    }
-
-    const user = {
-      id: result[0].values[0][0] as number,
-      username: result[0].values[0][1] as string,
-      email_verified: result[0].values[0][2] as number,
-    };
-
-    if (user.email_verified === 1) {
-      return NextResponse.json({
-        message: "確認メールの再送信を受け付けました",
-      });
-    }
-
-    const verificationToken = crypto.randomBytes(32).toString("hex");
-
-    db.run(
+export const POST = api("Resend verification error:", async (r) => {
+  const { email: raw } = await input(r),
+    many = "再送信の上限に達しました。しばらく待ってから再試行してください。",
+    email = str(raw).trim().toLowerCase();
+  need(str(raw), "メールアドレスを入力してください");
+  limit(`resend-ip:${getClientIp(r)}`, 10, many, 3600000);
+  limit(`resend:${email}`, 3, many, 3600000);
+  const user = one(
+    "SELECT id, username, email_verified FROM users WHERE email_hash = ? OR LOWER(email) = LOWER(?)",
+    hashEmail(email),
+    email,
+  );
+  if (user && user.email_verified !== 1) {
+    const token = randomBytes(32).toString("hex");
+    run(
       "UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?",
-      [hashOpaqueToken(verificationToken), user.id],
+      hashOpaqueToken(token),
+      user.id,
     );
-    await saveDb();
-
-    const baseUrl = getSiteBaseUrl(request);
-    const verificationUrl = `${baseUrl}/api/auth/verify?token=${verificationToken}`;
-
+    saveDb();
     if (isMailConfigured()) {
-      const emailResult = await sendVerificationEmail(
-        normalizedEmail,
-        verificationUrl,
+      const sent = await sendVerificationEmail(
+        email,
+        `${getSiteBaseUrl(r)}/api/auth/verify?token=${token}`,
         user.username,
       );
-      if (!emailResult.success) {
-        console.error("Failed to send verification email:", emailResult.error);
-      }
-    }
-
-    if (!isMailConfigured()) {
-      console.warn("Mail transport not configured; verification email was not sent");
-    }
-
-    return NextResponse.json({
-      message: "確認メールの再送信を受け付けました",
-    });
-  } catch (error) {
-    console.error("Resend verification error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+      if (!sent.success) console.error("Failed to send verification email:", sent.error);
+    } else console.warn("Mail transport not configured; verification email was not sent");
   }
-}
+  return { message: "確認メールの再送信を受け付けました" };
+});

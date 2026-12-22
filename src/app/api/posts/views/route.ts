@@ -1,51 +1,25 @@
-import { NextRequest, NextResponse } from "next/server";
-
-import { getClientIp } from "@/lib/middleware/auth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { getClientIp } from "@/lib/auth";
+import { createDedupeWindow } from "@/lib/cache";
+import { api, input, limit, need } from "@/lib/human";
 import { incrementViewsBatch } from "@/lib/models/post";
 import { getViewerId } from "@/lib/privacy";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { isDuplicatePostView, postViewKey } from "@/lib/viewDedupe";
 
-export async function POST(request: NextRequest) {
-  try {
-    const body = await readJsonSafe(request);
-    const { postIds } = body;
+const seen = createDedupeWindow(21600000, 20000);
 
-    if (!postIds || !Array.isArray(postIds) || postIds.length === 0) {
-      return NextResponse.json({ error: "postIds array is required" }, { status: 400 });
-    }
-
-    const MAX_VIEW_IDS = 100;
-    if (postIds.length > MAX_VIEW_IDS) {
-      return NextResponse.json({ error: `postIds は ${MAX_VIEW_IDS} 件までです` }, { status: 400 });
-    }
-
-    const ids = postIds.filter(
-      (value: unknown): value is number =>
-        typeof value === "number" && Number.isInteger(value) && value > 0,
-    );
-
-    if (ids.length === 0) {
-      return NextResponse.json({ error: "postIds must be positive integers" }, { status: 400 });
-    }
-
-    const ip = getClientIp(request);
-    const limited = checkRateLimit(`postviews:${ip}`, { windowMs: 60 * 1000, maxRequests: 120 });
-    if (!limited.allowed) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
-    }
-
-    const viewerId = await getViewerId(request);
-    const freshIds = ids.filter((id) => !isDuplicatePostView(postViewKey(viewerId, ip, id)));
-    let counted = 0;
-    if (freshIds.length > 0) {
-      counted = await incrementViewsBatch(freshIds, viewerId);
-    }
-
-    return NextResponse.json({ success: true, counted });
-  } catch (error) {
-    console.error("Increment views error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
+export const POST = api("Increment views error:", async (r) => {
+  const { postIds } = await input(r),
+    ip = getClientIp(r);
+  need(Array.isArray(postIds) && postIds.length, "postIds array is required");
+  need(postIds.length <= 100, "postIds は 100 件までです");
+  const ids: number[] = postIds.filter((v) => Number.isInteger(v) && v > 0);
+  need(ids.length, "postIds must be positive integers");
+  limit(`postviews:${ip}`, 120, "Too many requests");
+  const v = await getViewerId(r);
+  return {
+    success: true,
+    counted: incrementViewsBatch(
+      ids.filter((id) => !seen(`${v === null ? "ip" + ip : "u" + v}:${id}`)),
+      v,
+    ),
+  };
+});

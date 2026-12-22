@@ -1,275 +1,129 @@
-import { Database as SqlJsDatabase } from "sql.js";
+import { marks, one, rows, run, val } from "../db";
+import { SHOP_CONFIG, type ShopItem } from "../db/config";
 
-import { SHOP_CONFIG, SLOT_LIMITS } from "@/lib/db/schema-economy";
-
-const PREMIUM_COVERS = new Set([
-  "blue_badge",
-  "name_color_gold",
-  "avatar_frame_rainbow",
-  "pin_slot_plus",
-  "scheduled_slot_plus",
-  "handle_fee_discount",
-  "media_slot_plus",
-  "long_post_plus",
-  "analytics_pro",
-  "draft_slot_plus",
-  "poll_slot_plus",
-  "group_dm_plus",
-  "bio_plus",
-  "list_slot_plus",
-  "bookmark_folder_plus",
-  "search_history_plus",
-  "list_member_plus",
-]);
-
-export function hasActiveSubscription(db: SqlJsDatabase, userId: number, type: string): boolean {
-  const types = PREMIUM_COVERS.has(type) ? [type, "premium"] : [type];
-  const placeholders = types.map(() => "?").join(",");
+const PREMIUM_COVERS =
+  /^(blue_badge|name_color_gold|avatar_frame_rainbow|handle_fee_discount|analytics_pro|(pin_slot|scheduled_slot|media_slot|long_post|draft_slot|poll_slot|group_dm|bio|list_slot|bookmark_folder|search_history|list_member)_plus)$/;
+export const hasActiveSubscription = (userId: number, type: string): boolean => {
+  const types = PREMIUM_COVERS.test(type) ? [type, "premium"] : [type];
   try {
-    const r = db.exec(
-      `SELECT 1 FROM subscriptions WHERE user_id = ? AND type IN (${placeholders}) AND datetime(expires_at) > datetime('now') LIMIT 1`,
-      [userId, ...types],
+    return !!val(
+      `SELECT 1 FROM subscriptions WHERE user_id = ? AND type IN (${marks(types)}) AND datetime(expires_at) > datetime('now') LIMIT 1`,
+      userId,
+      ...types,
     );
-    return r.length > 0 && r[0].values.length > 0;
   } catch {
     return false;
   }
-}
-
-export function pinLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "pin_slot_max")) return SLOT_LIMITS.PIN.max;
-  return hasActiveSubscription(db, userId, "pin_slot_plus")
-    ? SLOT_LIMITS.PIN.plus
-    : SLOT_LIMITS.PIN.base;
-}
-
-export function scheduledLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "scheduled_slot_max")) return SLOT_LIMITS.SCHEDULED.max;
-  return hasActiveSubscription(db, userId, "scheduled_slot_plus")
-    ? SLOT_LIMITS.SCHEDULED.plus
-    : SLOT_LIMITS.SCHEDULED.base;
-}
-
-export function mediaLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "media_slot_max")) return SLOT_LIMITS.MEDIA.max;
-  return hasActiveSubscription(db, userId, "media_slot_plus")
-    ? SLOT_LIMITS.MEDIA.plus
-    : SLOT_LIMITS.MEDIA.base;
-}
-
-export function draftLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "draft_slot_max")) return SLOT_LIMITS.DRAFT.max;
-  return hasActiveSubscription(db, userId, "draft_slot_plus")
-    ? SLOT_LIMITS.DRAFT.plus
-    : SLOT_LIMITS.DRAFT.base;
-}
-
-export function pollOptionLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "poll_slot_max")) return SLOT_LIMITS.POLL_OPTIONS.max;
-  return hasActiveSubscription(db, userId, "poll_slot_plus")
-    ? SLOT_LIMITS.POLL_OPTIONS.plus
-    : SLOT_LIMITS.POLL_OPTIONS.base;
-}
-
-export function groupDmLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "group_dm_max")) return SLOT_LIMITS.GROUP_DM.max;
-  return hasActiveSubscription(db, userId, "group_dm_plus")
-    ? SLOT_LIMITS.GROUP_DM.plus
-    : SLOT_LIMITS.GROUP_DM.base;
-}
-
-export function listLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "list_slot_max")) return SLOT_LIMITS.LIST.max;
-  return hasActiveSubscription(db, userId, "list_slot_plus")
-    ? SLOT_LIMITS.LIST.plus
-    : SLOT_LIMITS.LIST.base;
-}
-
-export function bookmarkFolderLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "bookmark_folder_max"))
-    return SLOT_LIMITS.BOOKMARK_FOLDER.max;
-  return hasActiveSubscription(db, userId, "bookmark_folder_plus")
-    ? SLOT_LIMITS.BOOKMARK_FOLDER.plus
-    : SLOT_LIMITS.BOOKMARK_FOLDER.base;
-}
-
-export function searchHistoryLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "search_history_max"))
-    return SLOT_LIMITS.SEARCH_HISTORY.max;
-  return hasActiveSubscription(db, userId, "search_history_plus")
-    ? SLOT_LIMITS.SEARCH_HISTORY.plus
-    : SLOT_LIMITS.SEARCH_HISTORY.base;
-}
-
-export function listMemberLimit(db: SqlJsDatabase, userId: number): number {
-  return hasActiveSubscription(db, userId, "list_member_plus")
-    ? SLOT_LIMITS.LIST_MEMBER.plus
-    : SLOT_LIMITS.LIST_MEMBER.base;
-}
-
-export function bioLimit(db: SqlJsDatabase, userId: number): number {
-  if (hasActiveSubscription(db, userId, "bio_max")) return SLOT_LIMITS.BIO.max;
-  return hasActiveSubscription(db, userId, "bio_plus")
-    ? SLOT_LIMITS.BIO.plus
-    : SLOT_LIMITS.BIO.base;
-}
-
-export function effectivePostLength(db: SqlJsDatabase, userId: number, baseLength: number): number {
-  if (hasActiveSubscription(db, userId, "long_post_max")) return Math.max(baseLength, 2500);
-  return hasActiveSubscription(db, userId, "long_post_plus")
-    ? Math.max(baseLength, 1000)
-    : baseLength;
-}
-
-export function handleFeePercent(db: SqlJsDatabase, sellerId: number, basePercent: number): number {
-  return hasActiveSubscription(db, sellerId, "handle_fee_discount")
-    ? Math.floor(basePercent / 2)
-    : basePercent;
-}
-
-const DECORATION_GROUPS: Record<string, Record<string, string>> = {
-  name_color: {
-    name_color_gold: "gold",
-    premium: "gold",
-    name_color_blue: "blue",
-    name_color_pink: "pink",
-    name_color_purple: "purple",
-    name_color_red: "red",
-    name_color_green: "green",
-    name_color_rainbow: "rainbow",
-    name_color_orange: "orange",
-    name_color_cyan: "cyan",
-    name_color_sunset: "sunset",
-    name_color_teal: "teal",
-    name_color_lime: "lime",
-    name_color_aurora: "aurora",
-    name_color_coral: "coral",
-  },
-  avatar_frame: {
-    avatar_frame_rainbow: "rainbow",
-    premium: "rainbow",
-    avatar_frame_gold: "gold",
-    avatar_frame_sakura: "sakura",
-    avatar_frame_snow: "snow",
-    avatar_frame_flame: "flame",
-    avatar_frame_star: "star",
-    avatar_frame_heart: "heart",
-    avatar_frame_ice: "ice",
-    avatar_frame_moon: "moon",
-    avatar_frame_lightning: "lightning",
-    avatar_frame_wave: "wave",
-    avatar_frame_leaf: "leaf",
-    avatar_frame_crown: "crown",
-    avatar_frame_diamond: "diamond",
-  },
-  badge_color: {
-    blue_badge: "blue",
-    premium: "blue",
-    badge_gold: "gold",
-    badge_gray: "gray",
-    badge_purple: "purple",
-  },
-  title: {
-    title_muse_master: "Museマスター",
-    title_night_owl: "夜更かしMuse",
-    title_supporter: "サポーター",
-    title_early_bird: "早起きMuse",
-    title_posting_king: "投稿王",
-    title_explorer: "探検家Muse",
-    title_creator: "クリエイター",
-    title_legend: "レジェンド",
-    title_philosopher: "哲学者",
-    title_musician: "音楽家",
-    title_guardian: "守護者",
-    title_poet: "詩人",
-    title_engineer: "エンジニア",
-    title_dreamer: "夢追いMuse",
-  },
-  profile_theme: {
-    profile_theme_sunset: "sunset",
-    profile_theme_ocean: "ocean",
-    profile_theme_forest: "forest",
-    profile_theme_galaxy: "galaxy",
-    profile_theme_aurora: "aurora",
-    profile_theme_sakura: "sakura",
-    profile_theme_desert: "desert",
-    profile_theme_snow: "snow",
-    profile_theme_city: "city",
-    profile_theme_lavender: "lavender",
-  },
-  post_card: {
-    post_card_glow: "glow",
-    post_card_neon: "neon",
-    post_card_sakura: "sakura",
-    post_card_gold: "gold",
-    post_card_ocean: "ocean",
-    post_card_forest: "forest",
-    post_card_flame: "flame",
-  },
 };
+const slot = (name: string, base: number, plus: number, max: number) => (userId: number) =>
+  hasActiveSubscription(userId, name + "_max")
+    ? max
+    : hasActiveSubscription(userId, name + "_plus")
+      ? plus
+      : base;
+export const pinLimit = slot("pin_slot", 1, 3, 5);
+export const scheduledLimit = slot("scheduled_slot", 10, 50, 100);
+export const mediaLimit = slot("media_slot", 4, 8, 12);
+export const draftLimit = slot("draft_slot", 100, 300, 1000);
+export const pollOptionLimit = slot("poll_slot", 4, 8, 12);
+export const groupDmLimit = slot("group_dm", 50, 100, 200);
+export const listLimit = slot("list_slot", 100, 300, 1000);
+export const bookmarkFolderLimit = slot("bookmark_folder", 50, 200, 500);
+export const searchHistoryLimit = slot("search_history", 100, 500, 2000);
+export const bioLimit = slot("bio", 500, 1000, 2000);
+export const listMemberLimit = (userId: number) =>
+  hasActiveSubscription(userId, "list_member_plus") ? 1000 : 500;
+export const effectivePostLength = (userId: number, base: number) =>
+  Math.max(base, slot("long_post", 0, 1000, 2500)(userId));
+export const handleFeePercent = (sellerId: number, base: number) =>
+  hasActiveSubscription(sellerId, "handle_fee_discount") ? Math.floor(base / 2) : base;
 
-function decorationSql(alias: string, group: keyof typeof DECORATION_GROUPS): string {
-  const map = DECORATION_GROUPS[group];
-  const types = Object.keys(map);
-  const cases = types.map((t) => `WHEN '${t}' THEN '${map[t]}'`).join(" ");
-  const inList = types.map((t) => `'${t}'`).join(",");
-  return `(SELECT CASE s.type ${cases} END FROM subscriptions s
-    WHERE s.user_id = ${alias}.id AND s.type IN (${inList})
-      AND datetime(s.expires_at) > datetime('now')
-    ORDER BY s.starts_at DESC, s.id DESC LIMIT 1) AS ${group}`;
-}
+const items = Object.values(SHOP_CONFIG),
+  DECORATION_GROUPS: Record<string, Record<string, string>> = Object.fromEntries(
+    [
+      ["name_color", "gold"],
+      ["avatar_frame", "rainbow"],
+      ["badge_color", "blue"],
+      ["title"],
+      ["profile_theme"],
+      ["post_card"],
+    ].map(([g, premium]) => {
+      const p = g === "badge_color" ? "badge_" : g + "_";
+      return [
+        g,
+        {
+          ...(premium && { premium }),
+          ...(p === "badge_" && { blue_badge: premium }),
+          ...Object.fromEntries(
+            items
+              .filter((i) => i.id.startsWith(p) && !i.subscription_type)
+              .map((i) => [i.id, g === "title" ? i.name.slice(3) : i.id.slice(p.length)]),
+          ),
+        },
+      ];
+    }),
+  );
 
-export const nameColorSql = (alias: string) => decorationSql(alias, "name_color");
-export const avatarFrameSql = (alias: string) => decorationSql(alias, "avatar_frame");
-export const badgeColorSql = (alias: string) => decorationSql(alias, "badge_color");
-export const titleSql = (alias: string) => decorationSql(alias, "title");
-export const profileThemeSql = (alias: string) => decorationSql(alias, "profile_theme");
-export const postCardSql = (alias: string) => decorationSql(alias, "post_card");
+export const POST_DECOR = ["name_color", "avatar_frame", "badge_color", "title", "post_card"];
+export const decor = (alias: string, ...groups: string[]) =>
+  groups
+    .map((g) => {
+      const types = Object.entries(DECORATION_GROUPS[g]);
+      return `(SELECT CASE s.type ${types.map(([t, v]) => `WHEN '${t}' THEN '${v}'`).join(" ")} END FROM subscriptions s WHERE s.user_id = ${alias}.id AND s.type IN (${types.map(([t]) => `'${t}'`).join(",")}) AND datetime(s.expires_at) > datetime('now') ORDER BY s.starts_at DESC, s.id DESC LIMIT 1) AS ${g}`;
+    })
+    .join(", ");
 
-export interface DecorationCollectionItem {
-  type: string;
-  label: string;
-  group: string;
-  value: string;
-  expires_at: string;
-}
-export function getDecorationCollection(
-  db: SqlJsDatabase,
-  userId: number,
-): DecorationCollectionItem[] {
-  const typeToGroup = new Map<string, { group: string; value: string }>();
-  for (const [group, map] of Object.entries(DECORATION_GROUPS)) {
-    for (const [type, value] of Object.entries(map)) {
-      if (type !== "premium") typeToGroup.set(type, { group, value });
-    }
-  }
+export const getDecorationCollection = (userId: number) => {
   try {
-    const r = db.exec(
-      `SELECT type, MAX(expires_at) FROM subscriptions
-       WHERE user_id = ? AND datetime(expires_at) > datetime('now')
-       GROUP BY type ORDER BY type`,
-      [userId],
-    );
-    if (!r.length) return [];
-    const items: DecorationCollectionItem[] = [];
-    for (const row of r[0].values) {
-      const type = String(row[0]);
-      const meta = typeToGroup.get(type);
-      if (!meta) continue;
-      const shopItem =
-        Object.values(SHOP_CONFIG).find(
-          (i) => (i.subscription_type ?? i.id) === type && i.duration_days < 36500,
-        ) ?? Object.values(SHOP_CONFIG).find((i) => i.id === type);
-      items.push({
-        type,
-        label: shopItem?.name ?? type,
-        group: meta.group,
-        value: meta.value,
-        expires_at: String(row[1]),
-      });
-    }
-    return items;
+    return rows(
+      "SELECT type, MAX(expires_at) e FROM subscriptions WHERE user_id = ? AND datetime(expires_at) > datetime('now') GROUP BY type ORDER BY type",
+      userId,
+    ).flatMap(({ type, e }) => {
+      const group =
+        type !== "premium" &&
+        Object.keys(DECORATION_GROUPS).find((g) => type in DECORATION_GROUPS[g]);
+      return group
+        ? [
+            {
+              type,
+              label:
+                (
+                  items.find(
+                    (i) => (i.subscription_type ?? i.id) === type && i.duration_days < 36500,
+                  ) ?? items.find((i) => i.id === type)
+                )?.name ?? type,
+              group,
+              value: DECORATION_GROUPS[group][type],
+              expires_at: e,
+            },
+          ]
+        : [];
+    });
   } catch {
     return [];
   }
-}
+};
+
+export const subscribe = (u: number, item: ShopItem, single?: boolean) =>
+  (item.grants ?? [item.subscription_type ?? item.id]).map((type) => {
+    const old = one(
+        "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC, id DESC LIMIT 1",
+        u,
+        type,
+      ),
+      d = old ? new Date(old.expires_at) : new Date(),
+      now = "strftime('%Y-%m-%d %H:%M:%f', 'now')";
+    d.setDate(d.getDate() + item.duration_days);
+    const expires_at = d.toISOString();
+    run(
+      old
+        ? `UPDATE subscriptions SET starts_at = ${now}, expires_at = ?3 WHERE user_id = ?1 AND type = ?2 AND datetime(expires_at) > datetime('now')${single ? " AND id = " + old.id : ""}`
+        : `INSERT INTO subscriptions (user_id, type, starts_at, expires_at) VALUES (?1, ?2, ${now}, ?3)`,
+      u,
+      type,
+      expires_at,
+    );
+    if (/^(blue_badge|badge_(gold|gray|purple)|premium)$/.test(type))
+      run("UPDATE users SET is_verified = 1 WHERE id = ?", u);
+    return { type, expires_at, extended: !!old };
+  });

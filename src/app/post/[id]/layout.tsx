@@ -1,82 +1,44 @@
-import { Metadata } from "next";
+import { metadataOf } from "@/app/contentPages";
+import { one } from "@/lib/db";
+import { canInteractWithPost, getViewerIdFromCookies } from "@/lib/privacy";
 
-import { getDb } from "@/lib/db";
-import { getPostVisibilityForViewer, getViewerIdFromCookies } from "@/lib/privacy";
-
-interface Props {
-  params: Promise<{ id: string }>;
-  children: React.ReactNode;
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
-  const postId = Number(id);
-
-  if (!Number.isInteger(postId) || postId <= 0) {
-    return { title: "投稿が見つかりません" };
-  }
-
-  try {
-    const viewerId = await getViewerIdFromCookies();
-    const visibility = await getPostVisibilityForViewer(viewerId, postId);
-    if (!visibility.exists) {
-      return { title: "投稿が見つかりません" };
-    }
-    if (!visibility.visible) {
-      return { title: "投稿" };
-    }
-
-    const db = await getDb();
-    const result = db.exec(
-      `SELECT p.content, p.image_url, u.username, u.display_name
-       FROM posts p
-       JOIN users u ON p.user_id = u.id
-       WHERE p.id = ?
-         AND (p.is_published = 1 OR p.is_published IS NULL)`,
-      [postId],
+export const generateMetadata = metadataOf("投稿", "post", async (id) => {
+  const v = await getViewerIdFromCookies(),
+    p = one(
+      "SELECT p.content, p.image_url, p.is_published, u.display_name FROM posts p JOIN users u ON p.user_id = u.id WHERE p.id = ?",
+      id,
     );
-
-    if (result.length === 0 || result[0].values.length === 0) {
-      return { title: "投稿が見つかりません" };
-    }
-
-    const row = result[0].values[0];
-    const content = typeof row[0] === "string" ? row[0] : "";
-    const imageUrl = typeof row[1] === "string" ? row[1] : null;
-    const displayName = typeof row[3] === "string" ? row[3] : "";
-
-    const truncatedContent = content.length > 100 ? content.slice(0, 100) + "..." : content;
-    const title = `${displayName}さんの投稿`;
-    const images = imageUrl
-      ? [{ url: imageUrl.split(",")[0], width: 1200, height: 630 }]
-      : [{ url: "/logo.png", width: 512, height: 512 }];
-
-    return {
+  if (p && !canInteractWithPost(v, id)) return { title: "投稿" };
+  if (!p || p.is_published === 0) return;
+  const { content, image_url: image } = p,
+    title = `${p.display_name ?? ""}さんの投稿`,
+    description = content.length > 100 ? content.slice(0, 100) + "..." : content,
+    url = "/post/" + id,
+    images = [
+      image
+        ? { url: image.split(",")[0], width: 1200, height: 630 }
+        : { url: "/logo.png", width: 512, height: 512 },
+    ];
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
       title,
-      description: truncatedContent,
-      alternates: { canonical: `/post/${postId}` },
-      openGraph: {
-        title,
-        description: truncatedContent,
-        type: "article",
-        url: `/post/${postId}`,
-        images,
-        siteName: "Musetter",
-        locale: "ja_JP",
-      },
-      twitter: {
-        card: imageUrl ? "summary_large_image" : "summary",
-        title,
-        description: truncatedContent,
-        images: images.map((i) => i.url),
-      },
-    };
-  } catch (error) {
-    console.error("post metadata failed:", error);
-    return { title: "投稿" };
-  }
-}
+      description,
+      type: "article",
+      url,
+      images,
+      siteName: "Musetter",
+      locale: "ja_JP",
+    },
+    twitter: {
+      card: image ? "summary_large_image" : "summary",
+      title,
+      description,
+      images: images.map((i) => i.url),
+    },
+  };
+});
 
-export default function PostLayout({ children }: Props) {
-  return <>{children}</>;
-}
+export { default } from "@/components/layout/ContentLayout";
