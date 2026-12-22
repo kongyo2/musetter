@@ -1,733 +1,421 @@
 "use client";
 
-import { MoreHorizontal, Users, BadgeCheck, Check, Link2, Trash2 } from "lucide-react";
+import { BadgeCheck, Check, Link2, MoreHorizontal, Trash2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  PageHeader,
-  LoadingState,
-  NotFoundState,
-  ReplyInput,
-  ActionButtons,
-  HashtagText,
-  QuotedPostCard,
-  PollDisplay,
-  MediaDisplay,
-  XEmbed,
-} from "@/components/common";
+import { Avatar, useOutside, stop } from "@/components/base";
 import { TranslateText } from "@/components/common/TranslateText";
-import { QuoteModal } from "@/components/feed/QuoteModal";
-import { RightSidebar } from "@/components/layout/RightSidebar";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { authHeaders } from "@/lib/apiAuth";
-import { copyToClipboard } from "@/lib/clipboard";
+import { XEmbed } from "@/components/common/XEmbed";
+import { MediaDisplay } from "@/components/Media";
+import { PostBar } from "@/components/PostBar";
+import { deletePost, useXPost } from "@/components/PostCard";
+import {
+  Byline,
+  FLAG,
+  ReactionBar,
+  updateReaction,
+  type Reaction,
+  type Reactions,
+} from "@/components/Reactions";
+import { ReplyInput } from "@/components/ReplyInput";
+import { LoadingState, NotFoundState, PageHeader, Shell } from "@/components/Shell";
+import { HashtagText, PollDisplay, QuotedPostCard, useVote } from "@/components/text";
+import { authHeaders, getJson, send } from "@/lib/apiAuth";
+import { copyLocationHandler } from "@/lib/clipboard";
+import type { Author, Post } from "@/lib/contentTypes";
 import { useAuth } from "@/lib/context/AuthContext";
-import { usePostActions } from "@/lib/hooks";
-import { useCommentActions } from "@/lib/hooks";
-import { parseDbDate } from "@/lib/utils/date";
-import { formatDate, formatCount } from "@/lib/utils/format";
-import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
+import { formatCount, formatDate } from "@/lib/utils/format";
 
-import { CommentItem } from "./CommentItem";
-import { EngagementModal } from "./EngagementModal";
+type Comment = Author &
+  Reactions & {
+    id: number;
+    content: string;
+    image_url?: string | null;
+    created_at: string;
+    views_count: number;
+  };
+const settled = (r: Response) => r.ok || r.status === 400 || r.status === 404;
+const useToggle = (url: string, headers: () => Record<string, string>) => {
+  const [v, show] = useState({ want: false, on: false, n: 0 }),
+    live = useRef(v),
+    busy = useRef(false),
+    set = useCallback(
+      (patch: Partial<typeof v>) => show((live.current = { ...live.current, ...patch })),
+      [],
+    );
+  return [
+    Math.max(0, v.n + +v.want - +v.on),
+    set,
+    async (want = !live.current.want) => {
+      set({ want });
+      if (busy.current) return;
+      busy.current = true;
+      while (live.current.want !== live.current.on) {
+        const on = live.current.want;
+        set(
+          (await fetch(url, {
+            method: on ? "POST" : "DELETE",
+            headers: headers(),
+            keepalive: true,
+          }).then(settled, () => false))
+            ? { on, n: live.current.n + (on ? 1 : -1) }
+            : { want: live.current.on },
+        );
+      }
+      busy.current = false;
+    },
+    v.want,
+  ] as const;
+};
 
-interface PollOption {
-  id: number;
-  option_text: string;
-  votes_count: number;
-}
-
-interface Poll {
-  id: number;
-  post_id: number;
-  duration_minutes: number;
-  ends_at: string;
-  options: PollOption[];
-  total_votes: number;
-  has_voted: boolean;
-  user_vote_option_id?: number;
-}
-
-interface QuotedPost {
-  id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  content: string;
-  created_at: string;
-}
-
-interface Post {
-  id: number;
-  content: string;
-  image_url: string | null;
-  image_alt?: string | null;
-  poll?: Poll | null;
-  quoted_post?: QuotedPost | null;
-  likes_count: number;
-  comments_count: number;
-  views_count: number;
-  retweets_count: number;
-  bookmarks_count: number;
-  created_at: string;
-  user_id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  is_verified?: number;
-}
-
-interface Comment {
-  id: number;
-  content: string;
-  image_url?: string | null;
-  created_at: string;
-  user_id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  likes_count: number;
-  dislikes_count: number;
-  retweets_count: number;
-  views_count: number;
-  isLiked?: boolean;
-  isDisliked?: boolean;
-  isRetweeted?: boolean;
-  isBookmarked?: boolean;
+function CommentItem({
+  c,
+  first,
+  postId,
+  react,
+}: {
+  c: Comment;
+  first: boolean;
+  postId: number;
+  react: (k: Reaction) => void;
+}) {
+  const router = useRouter(),
+    open = () => router.push("/comment/" + c.id),
+    user = "/" + c.username;
+  return (
+    <article
+      className="border-b border-border px-4 py-3 hover:bg-secondary/50 transition-colors cursor-pointer"
+      onClick={open}
+    >
+      <div className="flex gap-3">
+        <div className="flex flex-col items-center flex-shrink-0">
+          {first && <div className="w-0.5 h-2 bg-muted-foreground/30 -mt-3" />}
+          <Avatar
+            src={c.avatar_url}
+            alt={c.display_name}
+            c="h-10 w-10 rounded-full object-cover cursor-pointer"
+            go={user}
+          />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1 flex-wrap min-w-0">
+            <span
+              className="font-bold text-foreground hover:underline cursor-pointer truncate"
+              onClick={(e) => {
+                stop(e);
+                router.push(user);
+              }}
+            >
+              {c.display_name}
+            </span>
+            <Byline p={c} />
+          </div>
+          <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words">
+            <HashtagText content={c.content} />
+          </p>
+          <TranslateText text={c.content} />
+          {c.image_url && (
+            <div className="mt-2" onClick={stop}>
+              <MediaDisplay url={c.image_url} />
+            </div>
+          )}
+          <ReactionBar x={c} postId={postId} react={react} reply={open} />
+        </div>
+      </div>
+    </article>
+  );
 }
 
 export default function PostDetailPage({ id }: { id: string }) {
-  const router = useRouter();
-  const { user, getAuthHeaders } = useAuth();
-  const [post, setPost] = useState<Post | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [replyText, setReplyText] = useState("");
-  const [currentUserAvatar, setCurrentUserAvatar] = useState<string | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
-  const [isVoting, setIsVoting] = useState(false);
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
-  const [showQuoteModal, setShowQuoteModal] = useState(false);
-  const [replySetting, setReplySetting] = useState<string>("everyone");
-  const [showEngagementModal, setShowEngagementModal] = useState(false);
-  const [engagementTab] = useState<"likes" | "dislikes" | "views">("likes");
-  const [isOwnPost, setIsOwnPost] = useState(false);
-  const [xEmbedState, setXEmbedState] = useState<"loading" | "ok" | "fail">("loading");
-  const [linkCopied, setLinkCopied] = useState(false);
-
-  const moreMenuRef = useRef<HTMLDivElement>(null);
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editText, setEditText] = useState("");
-  const handleCopyLink = async () => {
-    const ok = await copyToClipboard(window.location.href);
-    if (ok) {
-      setLinkCopied(true);
-      setTimeout(() => setLinkCopied(false), 2000);
-    } else {
-      alert("リンクをコピーできませんでした");
-    }
-  };
-
+  const router = useRouter(),
+    { user, getAuthHeaders } = useAuth(),
+    api = "/api/posts/" + id,
+    [post, setPost] = useState<Post | null>(null),
+    [loading, setLoading] = useState(true),
+    [avatar, setAvatar] = useState<string | null>(null),
+    [comments, setComments] = useState<Comment[]>([]),
+    [rule, setRule] = useState("everyone"),
+    [own, setOwn] = useState(false),
+    [copied, setCopied] = useState(false),
+    [menu, setMenu] = useState(false),
+    ref = useOutside(menu, setMenu),
+    input = useRef<HTMLInputElement>(null),
+    x = useXPost(post?.content ?? ""),
+    voting = useVote(
+      +id,
+      "ログインしてください",
+      "投票に失敗しました",
+      (poll) => setPost({ ...post!, poll }),
+      true,
+    ),
+    [likes, setLike, like, liked] = useToggle(api + "/like", getAuthHeaders),
+    [, setDislike, dislike] = useToggle(api + "/dislike", getAuthHeaders),
+    [retweets, setRetweet, retweet] = useToggle(api + "/retweet", getAuthHeaders),
+    [, setBookmark, bookmark] = useToggle(api + "/bookmark", getAuthHeaders);
   useEffect(() => {
-    if (!showMoreMenu) return;
-    const onDown = (e: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node))
-        setShowMoreMenu(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [showMoreMenu]);
-
-  const handleDelete = async () => {
-    setShowMoreMenu(false);
-    if (!post) return;
-    if (!confirm("このポストを削除しますか？")) return;
-    try {
-      const res = await fetch(`/api/ai/posts/${post.id}`, { method: "DELETE" });
-      if (res.ok) {
-        router.push("/home");
-      } else {
-        const data = await res.json().catch(() => ({}));
-        alert(data.error || "削除に失敗しました");
-      }
-    } catch {
-      alert("削除に失敗しました");
-    }
-  };
-
-  const handleSaveEdit = async () => {
-    if (!post) return;
-    const content = editText.trim();
-    if (!content || content === post.content.trim()) return;
-    const userId = localStorage.getItem("userId");
-    if (!userId) return;
-    try {
-      const res = await fetch(`/api/posts/${post.id}`, {
-        method: "PUT",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ userId: parseInt(userId), content }),
-      });
-      if (res.ok) {
-        setPost((prev) => (prev ? { ...prev, content } : prev));
-        setShowEditModal(false);
-      } else {
-        const data = await res.json().catch(() => ({}));
-        alert(data.error || "編集に失敗しました");
-      }
-    } catch {
-      alert("編集に失敗しました");
-    }
-  };
-
-  const {
-    isLiked,
-    isDisliked,
-    isRetweeted,
-    isBookmarked,
-    likesCount,
-    dislikesCount,
-    retweetsCount,
-    handleLike,
-    handleDislike,
-    handleRetweet,
-    handleBookmark,
-    setIsLiked,
-    setIsDisliked,
-    setIsBookmarked,
-    setIsRetweeted,
-    setLikesCount,
-    setBookmarksCount,
-  } = usePostActions({
-    postId: parseInt(id),
-    initialLikesCount: post?.likes_count || 0,
-    initialRetweetsCount: post?.retweets_count || 0,
-    initialBookmarksCount: post?.bookmarks_count || 0,
-  });
-
-  const { handleCommentLike, handleCommentDislike, handleCommentRetweet, handleCommentBookmark } =
-    useCommentActions();
-
-  const replyInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const handleShortcut = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
       if (
-        target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
-      ) {
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        /^(INPUT|TEXTAREA)$/.test(el.tagName) ||
+        el.isContentEditable ||
+        !post
+      )
         return;
-      }
-      if (!post || showQuoteModal || showEngagementModal) return;
-      switch (e.key.toLowerCase()) {
-        case "l":
-          e.preventDefault();
-          handleLike();
-          break;
-        case "r":
-          e.preventDefault();
-          replyInputRef.current?.focus();
-          break;
-        case "t":
-          e.preventDefault();
-          handleRetweet();
-          break;
-        case "b":
-          e.preventDefault();
-          handleBookmark();
-          break;
-      }
+      const k = e.key.toLowerCase(),
+        toggles: Record<string, () => unknown> = { l: like, t: retweet, b: bookmark };
+      if (k !== "r" && !(k in toggles)) return;
+      e.preventDefault();
+      if (k === "r") return input.current?.focus();
+      if (k === "l" && !liked) dislike(false);
+      if (user) toggles[k]();
+      else alert("ログインしてください");
     };
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
-  }, [post, showQuoteModal, showEngagementModal, handleLike, handleRetweet, handleBookmark]);
-
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
   useEffect(() => {
-    const fetchData = async () => {
-      const userId = localStorage.getItem("userId");
-      setCurrentUserId(userId ? parseInt(userId) : null);
-
+    (async () => {
+      const { userId } = localStorage,
+        q = userId ? "?userId=" + userId : "";
       try {
-        const [postRes, commentsRes] = await Promise.all([
-          fetch(userId ? `/api/posts/${id}?userId=${userId}` : `/api/posts/${id}`, {
-            headers: authHeaders(),
-          }),
-          fetch(
-            userId ? `/api/posts/${id}/comments?userId=${userId}` : `/api/posts/${id}/comments`,
-            { headers: authHeaders() },
-          ),
+        const [a, b] = await Promise.all([
+          fetch(api + q, { headers: authHeaders() }),
+          fetch(`${api}/comments${q}`, { headers: authHeaders() }),
         ]);
-
-        if (postRes.ok) {
-          const data = await postRes.json();
-          setPost(data);
-          if (userId && data.user_id === parseInt(userId)) {
-            setIsOwnPost(true);
-          }
+        if (a.ok) {
+          const p = await a.json();
+          setPost(p);
+          if (p.user_id === parseInt(userId)) setOwn(true);
         }
-        if (commentsRes.ok) {
-          setComments(await commentsRes.json());
-        }
-
+        if (b.ok) setComments(await b.json());
         try {
-          const replySettingRes = await fetch(`/api/posts/${id}/reply-setting`);
-          if (replySettingRes.ok) {
-            const replySettingData = await replySettingRes.json();
-            setReplySetting(replySettingData.replySetting || "everyone");
-          }
+          setRule((await getJson(api + "/reply-setting"))?.replySetting || "everyone");
         } catch {}
-
-        if (userId) {
-          const [userRes, likeRes, dislikeRes, bookmarkRes, retweetRes] = await Promise.all([
-            fetch(`/api/users/${userId}`),
-            fetch(`/api/posts/${id}/like?userId=${userId}`),
-            fetch(`/api/posts/${id}/dislike?userId=${userId}`),
-            fetch(`/api/posts/${id}/bookmark?userId=${userId}`),
-            fetch(`/api/posts/${id}/retweet?userId=${userId}`),
-          ]);
-
-          if (userRes.ok) {
-            const user = await userRes.json();
-            setCurrentUserAvatar(user.avatar_url);
+        if (!userId) return;
+        const [me, l, d, m, r] = await Promise.all(
+          [
+            "/api/users/" + userId,
+            ...["like", "dislike", "bookmark", "retweet"].map((k) => `${api}/${k}${q}`),
+          ].map((u) => fetch(u)),
+        );
+        if (me.ok) setAvatar((await me.json()).avatar_url);
+        for (const [res, k, set] of [
+          [l, "liked", setLike],
+          [m, "bookmarked", setBookmark],
+          [r, "retweeted", setRetweet],
+          [d, "disliked", setDislike],
+        ] as const)
+          if (res.ok) {
+            const on = !!(await res.json())[k];
+            set({ want: on, on });
           }
-          if (likeRes.ok) {
-            const likeData = await likeRes.json();
-            setIsLiked(likeData.liked);
-          }
-          if (bookmarkRes.ok) {
-            const bookmarkData = await bookmarkRes.json();
-            setIsBookmarked(bookmarkData.bookmarked);
-          }
-          if (retweetRes.ok) {
-            const retweetData = await retweetRes.json();
-            setIsRetweeted(retweetData.retweeted);
-          }
-          if (dislikeRes.ok) {
-            const dislikeData = await dislikeRes.json();
-            setIsDisliked(!!dislikeData.disliked);
-          }
-        }
       } catch (error) {
         console.error("Failed to fetch data:", error);
       } finally {
         setLoading(false);
       }
-    };
-
-    fetchData();
-  }, [id, setIsLiked, setIsDisliked, setIsBookmarked, setIsRetweeted]);
-
+    })();
+  }, [api, setLike, setDislike, setBookmark, setRetweet]);
   useEffect(() => {
-    if (post) {
-      setLikesCount(post.likes_count);
-      setBookmarksCount(post.bookmarks_count);
-    }
-  }, [post, setLikesCount, setBookmarksCount]);
-
-  const handleVote = async (optionId: number) => {
-    if (isVoting || !post?.poll || post.poll.has_voted) return;
-
-    const userId = localStorage.getItem("userId");
-    if (!userId) {
-      alert("ログインしてください");
-      return;
-    }
-
-    setIsVoting(true);
-    try {
-      const response = await fetch(`/api/posts/${post.id}/poll`, {
-        method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ userId: parseInt(userId), optionId }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.poll) {
-          setPost({ ...post, poll: data.poll });
-        } else {
-          setPost({
-            ...post,
-            poll: {
-              ...post.poll,
-              has_voted: true,
-              user_vote_option_id: optionId,
-              total_votes: post.poll.total_votes + 1,
-              options: post.poll.options.map((opt) =>
-                opt.id === optionId ? { ...opt, votes_count: opt.votes_count + 1 } : opt,
-              ),
-            },
-          });
-        }
-      } else {
-        const data = await response.json();
-        alert(data.error || "投票に失敗しました");
-      }
-    } catch (error) {
-      console.error("Vote error:", error);
-      alert("投票に失敗しました");
-    } finally {
-      setIsVoting(false);
-    }
-  };
-
-  const handleSubmitReply = async () => {
-    if (!user || !replyText.trim()) {
-      if (!user) alert("ログインしてください");
-      return;
-    }
-
-    setIsSubmittingReply(true);
-    try {
-      const res = await fetch(`/api/posts/${id}/comments`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...getAuthHeaders(),
-        },
-        body: JSON.stringify({ content: replyText.trim() }),
-      });
-
-      if (res.ok) {
-        const newComment = await res.json();
-        setComments((prev) => [...prev, newComment]);
-        setReplyText("");
-        if (post) {
-          setPost({ ...post, comments_count: post.comments_count + 1 });
-        }
-      } else {
-        const data = await res.json();
-        alert(data.error || "返信の投稿に失敗しました");
-      }
-    } catch (e) {
-      console.error("Failed to submit reply:", e);
-      alert("返信の投稿に失敗しました");
-    } finally {
-      setIsSubmittingReply(false);
-    }
-  };
-
-  const onCommentLikeSuccess = (commentId: number, newLiked: boolean) => {
-    setComments((prev) =>
-      prev.map((c) => {
-        if (c.id !== commentId) return c;
-        const updates: Partial<Comment> = {
-          isLiked: newLiked,
-          likes_count: newLiked ? c.likes_count + 1 : c.likes_count - 1,
-        };
-        if (newLiked && c.isDisliked) {
-          updates.isDisliked = false;
-          updates.dislikes_count = Math.max(0, c.dislikes_count - 1);
-        }
-        return { ...c, ...updates };
-      }),
-    );
-  };
-
-  const onCommentDislikeSuccess = (commentId: number, newDisliked: boolean) => {
-    setComments((prev) =>
-      prev.map((c) => {
-        if (c.id !== commentId) return c;
-        const updates: Partial<Comment> = {
-          isDisliked: newDisliked,
-          dislikes_count: newDisliked ? c.dislikes_count + 1 : c.dislikes_count - 1,
-        };
-        if (newDisliked && c.isLiked) {
-          updates.isLiked = false;
-          updates.likes_count = Math.max(0, c.likes_count - 1);
-        }
-        return { ...c, ...updates };
-      }),
-    );
-  };
-
-  const onCommentRetweetSuccess = (commentId: number, newRetweeted: boolean) => {
-    setComments((prev) =>
-      prev.map((c) =>
-        c.id === commentId
-          ? {
-              ...c,
-              isRetweeted: newRetweeted,
-              retweets_count: newRetweeted ? c.retweets_count + 1 : c.retweets_count - 1,
-            }
-          : c,
-      ),
-    );
-  };
-
-  const onCommentBookmarkSuccess = (commentId: number, newBookmarked: boolean) => {
-    setComments((prev) =>
-      prev.map((c) => (c.id === commentId ? { ...c, isBookmarked: newBookmarked } : c)),
-    );
-  };
-
+    if (post) setLike({ n: Math.max(0, post.likes_count) });
+  }, [post, setLike]);
   if (loading) return <LoadingState />;
   if (!post) return <NotFoundState message="ポストが見つかりません" />;
-
-  const xRef = extractXStatus(post.content);
-  const mirrored = isMirroredXPost(post.content);
-  const showBody = !mirrored || xEmbedState === "fail";
-
+  const { username, display_name: name } = post,
+    home = "/" + username,
+    tip = copied ? "リンクをコピーしました" : "ポストのリンクをコピー",
+    ICON = "rounded-full p-2 hover:bg-secondary transition-colors text-muted-foreground",
+    react = async (c: Comment, k: Reaction) => {
+      if (!user) return alert("ログインしてください");
+      const was = !!c[FLAG[k]],
+        apply = (on: boolean) =>
+          setComments((all) => all.map((y) => (y.id === c.id ? updateReaction(y, k, on) : y)));
+      apply(!was);
+      try {
+        if (
+          !settled(
+            await fetch(`/api/comments/${c.id}/${k}`, {
+              method: was ? "DELETE" : "POST",
+              headers: getAuthHeaders(),
+              keepalive: true,
+            }),
+          )
+        )
+          apply(was);
+      } catch (e) {
+        console.error("Comment action error:", e);
+        apply(was);
+      }
+    };
   return (
-    <div className="container mx-auto flex min-h-screen max-w-7xl">
-      <Sidebar />
-
-      <main className="flex-1 min-w-0 border-r border-border min-h-screen">
-        <PageHeader title="ポスト" />
-
-        <div className="px-4 py-3">
-          <div className="flex items-start justify-between mb-3">
-            <div className="flex gap-3">
-              <div className="relative flex flex-col items-center flex-shrink-0">
-                <img
-                  src={post.avatar_url || "/default-avatar-v3.png"}
-                  alt={post.display_name}
-                  className="h-10 w-10 rounded-full object-cover cursor-pointer"
-                  onClick={() => router.push(`/${post.username}`)}
-                />
-                {comments.length > 0 && (
-                  <div className="w-0.5 bg-muted-foreground/30 flex-1 mt-1 min-h-[calc(100%-44px)]" />
-                )}
-              </div>
-              <div>
-                <span
-                  className="font-bold text-foreground hover:underline cursor-pointer flex items-center gap-1"
-                  onClick={() => router.push(`/${post.username}`)}
-                >
-                  {post.display_name}
-                  {post.is_verified === 1 && (
-                    <BadgeCheck className="h-[18px] w-[18px] text-[#1d9bf0] fill-[#1d9bf0]" />
-                  )}
-                </span>
-                <p className="text-muted-foreground text-sm">@{post.username}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="rounded-full p-2 hover:bg-secondary transition-colors text-muted-foreground"
-                aria-label={linkCopied ? "リンクをコピーしました" : "ポストのリンクをコピー"}
-                title={linkCopied ? "リンクをコピーしました" : "ポストのリンクをコピー"}
-              >
-                {linkCopied ? (
-                  <Check className="h-5 w-5 text-primary" />
-                ) : (
-                  <Link2 className="h-5 w-5" />
-                )}
-              </button>
-              {isOwnPost && (
-                <div className="relative" ref={moreMenuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setShowMoreMenu((v) => !v)}
-                    className="rounded-full p-2 hover:bg-secondary transition-colors text-muted-foreground"
-                    aria-label="その他"
-                  >
-                    <MoreHorizontal className="h-5 w-5" />
-                  </button>
-                  {showMoreMenu && (
-                    <div className="absolute right-0 top-full z-50 mt-1 min-w-[260px] max-w-[calc(100vw-2rem)] whitespace-nowrap rounded-xl border border-border bg-background py-2 shadow-[0_0_15px_rgba(0,0,0,0.2)] dropdown-menu">
-                      <button
-                        type="button"
-                        onClick={handleDelete}
-                        className="flex w-full items-center gap-3 px-4 py-3 text-[15px] font-bold text-destructive transition-colors hover:bg-secondary/50"
-                      >
-                        <Trash2 className="h-5 w-5 flex-shrink-0" />
-                        削除
-                      </button>
-                    </div>
-                  )}
-                </div>
+    <Shell>
+      <PageHeader title="ポスト" />
+      <div className="px-4 py-3">
+        <div className="flex items-start justify-between mb-3">
+          <div className="flex gap-3">
+            <div className="relative flex flex-col items-center flex-shrink-0">
+              <Avatar
+                src={post.avatar_url}
+                alt={name}
+                c="h-10 w-10 rounded-full object-cover cursor-pointer"
+                go={home}
+              />
+              {comments.length > 0 && (
+                <div className="w-0.5 bg-muted-foreground/30 flex-1 mt-1 min-h-[calc(100%-44px)]" />
               )}
             </div>
+            <div>
+              <span
+                className="font-bold text-foreground hover:underline cursor-pointer flex items-center gap-1"
+                onClick={() => router.push(home)}
+              >
+                {name}
+                {post.is_verified === 1 && (
+                  <BadgeCheck className="h-[18px] w-[18px] text-[#1d9bf0] fill-[#1d9bf0]" />
+                )}
+              </span>
+              <p className="text-muted-foreground text-sm">@{username}</p>
+            </div>
           </div>
-
-          {showBody && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={copyLocationHandler(setCopied)}
+              className={ICON}
+              aria-label={tip}
+              title={tip}
+            >
+              {copied ? <Check className="h-5 w-5 text-primary" /> : <Link2 className="h-5 w-5" />}
+            </button>
+            {own && (
+              <div className="relative" ref={ref}>
+                <button
+                  type="button"
+                  onClick={() => setMenu(!menu)}
+                  className={ICON}
+                  aria-label="その他"
+                >
+                  <MoreHorizontal className="h-5 w-5" />
+                </button>
+                {menu && (
+                  <div className="absolute right-0 top-full z-50 mt-1 min-w-[260px] max-w-[calc(100vw-2rem)] whitespace-nowrap rounded-xl border border-border bg-background py-2 shadow-[0_0_15px_rgba(0,0,0,0.2)] dropdown-menu">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenu(false);
+                        deletePost(
+                          post.id,
+                          "このポストを削除しますか？",
+                          "削除に失敗しました",
+                          () => router.push("/home"),
+                        );
+                      }}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-[15px] font-bold text-destructive transition-colors hover:bg-secondary/50"
+                    >
+                      <Trash2 className="h-5 w-5 flex-shrink-0" />
+                      削除
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        {x.body && (
+          <>
             <p className="text-[17px] text-foreground whitespace-pre-wrap leading-relaxed mb-4 break-words">
-              <HashtagText content={xRef ? stripXStatusUrl(post.content, xRef) : post.content} />
+              <HashtagText content={x.text} />
             </p>
-          )}
-          {showBody && (
-            <TranslateText
-              text={xRef ? stripXStatusUrl(post.content, xRef) : post.content}
-              className="-mt-3 mb-4"
-            />
-          )}
-
-          {xRef && (
-            <div className="mb-4">
-              <XEmbed id={xRef.id} breakout={false} bare={mirrored} onState={setXEmbedState} />
-            </div>
-          )}
-
-          {post.poll && (
-            <div className="mb-4">
-              <PollDisplay poll={post.poll} onVote={handleVote} isVoting={isVoting} />
-            </div>
-          )}
-
-          {post.image_url && (!mirrored || xEmbedState !== "ok") && (
-            <div className="mb-4">
-              <MediaDisplay url={post.image_url} altTexts={post.image_alt} />
-            </div>
-          )}
-
-          {post.quoted_post && (
-            <div className="mb-4">
-              <QuotedPostCard quotedPost={post.quoted_post} showTimestamp={false} />
-            </div>
-          )}
-
-          <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 border-b border-border pb-3">
-            <span>{formatDate(post.created_at)}</span>
-            <span>·</span>
-            <span className="font-bold text-foreground">
-              {formatCount(post.views_count) || "0"}
-            </span>
-            <span>件の表示</span>
+            <TranslateText text={x.text} className="-mt-3 mb-4" />
+          </>
+        )}
+        {x.ref && (
+          <div className="mb-4">
+            <XEmbed id={x.ref.id} breakout={false} bare={x.bare} onState={x.onState} />
           </div>
-
-          <ActionButtons
-            postId={post.id}
-            content={post.content}
-            repliesCount={post.comments_count}
-            retweetsCount={retweetsCount}
-            likesCount={likesCount}
-            dislikesCount={dislikesCount}
-            viewsCount={post.views_count}
-            isLiked={isLiked}
-            isDisliked={isDisliked}
-            isRetweeted={isRetweeted}
-            isBookmarked={isBookmarked}
-            onLike={handleLike}
-            onDislike={handleDislike}
-            onRetweet={handleRetweet}
-            onBookmark={handleBookmark}
-            onQuote={() => setShowQuoteModal(true)}
-            onViewQuotes={() => router.push(`/post/${post.id}/quotes`)}
-            showViewQuotes
-            size="large"
-            position="top"
-            postAuthorName={post.display_name}
-          />
-
-          {replySetting !== "everyone" && (
-            <div className="bg-[#1d3a5c] rounded-2xl p-3 my-3">
-              <div className="flex items-start gap-3">
-                <div className="bg-[#1d9bf0] rounded-full p-2">
-                  <Users className="h-4 w-4 text-white" />
-                </div>
-                <div>
-                  <p className="font-bold text-white text-[15px]">返信できます</p>
-                  <p className="text-[#8b98a5] text-[13px]">
-                    {replySetting === "following"
-                      ? `@${post.username}さんがフォローしているか@ポストしたアカウントが返信できます`
-                      : `@${post.username}さんが@ポストしたアカウントのみ返信できます`}
-                  </p>
-                </div>
+        )}
+        {post.poll && (
+          <div className="mb-4">
+            <PollDisplay poll={post.poll} {...voting} />
+          </div>
+        )}
+        {post.image_url && x.media && (
+          <div className="mb-4">
+            <MediaDisplay url={post.image_url} alt={post.image_alt} />
+          </div>
+        )}
+        {post.quoted_post && (
+          <div className="mb-4">
+            <QuotedPostCard post={post.quoted_post} time={false} />
+          </div>
+        )}
+        <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 border-b border-border pb-3">
+          <span>{formatDate(post.created_at)}</span>
+          <span>·</span>
+          <span className="font-bold text-foreground">{formatCount(post.views_count) || "0"}</span>
+          <span>件の表示</span>
+        </div>
+        <PostBar
+          big
+          id={post.id}
+          name={name}
+          comments={post.comments_count}
+          retweets={retweets}
+          likes={likes}
+          views={post.views_count}
+        />
+        {rule !== "everyone" && (
+          <div className="bg-[#1d3a5c] rounded-2xl p-3 my-3">
+            <div className="flex items-start gap-3">
+              <div className="bg-[#1d9bf0] rounded-full p-2">
+                <Users className="h-4 w-4 text-white" />
+              </div>
+              <div>
+                <p className="font-bold text-white text-[15px]">返信できます</p>
+                <p className="text-[#8b98a5] text-[13px]">
+                  @{username}
+                  {rule === "following"
+                    ? "さんがフォローしているか@ポストしたアカウントが返信できます"
+                    : "さんが@ポストしたアカウントのみ返信できます"}
+                </p>
               </div>
             </div>
-          )}
-
-          <ReplyInput
-            inputRef={replyInputRef}
-            avatarUrl={currentUserAvatar}
-            value={replyText}
-            onChange={setReplyText}
-            onSubmit={handleSubmitReply}
-            isSubmitting={isSubmittingReply}
-          />
-
-          {comments.length > 0 && (
-            <div>
-              {comments.map((comment, index) => (
-                <CommentItem
-                  key={comment.id}
-                  comment={comment}
-                  postId={post.id}
-                  onLike={(cId, liked) => handleCommentLike(cId, liked, onCommentLikeSuccess)}
-                  onDislike={(cId, disliked) =>
-                    handleCommentDislike(cId, disliked, onCommentDislikeSuccess)
-                  }
-                  onRetweet={(cId, retweeted) =>
-                    handleCommentRetweet(cId, retweeted, onCommentRetweetSuccess)
-                  }
-                  onBookmark={(cId, bookmarked) =>
-                    handleCommentBookmark(cId, bookmarked, onCommentBookmarkSuccess)
-                  }
-                  showTopConnector={index === 0}
-                  currentUserId={currentUserId}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </main>
-
-      <RightSidebar />
-
-      <QuoteModal
-        isOpen={showQuoteModal}
-        onClose={() => setShowQuoteModal(false)}
-        onPostCreated={() => setShowQuoteModal(false)}
-        quotePost={{
-          id: post.id,
-          username: post.display_name,
-          handle: post.username,
-          content: post.content,
-          avatarUrl: post.avatar_url || undefined,
-          verified: post.is_verified === 1,
-          timestamp: parseDbDate(post.created_at),
-        }}
-      />
-
-      {showEditModal && post && (
-        <div
-          className="fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-4 pt-16"
-          onClick={() => setShowEditModal(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl bg-background p-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="mb-3 text-lg font-bold text-foreground">ポストを編集</h2>
-            <textarea
-              aria-label="ポストの内容を編集"
-              value={editText}
-              onChange={(e) => setEditText(e.target.value)}
-              rows={5}
-              className="w-full resize-none rounded-xl border border-border bg-background p-3 text-foreground outline-none focus:border-primary"
-            />
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowEditModal(false)}
-                className="rounded-full px-4 py-2 font-bold text-foreground hover:bg-secondary"
-              >
-                キャンセル
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveEdit}
-                disabled={!editText.trim() || editText.trim() === post.content.trim()}
-                className="rounded-full bg-primary px-4 py-2 font-bold text-white disabled:opacity-50"
-              >
-                保存
-              </button>
-            </div>
           </div>
-        </div>
-      )}
-
-      <EngagementModal
-        isOpen={showEngagementModal}
-        onClose={() => setShowEngagementModal(false)}
-        postId={parseInt(id)}
-        initialTab={engagementTab}
-      />
-    </div>
+        )}
+        <ReplyInput
+          ref={input}
+          avatar={avatar}
+          send={(content) =>
+            user
+              ? send(api + "/comments", { content }, "POST", {
+                  "Content-Type": "application/json",
+                  ...getAuthHeaders(),
+                })
+              : undefined
+          }
+          done={(c: Comment) => {
+            setComments((all) => [...all, c]);
+            setPost({ ...post, comments_count: post.comments_count + 1 });
+          }}
+        />
+        {comments.length > 0 && (
+          <div>
+            {comments.map((c, i) => (
+              <CommentItem
+                key={c.id}
+                c={c}
+                first={!i}
+                postId={post.id}
+                react={(k) => react(c, k)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </Shell>
   );
 }

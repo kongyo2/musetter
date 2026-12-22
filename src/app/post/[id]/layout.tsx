@@ -5,11 +5,11 @@ import { canInteractWithPost, getViewerIdFromCookies } from "@/lib/privacy";
 export const generateMetadata = metadataOf("投稿", "post", async (id) => {
   const v = await getViewerIdFromCookies(),
     p = one(
-      "SELECT p.content, p.image_url, p.is_published, u.display_name FROM posts p JOIN users u ON p.user_id = u.id WHERE p.id = ?",
+      "SELECT p.content, p.image_url, p.is_published, u.id author, u.display_name FROM posts p LEFT JOIN users u ON p.user_id = u.id WHERE p.id = ?",
       id,
     );
   if (p && !canInteractWithPost(v, id)) return { title: "投稿" };
-  if (!p || p.is_published === 0) return;
+  if (!p?.author || p.is_published === 0) return;
   const { content, image_url: image } = p,
     title = `${p.display_name ?? ""}さんの投稿`,
     description = content.length > 100 ? content.slice(0, 100) + "..." : content,

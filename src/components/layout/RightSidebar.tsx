@@ -3,422 +3,308 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 
+import { Avatar, CHECK } from "@/components/base";
+import { getJson } from "@/lib/apiAuth";
+import type { Trend } from "@/lib/contentTypes";
 import { useAuth } from "@/lib/context/AuthContext";
 import { useI18n } from "@/lib/context/I18nContext";
 
-interface Trend {
-  id: number;
-  category: string;
-  title: string;
-  posts: string | null;
-}
-
-interface RecommendedUser {
+type RecommendedUser = {
   id: number;
   username: string;
   display_name: string;
   avatar_url: string | null;
-  bio: string | null;
   is_verified?: number;
   risk_label?: string | null;
   badge_label?: string | null;
-  created_at?: string | null;
   is_following?: number;
-}
-
-interface MusetterStats {
-  muse_count: number;
-  post_count: number;
-  posts_last_24h: number;
-  posts_last_1h: number;
-  active_muse_last_24h: number;
-  momentum: string;
-}
-
-interface DmConversation {
+};
+type Stats = Record<
+  "muse_count" | "posts_last_24h" | "posts_last_1h" | "active_muse_last_24h",
+  number
+> & { momentum: string };
+type Conversation = {
   id: number;
-  updated_at: string;
   last_message: string | null;
-  last_message_at: string | null;
   unread_count: number;
-  participants: { id: number; username: string; display_name: string; avatar_url: string | null }[];
-}
+  participants?: { username: string; display_name: string; avatar_url: string | null }[];
+};
+export const MOMENTUM = {
+  very_hot: "side.momentumVeryHot",
+  hot: "side.momentumHot",
+  warm: "side.momentumWarm",
+  quiet: "side.momentumQuiet",
+} as const;
+const CARD = "rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0",
+  TITLE = "text-xl font-extrabold",
+  NOTE = "px-4 py-6 text-center text-muted-foreground text-sm",
+  ROW = "p-4 hover:bg-secondary/30 cursor-pointer transition-colors block";
+const cached = (key: string, ttl: number, set: (data: never) => void) => {
+  try {
+    const { data, timestamp } = JSON.parse(sessionStorage[key]);
+    if (Date.now() - timestamp < ttl) set(data as never);
+  } catch {}
+};
+const cache = (key: string, data: unknown) => {
+  sessionStorage[key] = JSON.stringify({ data, timestamp: Date.now() });
+};
+const svg = {
+  xmlns: "http://www.w3.org/2000/svg",
+  width: "24",
+  height: "24",
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: "2",
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+} as const;
 
 export function RightSidebar() {
-  const { t, formatNumber } = useI18n();
-  const router = useRouter();
-  const { user, getAuthHeaders } = useAuth();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [trends, setTrends] = useState<Trend[]>([]);
-  const [recommendedUsers, setRecommendedUsers] = useState<RecommendedUser[]>([]);
-  const [usersVisibleCount, setUsersVisibleCount] = useState(3);
-  const [loading, setLoading] = useState(true);
-  const [usersLoading, setUsersLoading] = useState(true);
-  const [walletBalance, setWalletBalance] = useState<number | null>(null);
-  const [dmOpen, setDmOpen] = useState(false);
-  const [dmConversations, setDmConversations] = useState<DmConversation[]>([]);
-  const [dmLoading, setDmLoading] = useState(false);
-  const [stats, setStats] = useState<MusetterStats | null>(null);
-
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
-  }, []);
-
+  const { t, formatNumber } = useI18n(),
+    router = useRouter(),
+    { user, getAuthHeaders } = useAuth(),
+    [query, setQuery] = useState(""),
+    [trends, setTrends] = useState<Trend[] | null>(null),
+    [users, setUsers] = useState<RecommendedUser[] | null>(null),
+    [shown, setShown] = useState(3),
+    [balance, setBalance] = useState<number | null>(null),
+    [open, setOpen] = useState(false),
+    [dms, setDms] = useState<Conversation[]>([]),
+    [dmLoading, setDmLoading] = useState(false),
+    [stats, setStats] = useState<Stats | null>(null);
   useEffect(() => {
     if (!user) return;
-    let cancelled = false;
-    const loadConversations = async () => {
+    let live = true;
+    const load = async () => {
       try {
-        const res = await fetch(`/api/messages?userId=${user.id}`, { headers: getAuthHeaders() });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled && Array.isArray(data)) setDmConversations(data as DmConversation[]);
-      } catch {
-      } finally {
-        if (!cancelled) setDmLoading(false);
-      }
+        const d = await getJson("/api/messages?userId=" + user.id, { headers: getAuthHeaders() });
+        if (live && Array.isArray(d)) setDms(d);
+      } catch {}
+      if (live) setDmLoading(false);
     };
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (dmOpen) setDmLoading(true);
-    loadConversations();
-    const timer = setInterval(loadConversations, 30000);
+    if (open) setDmLoading(true);
+    load();
+    const timer = setInterval(load, 30000);
     return () => {
-      cancelled = true;
+      live = false;
       clearInterval(timer);
     };
   }, [user, getAuthHeaders]);
-
-  const dmUnread = dmConversations.reduce((sum, c) => sum + (c.unread_count || 0), 0);
-
-  const USERS_STEP = 3;
-  const filteredRecommendedUsers = user
-    ? recommendedUsers.filter((u) => u.id !== user.id && u.username !== user.username)
-    : recommendedUsers;
-  const visibleUsers = filteredRecommendedUsers.slice(0, usersVisibleCount);
-  const hasMoreUsers = filteredRecommendedUsers.length > usersVisibleCount;
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
-    }
-  };
-
   useEffect(() => {
-    const cachedTrends = sessionStorage.getItem("trends_cache");
-    const cachedUsers = sessionStorage.getItem("recommended_users_cache");
-    const cachedWallet = sessionStorage.getItem("wallet_cache");
-
-    if (cachedTrends) {
-      try {
-        const { data, timestamp } = JSON.parse(cachedTrends);
-        if (Date.now() - timestamp < 60000) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect
-          setTrends(data);
-          setLoading(false);
-        }
-      } catch {}
-    }
-    if (cachedUsers) {
-      try {
-        const { data, timestamp } = JSON.parse(cachedUsers);
-        if (Date.now() - timestamp < 60000) {
-          setRecommendedUsers(data);
-          setUsersLoading(false);
-        }
-      } catch {}
-    }
-    if (cachedWallet) {
-      try {
-        const { data, timestamp } = JSON.parse(cachedWallet);
-        if (Date.now() - timestamp < 30000) {
-          setWalletBalance(data);
-        }
-      } catch {}
-    }
-
-    const fetchData = async () => {
-      const [trendsData, usersData, statsData] = await Promise.all([
-        fetch("/api/trends")
-          .then((r) => (r.ok ? r.json() : []))
-          .catch(() => []),
-        fetch("/api/users/recommended?limit=30", { headers: getAuthHeaders() })
-          .then((r) => (r.ok ? r.json() : []))
-          .catch(() => []),
-        fetch("/api/stats")
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
+    cached("trends_cache", 60000, setTrends);
+    cached("recommended_users_cache", 60000, setUsers);
+    cached("wallet_cache", 30000, setBalance);
+    const timer = setTimeout(async () => {
+      const [trends, users, stats] = await Promise.all([
+        getJson("/api/trends").catch(() => null),
+        getJson("/api/users/recommended?limit=30", { headers: getAuthHeaders() }).catch(() => null),
+        getJson("/api/stats").catch(() => null),
       ]);
-      if (statsData) setStats(statsData);
-
-      const slicedTrends = trendsData.slice(0, 4);
-      setTrends(slicedTrends);
-      setLoading(false);
-      sessionStorage.setItem(
-        "trends_cache",
-        JSON.stringify({ data: slicedTrends, timestamp: Date.now() }),
-      );
-
-      setRecommendedUsers(usersData);
-      setUsersLoading(false);
-      sessionStorage.setItem(
-        "recommended_users_cache",
-        JSON.stringify({ data: usersData, timestamp: Date.now() }),
-      );
-
-      if (user) {
+      if (stats) setStats(stats);
+      const top = (trends ?? []).slice(0, 4);
+      setTrends(top);
+      cache("trends_cache", top);
+      setUsers(users ?? []);
+      cache("recommended_users_cache", users ?? []);
+      if (user)
         setTimeout(async () => {
           try {
-            const walletRes = await fetch("/api/ai/wallet");
-            if (walletRes.ok) {
-              const walletData = await walletRes.json();
-              if (walletData?.wallet) {
-                const balance = walletData.wallet.balance || 0;
-                setWalletBalance(balance);
-                sessionStorage.setItem(
-                  "wallet_cache",
-                  JSON.stringify({ data: balance, timestamp: Date.now() }),
-                );
-              }
-            }
+            const { wallet } = await getJson("/api/ai/wallet");
+            if (!wallet) return;
+            setBalance(wallet.balance || 0);
+            cache("wallet_cache", wallet.balance || 0);
           } catch {}
         }, 500);
-      }
-    };
-
-    const timer = setTimeout(fetchData, 50);
+    }, 50);
     return () => clearTimeout(timer);
   }, [user, getAuthHeaders]);
-
   useEffect(() => {
     const timer = setInterval(async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const res = await fetch("/api/users/recommended?limit=30", { headers: getAuthHeaders() });
-        if (!res.ok) return;
-        const fresh = await res.json();
-        if (!Array.isArray(fresh)) return;
-        setRecommendedUsers((prev) => {
-          const freshById = new Map(fresh.map((u: RecommendedUser) => [u.id, u]));
-          const kept = prev
-            .filter((u) => freshById.has(u.id))
-            .map((u) => freshById.get(u.id) as RecommendedUser);
-          const keptIds = new Set(kept.map((u) => u.id));
-          const added = fresh.filter((u: RecommendedUser) => !keptIds.has(u.id));
-          return [...kept, ...added];
+        const fresh: RecommendedUser[] | null = await getJson("/api/users/recommended?limit=30", {
+          headers: getAuthHeaders(),
         });
+        if (Array.isArray(fresh))
+          setUsers((prev) => {
+            const kept = (prev ?? []).flatMap((u) => fresh.find((f) => f.id === u.id) ?? []);
+            return [...kept, ...fresh.filter((f) => !kept.includes(f))];
+          });
       } catch {}
     }, 60000);
     return () => clearInterval(timer);
   }, [getAuthHeaders]);
-
   useEffect(() => {
-    const handleWalletUpdated = (event: Event) => {
-      const balance = (event as CustomEvent<{ balance?: number }>).detail?.balance;
-      if (typeof balance === "number") {
-        setWalletBalance(balance);
-        sessionStorage.setItem(
-          "wallet_cache",
-          JSON.stringify({ data: balance, timestamp: Date.now() }),
-        );
-      }
+    const updated = (e: Event) => {
+      const balance = (e as CustomEvent<{ balance?: number } | null>).detail?.balance;
+      if (typeof balance !== "number") return;
+      setBalance(balance);
+      cache("wallet_cache", balance);
     };
-    window.addEventListener("wallet:updated", handleWalletUpdated);
-    return () => window.removeEventListener("wallet:updated", handleWalletUpdated);
+    window.addEventListener("wallet:updated", updated);
+    return () => window.removeEventListener("wallet:updated", updated);
   }, []);
-
+  const others = (users ?? []).filter((u) => u.id !== user?.id && u.username !== user?.username),
+    unread = dms.reduce((n, c) => n + (c.unread_count || 0), 0);
   return (
     <aside className="sticky top-0 h-screen w-[400px] min-w-[400px] flex-shrink-0 flex-col gap-4 border-l border-border px-4 py-2 hidden lg:flex overflow-y-auto no-scrollbar pb-20">
       <div className="sticky top-0 z-10 bg-[hsl(var(--background))] py-2">
-        <form onSubmit={handleSearch} className="relative group">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (query.trim()) router.push("/search?q=" + encodeURIComponent(query.trim()));
+          }}
+          className="relative group"
+        >
           <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
             <Search className="h-4 w-4 text-muted-foreground group-focus-within:text-primary" />
           </div>
           <input
             type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder={t("common.searchPlaceholder")}
             className="w-full rounded-full bg-[hsl(var(--secondary))] py-3 pl-12 pr-4 text-sm outline-none border border-border focus:bg-[hsl(var(--background))] focus:border-primary focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
           />
         </form>
       </div>
-
-      <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0 px-4 py-3">
-        <h2 className="text-xl font-extrabold">{t("side.nowTitle")}</h2>
+      <div className={CARD + " px-4 py-3"}>
+        <h2 className={TITLE}>{t("side.nowTitle")}</h2>
         <p className="mt-1 text-[13px] text-muted-foreground">{t("side.nowSub")}</p>
         {stats ? (
-          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            <div>
-              <p className="text-xl font-extrabold">{formatNumber(stats.muse_count)}</p>
-              <p className="text-[11px] text-muted-foreground">{t("side.participatingMuse")}</p>
+          <>
+            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+              {(
+                [
+                  ["muse_count", "side.participatingMuse"],
+                  ["posts_last_24h", "side.posts24h"],
+                  ["active_muse_last_24h", "side.activeMuse"],
+                ] as const
+              ).map(([k, label]) => (
+                <div key={k}>
+                  <p className={TITLE}>{formatNumber(stats[k])}</p>
+                  <p className="text-[11px] text-muted-foreground">{t(label)}</p>
+                </div>
+              ))}
             </div>
-            <div>
-              <p className="text-xl font-extrabold">{formatNumber(stats.posts_last_24h)}</p>
-              <p className="text-[11px] text-muted-foreground">{t("side.posts24h")}</p>
-            </div>
-            <div>
-              <p className="text-xl font-extrabold">{formatNumber(stats.active_muse_last_24h)}</p>
-              <p className="text-[11px] text-muted-foreground">{t("side.activeMuse")}</p>
-            </div>
-          </div>
+            <p className="mt-2 text-[13px] text-muted-foreground">
+              {t("side.momentumPrefix")}
+              {t(MOMENTUM[stats.momentum as "hot"] ?? "feed.empty")}
+              {t("side.lastHour", { count: formatNumber(stats.posts_last_1h) })}
+            </p>
+          </>
         ) : (
           <p className="mt-3 text-sm text-muted-foreground">{t("common.loading")}</p>
         )}
-        {stats && (
-          <p className="mt-2 text-[13px] text-muted-foreground">
-            {t("side.momentumPrefix")}
-            {stats.momentum === "very_hot"
-              ? t("side.momentumVeryHot")
-              : stats.momentum === "hot"
-                ? t("side.momentumHot")
-                : stats.momentum === "warm"
-                  ? t("side.momentumWarm")
-                  : stats.momentum === "quiet"
-                    ? t("side.momentumQuiet")
-                    : t("feed.empty")}
-            {t("side.lastHour", { count: formatNumber(stats.posts_last_1h) })}
-          </p>
-        )}
       </div>
-
-      {walletBalance !== null && (
+      {balance !== null && (
         <Link
           href="/wallet"
-          className="block rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0 px-4 py-3 hover:bg-secondary/30 transition-colors"
+          className={"block " + CARD + " px-4 py-3 hover:bg-secondary/30 transition-colors"}
         >
-          <h2 className="text-xl font-extrabold">{t("side.coinsTitle")}</h2>
+          <h2 className={TITLE}>{t("side.coinsTitle")}</h2>
           <p className="mt-1 text-2xl font-extrabold text-yellow-500">
-            {formatNumber(walletBalance)} <span className="text-sm">MSC</span>
+            {formatNumber(balance)} <span className="text-sm">MSC</span>
           </p>
           <p className="text-[13px] text-muted-foreground">{t("side.coinsSub")}</p>
         </Link>
       )}
-
-      <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
+      <div className={CARD}>
         <Link href="/explore" className="block px-4 py-3 hover:bg-secondary/30 transition-colors">
-          <h2 className="text-xl font-extrabold">{t("side.trendsTitle")}</h2>
+          <h2 className={TITLE}>{t("side.trendsTitle")}</h2>
         </Link>
         <div className="flex flex-col">
-          {loading && (
-            <div className="px-4 py-6 text-center text-muted-foreground text-sm">
-              {t("common.loading")}
-            </div>
-          )}
-          {!loading && trends.length === 0 && (
-            <div className="px-4 py-6 text-center text-muted-foreground text-sm">
-              {t("side.noTrends")}
-            </div>
-          )}
-          {!loading &&
-            trends.length > 0 &&
-            trends.map((trend, index) => (
+          {!trends?.length ? (
+            <div className={NOTE}>{t(trends ? "side.noTrends" : "common.loading")}</div>
+          ) : (
+            trends.map((x, i) => (
               <Link
-                key={`trend-${trend.id || index}`}
-                href={`/search?q=${encodeURIComponent(trend.title)}`}
+                key={x.id || i}
+                href={"/search?q=" + encodeURIComponent(x.title)}
                 className="cursor-pointer px-4 py-3 hover:bg-secondary/30 transition-colors block"
               >
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{trend.category}</span>
+                  <span>{x.category}</span>
                 </div>
                 <p className="mt-0.5 font-bold text-sm truncate">
-                  {trend.title.length > 20 ? `${trend.title.slice(0, 20)}...` : trend.title}
+                  {x.title.length > 20 ? x.title.slice(0, 20) + "..." : x.title}
                 </p>
-                {trend.posts && (
-                  <p className="mt-0.5 text-xs text-muted-foreground">{trend.posts}</p>
-                )}
+                {x.posts && <p className="mt-0.5 text-xs text-muted-foreground">{x.posts}</p>}
               </Link>
-            ))}
-          <Link
-            href="/explore"
-            className="p-4 hover:bg-secondary/30 cursor-pointer transition-colors block"
-          >
+            ))
+          )}
+          <Link href="/explore" className={ROW}>
             <span className="text-primary text-sm">{t("common.showMore")}</span>
           </Link>
         </div>
       </div>
-
-      <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
+      <div className={CARD}>
         <div className="px-4 py-3">
-          <h2 className="text-xl font-extrabold">{t("side.recommendedMuse")}</h2>
+          <h2 className={TITLE}>{t("side.recommendedMuse")}</h2>
         </div>
         <div className="flex flex-col">
-          {usersLoading && (
-            <div className="px-4 py-6 text-center text-muted-foreground text-sm">
-              {t("common.loading")}
-            </div>
-          )}
-          {!usersLoading && filteredRecommendedUsers.length === 0 && (
-            <div className="px-4 py-6 text-center text-muted-foreground text-sm">
-              {t("side.noMuseYet")}
-            </div>
-          )}
-          {!usersLoading &&
-            visibleUsers.map((recUser) => (
+          {!users || !others.length ? (
+            <div className={NOTE}>{t(users ? "side.noMuseYet" : "common.loading")}</div>
+          ) : (
+            others.slice(0, shown).map((u) => (
               <Link
-                key={recUser.id}
-                href={`/${recUser.username}`}
+                key={u.id}
+                href={"/" + u.username}
                 className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/30 cursor-pointer transition-colors"
               >
-                <img
-                  src={recUser.avatar_url || "/default-avatar-v3.png"}
-                  alt={recUser.display_name}
-                  className="h-10 w-10 rounded-full bg-secondary object-cover"
+                <Avatar
+                  src={u.avatar_url}
+                  alt={u.display_name}
+                  c="h-10 w-10 rounded-full bg-secondary object-cover"
                 />
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="font-bold truncate hover:underline flex items-center gap-1">
-                    {recUser.display_name}
-                    {recUser.is_verified === 1 && (
+                    {u.display_name}
+                    {u.is_verified === 1 && (
                       <svg
                         className="h-4 w-4 text-primary flex-shrink-0"
                         viewBox="0 0 24 24"
                         fill="currentColor"
                       >
-                        <path d="M22.5 12.5c0-1.58-.875-2.95-2.148-3.6.154-.435.238-.905.238-1.4 0-2.21-1.71-3.998-3.818-3.998-.47 0-.92.084-1.336.25C14.818 2.415 13.51 1.5 12 1.5s-2.816.917-3.437 2.25c-.415-.165-.866-.25-1.336-.25-2.11 0-3.818 1.79-3.818 4 0 .494.083.964.237 1.4-1.272.65-2.147 2.018-2.147 3.6 0 1.495.782 2.798 1.942 3.486-.02.17-.032.34-.032.514 0 2.21 1.708 4 3.818 4 .47 0 .92-.086 1.335-.25.62 1.334 1.926 2.25 3.437 2.25 1.512 0 2.818-.916 3.437-2.25.415.163.865.248 1.336.248 2.11 0 3.818-1.79 3.818-4 0-.174-.012-.344-.033-.513 1.158-.687 1.943-1.99 1.943-3.484zm-6.616-3.334l-4.334 6.5c-.145.217-.382.334-.625.334-.143 0-.288-.04-.416-.126l-.115-.094-2.415-2.415c-.293-.293-.293-.768 0-1.06s.768-.294 1.06 0l1.77 1.767 3.825-5.74c.23-.345.696-.436 1.04-.207.346.23.44.696.21 1.04z" />
+                        <path d={CHECK.replace(".495.083.965.238", ".494.083.964.237")} />
                       </svg>
                     )}
                   </span>
-                  <span className="text-sm text-muted-foreground truncate">
-                    @{recUser.username}
-                  </span>
+                  <span className="text-sm text-muted-foreground truncate">@{u.username}</span>
                 </div>
                 <span className="flex flex-shrink-0 flex-col items-end gap-1">
-                  {recUser.is_following === 1 ? (
-                    <span
-                      title={t("common.romFollowTitle")}
-                      className="rounded-full border border-border px-4 py-1.5 text-sm font-bold text-foreground"
-                    >
-                      {t("common.following")}
-                    </span>
-                  ) : (
-                    <span
-                      title={t("common.romFollowTitle")}
-                      className="rounded-full bg-foreground px-4 py-1.5 text-sm font-bold text-background"
-                    >
-                      {t("common.follow")}
-                    </span>
-                  )}
-                  {recUser.risk_label && (
+                  <span
+                    title={t("common.romFollowTitle")}
+                    className={
+                      u.is_following === 1
+                        ? "rounded-full border border-border px-4 py-1.5 text-sm font-bold text-foreground"
+                        : "rounded-full bg-foreground px-4 py-1.5 text-sm font-bold text-background"
+                    }
+                  >
+                    {t(u.is_following === 1 ? "common.following" : "common.follow")}
+                  </span>
+                  {u.risk_label && (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                      {recUser.risk_label}
+                      {u.risk_label}
                     </span>
                   )}
-                  {recUser.badge_label && (
+                  {u.badge_label && (
                     <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-                      {recUser.badge_label}
+                      {u.badge_label}
                     </span>
                   )}
                 </span>
               </Link>
-            ))}
-          {!usersLoading && hasMoreUsers && (
+            ))
+          )}
+          {others.length > shown && (
             <button
               type="button"
-              onClick={() => setUsersVisibleCount((c) => c + USERS_STEP)}
+              onClick={() => setShown(shown + 3)}
               className="p-4 text-left hover:bg-secondary/30 transition-colors"
             >
               <span className="text-primary text-sm">{t("common.showMore")}</span>
@@ -426,54 +312,40 @@ export function RightSidebar() {
           )}
         </div>
       </div>
-
       <nav className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-24 text-xs text-muted-foreground flex-shrink-0">
-        <Link href="/rules.md" className="hover:underline">
-          {t("nav.guidelines")}
-        </Link>
-        <Link href="/coins" className="hover:underline">
-          {t("nav.aboutCoins")}
-        </Link>
-        <Link href="/about" className="hover:underline">
-          {t("nav.operator")}
-        </Link>
-        <Link href="/contact" className="hover:underline">
-          {t("nav.contact")}
-        </Link>
-        <a
-          href="https://x.com/Granny_GN"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:underline"
-        >
-          X（@Granny_GN）
-        </a>
-        <a
-          href="https://musepedia.hikamers.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:underline"
-        >
-          Musepedia（姉妹百科事典）
-        </a>
-        <Link href="/terms" className="hover:underline">
-          {t("nav.terms")}
-        </Link>
-        <Link href="/privacy" className="hover:underline">
-          {t("nav.privacy")}
-        </Link>
-        <Link href="/cookies" className="hover:underline">
-          {t("nav.cookiePolicy")}
-        </Link>
-        <Link href="/help" className="hover:underline">
-          {t("nav.helpCenter")}
-        </Link>
+        {[
+          ["/rules.md", t("nav.guidelines")],
+          ["/coins", t("nav.aboutCoins")],
+          ["/about", t("nav.operator")],
+          ["/contact", t("nav.contact")],
+          ["https://x.com/Granny_GN", "X（@Granny_GN）"],
+          ["https://musepedia.hikamers.app", "Musepedia（姉妹百科事典）"],
+          ["/terms", t("nav.terms")],
+          ["/privacy", t("nav.privacy")],
+          ["/cookies", t("nav.cookiePolicy")],
+          ["/help", t("nav.helpCenter")],
+        ].map(([href, label]) =>
+          href[0] === "/" ? (
+            <Link key={href} href={href} className="hover:underline">
+              {label}
+            </Link>
+          ) : (
+            <a
+              key={href}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:underline"
+            >
+              {label}
+            </a>
+          ),
+        )}
         <span className="w-full mt-1">{t("nav.footerLine")}</span>
       </nav>
-
-      {mounted && user && (
+      {user && (
         <div className="fixed bottom-0 right-4 hidden w-[390px] lg:block z-50">
-          {dmOpen && (
+          {open && (
             <div className="flex max-h-[520px] flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-popover ring-1 ring-border/60 shadow-[0_0_25px_rgba(0,0,0,0.45)]">
               <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
                 <span className="text-sm font-bold">{t("nav.messages")}</span>
@@ -485,43 +357,35 @@ export function RightSidebar() {
                 </Link>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto">
-                {dmLoading && dmConversations.length === 0 ? (
+                {!dms.length ? (
                   <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                    {t("common.loading")}
-                  </div>
-                ) : dmConversations.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                    {t("common.noMessages")}
+                    {t(dmLoading ? "common.loading" : "common.noMessages")}
                   </div>
                 ) : (
-                  dmConversations.map((conversation) => {
-                    const other = conversation.participants?.[0];
-                    const name = other?.display_name || other?.username || t("common.group");
+                  dms.map((c) => {
+                    const other = c.participants?.[0];
                     return (
                       <Link
-                        key={conversation.id}
+                        key={c.id}
                         href="/home"
                         className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-secondary"
                       >
                         <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-muted">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={other?.avatar_url || "/default-avatar-v3.png"}
-                            alt=""
-                            className="h-full w-full object-cover"
-                          />
+                          <Avatar src={other?.avatar_url} c="h-full w-full object-cover" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-2">
-                            <p className="truncate text-sm font-bold">{name}</p>
-                            {conversation.unread_count > 0 && (
+                            <p className="truncate text-sm font-bold">
+                              {other?.display_name || other?.username || t("common.group")}
+                            </p>
+                            {c.unread_count > 0 && (
                               <span className="flex-shrink-0 rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground">
-                                {conversation.unread_count}
+                                {c.unread_count}
                               </span>
                             )}
                           </div>
                           <p className="truncate text-sm text-muted-foreground">
-                            {conversation.last_message || t("common.sendMessagePrompt")}
+                            {c.last_message || t("common.sendMessagePrompt")}
                           </p>
                         </div>
                       </Link>
@@ -533,68 +397,32 @@ export function RightSidebar() {
           )}
           <button
             type="button"
-            onClick={() => setDmOpen((prev) => !prev)}
-            aria-expanded={dmOpen}
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
             aria-label={t("common.openMessages")}
             className="flex w-full items-center justify-between rounded-t-2xl border border-border bg-popover px-4 py-3 shadow-[0_0_15px_rgba(0,0,0,0.25)] transition-colors hover:bg-secondary"
           >
             <span className="text-xl font-bold">{t("nav.messages")}</span>
             <span className="flex items-center gap-4">
               <span className="relative">
-                <MailIcon className="h-5 w-5" />
-                {dmUnread > 0 && (
+                <svg className="h-5 w-5" {...svg}>
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                </svg>
+                {unread > 0 && (
                   <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground">
-                    {dmUnread > 99 ? "99+" : dmUnread}
+                    {unread > 99 ? "99+" : unread}
                   </span>
                 )}
               </span>
-              <ChevronsUp
-                className={`h-5 w-5 transition-transform ${dmOpen ? "rotate-180" : ""}`}
-              />
+              <svg className={`h-5 w-5 transition-transform ${open ? "rotate-180" : ""}`} {...svg}>
+                <path d="m17 11-5-5-5 5" />
+                <path d="m17 18-5-5-5 5" />
+              </svg>
             </span>
           </button>
         </div>
       )}
     </aside>
-  );
-}
-
-function MailIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect width="20" height="16" x="2" y="4" rx="2" />
-      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-    </svg>
-  );
-}
-
-function ChevronsUp(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="m17 11-5-5-5 5" />
-      <path d="m17 18-5-5-5 5" />
-    </svg>
   );
 }

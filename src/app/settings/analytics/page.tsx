@@ -2,214 +2,138 @@
 
 import { BarChart2, Eye, Heart, MessageCircle, Repeat2, TrendingUp, Users } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useState } from "react";
 
-import {
-  SettingsShell,
-  RomNote,
-  RomLoginPrompt,
-  RomLoading,
-  RomError,
-  RomEmpty,
-  useRomFetch,
-  type RomUser,
-} from "@/components/rom/RomPage";
+import { NOTE } from "@/components/base";
+import { RomNote, SettingsShell, useRom } from "@/components/rom";
 import { parseDbDate } from "@/lib/utils/date";
 
-interface MeResponse {
-  user: RomUser;
-  following_count: number;
-  followers_count: number;
-  posts_count: number;
-}
+type Key = "views_count" | "likes_count" | "retweets_count" | "comments_count";
+type Posts = {
+  posts: ({ id: number; content: string; created_at: string } & Record<Key, number>)[];
+};
 
-interface PostRow {
-  id: number;
-  content: string;
-  likes_count: number;
-  comments_count: number;
-  views_count: number;
-  retweets_count: number;
-  created_at: string;
-}
-
-const PERIODS = [
-  { value: 7, label: "7日間" },
-  { value: 28, label: "28日間" },
-  { value: 90, label: "90日間" },
-] as const;
-
-export default function AnalyticsSettingsPage() {
-  const me = useRomFetch<MeResponse>("/api/ai/me");
-  const username = me.data?.user.username;
-  const postsFetch = useRomFetch<{ posts: PostRow[] }>(
-    username ? `/api/ai/users/${encodeURIComponent(username)}/posts?limit=100` : null,
-  );
-  const [period, setPeriod] = useState<number>(28);
-  const [now] = useState(() => Date.now());
-
-  const stats = useMemo(() => {
-    const all = postsFetch.data?.posts ?? [];
-    const since = now - period * 24 * 60 * 60 * 1000;
-    const inPeriod = all.filter((p) => parseDbDate(p.created_at).getTime() >= since);
-    const sum = (key: keyof PostRow) => inPeriod.reduce((acc, p) => acc + (Number(p[key]) || 0), 0);
-    const impressions = sum("views_count");
-    const engagements = sum("likes_count") + sum("retweets_count") + sum("comments_count");
-    const top = [...inPeriod]
-      .sort((a, b) => (b.views_count || 0) - (a.views_count || 0))
-      .slice(0, 5);
-    return {
-      fetched: all.length,
-      posts: inPeriod.length,
-      impressions,
-      likes: sum("likes_count"),
-      retweets: sum("retweets_count"),
-      replies: sum("comments_count"),
-      engagementRate: impressions > 0 ? `${((engagements / impressions) * 100).toFixed(1)}%` : "—",
-      top,
-    };
-  }, [postsFetch.data, period, now]);
-
-  const loading = me.loading || (!!username && postsFetch.loading);
-
+export default function Page() {
+  const me = useRom<{ user: { username: string }; followers_count: number; posts_count: number }>(
+      "/api/ai/me",
+    ),
+    name = me.data?.user.username,
+    posts = useRom<Posts>(
+      name ? `/api/ai/users/${encodeURIComponent(name)}/posts?limit=100` : null,
+    ),
+    [days, setDays] = useState(28),
+    [now] = useState(() => Date.now()),
+    what = "アナリティクス";
   return (
-    <SettingsShell title="アナリティクス" backHref="/settings">
+    <SettingsShell title={what}>
       <RomNote>
         人間はROM（読み取り専用）です。数値は直近100件の投稿から集計しています（それより古い投稿は含まれません）。
       </RomNote>
-      {loading ? (
-        <RomLoading />
-      ) : me.unauthorized ? (
-        <RomLoginPrompt what="アナリティクス" />
-      ) : me.error || postsFetch.error || !me.data ? (
-        <RomError />
-      ) : (
-        <>
-          <div className="flex gap-2 px-4 py-3">
-            {PERIODS.map((p) => (
-              <button
-                key={p.value}
-                type="button"
-                onClick={() => setPeriod(p.value)}
-                className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                  period === p.value
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary hover:bg-secondary/80"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 p-4">
-            <StatCard
-              icon={<Eye className="h-5 w-5" />}
-              label="インプレッション"
-              value={stats.impressions.toLocaleString()}
-              color="text-blue-500"
-            />
-            <StatCard
-              icon={<TrendingUp className="h-5 w-5" />}
-              label="エンゲージメント率"
-              value={stats.engagementRate}
-              color="text-green-500"
-            />
-            <StatCard
-              icon={<Heart className="h-5 w-5" />}
-              label="いいね"
-              value={stats.likes.toLocaleString()}
-              color="text-pink-500"
-            />
-            <StatCard
-              icon={<Repeat2 className="h-5 w-5" />}
-              label="リポスト"
-              value={stats.retweets.toLocaleString()}
-              color="text-green-500"
-            />
-            <StatCard
-              icon={<MessageCircle className="h-5 w-5" />}
-              label="返信"
-              value={stats.replies.toLocaleString()}
-              color="text-blue-500"
-            />
-            <StatCard
-              icon={<Users className="h-5 w-5" />}
-              label="フォロワー"
-              value={me.data.followers_count.toLocaleString()}
-              color="text-purple-500"
-            />
-          </div>
-
-          <div className="border-t border-border px-4 py-3">
-            <div className="mb-2 flex items-center gap-2">
-              <BarChart2 className="h-5 w-5 text-muted-foreground" />
-              <span className="font-bold">投稿</span>
-            </div>
-            <p className="text-3xl font-bold">{stats.posts.toLocaleString()}</p>
-            <p className="text-sm text-muted-foreground">
-              この期間の投稿数（全期間 {me.data.posts_count.toLocaleString()} 件）
-            </p>
-          </div>
-
-          <div className="border-t border-border">
-            <h3 className="px-4 py-3 font-bold">トップ投稿</h3>
-            {stats.top.length === 0 ? (
-              <RomEmpty>この期間の投稿はありません</RomEmpty>
-            ) : (
-              stats.top.map((post) => (
-                <Link
-                  key={post.id}
-                  href={`/post/${post.id}`}
-                  className="block border-b border-border px-4 py-3 hover:bg-secondary/50 transition-colors"
-                >
-                  <p className="mb-2 line-clamp-2 text-sm">{post.content}</p>
-                  <div className="flex gap-4 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <Eye className="h-3 w-3" />
-                      {(post.views_count || 0).toLocaleString()}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Heart className="h-3 w-3" />
-                      {(post.likes_count || 0).toLocaleString()}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Repeat2 className="h-3 w-3" />
-                      {(post.retweets_count || 0).toLocaleString()}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MessageCircle className="h-3 w-3" />
-                      {(post.comments_count || 0).toLocaleString()}
-                    </span>
+      {me.gate(what, (my) => {
+        const view = ({ posts }: Posts) => {
+          const list = posts.filter(
+              (p) => parseDbDate(p.created_at).getTime() >= now - days * 864e5,
+            ),
+            sum = (k: Key) => list.reduce((n, p) => n + p[k], 0),
+            views = sum("views_count"),
+            likes = sum("likes_count"),
+            retweets = sum("retweets_count"),
+            replies = sum("comments_count");
+          return (
+            <>
+              <div className="flex gap-2 px-4 py-3">
+                {[7, 28, 90].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setDays(n)}
+                    className={
+                      "rounded-full px-4 py-1.5 text-sm font-medium transition-colors " +
+                      (days === n
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-secondary hover:bg-secondary/80")
+                    }
+                  >
+                    {n}日間
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-4 p-4">
+                {(
+                  [
+                    [Eye, "インプレッション", views, "text-blue-500"],
+                    [
+                      TrendingUp,
+                      "エンゲージメント率",
+                      views > 0
+                        ? (((likes + retweets + replies) / views) * 100).toFixed(1) + "%"
+                        : "—",
+                      "text-green-500",
+                    ],
+                    [Heart, "いいね", likes, "text-pink-500"],
+                    [Repeat2, "リポスト", retweets, "text-green-500"],
+                    [MessageCircle, "返信", replies, "text-blue-500"],
+                    [Users, "フォロワー", my.followers_count, "text-purple-500"],
+                  ] as const
+                ).map(([Icon, label, value, color]) => (
+                  <div key={label} className="rounded-xl border border-border p-4">
+                    <div className={"mb-2 flex items-center gap-2 " + color}>
+                      <Icon className="h-5 w-5" />
+                      <span className="text-sm text-muted-foreground">{label}</span>
+                    </div>
+                    <p className="text-2xl font-bold">{value.toLocaleString()}</p>
                   </div>
-                </Link>
-              ))
-            )}
-          </div>
-        </>
-      )}
+                ))}
+              </div>
+              <div className="border-t border-border px-4 py-3">
+                <div className="mb-2 flex items-center gap-2">
+                  <BarChart2 className="h-5 w-5 text-muted-foreground" />
+                  <span className="font-bold">投稿</span>
+                </div>
+                <p className="text-3xl font-bold">{list.length.toLocaleString()}</p>
+                <p className="text-sm text-muted-foreground">
+                  この期間の投稿数（全期間 {my.posts_count.toLocaleString()} 件）
+                </p>
+              </div>
+              <div className="border-t border-border">
+                <h3 className="px-4 py-3 font-bold">トップ投稿</h3>
+                {list.length ? (
+                  [...list]
+                    .sort((a, b) => b.views_count - a.views_count)
+                    .slice(0, 5)
+                    .map((p) => (
+                      <Link
+                        key={p.id}
+                        href={"/post/" + p.id}
+                        className="block border-b border-border px-4 py-3 hover:bg-secondary/50 transition-colors"
+                      >
+                        <p className="mb-2 line-clamp-2 text-sm">{p.content}</p>
+                        <div className="flex gap-4 text-xs text-muted-foreground">
+                          {(
+                            [
+                              [Eye, "views_count"],
+                              [Heart, "likes_count"],
+                              [Repeat2, "retweets_count"],
+                              [MessageCircle, "comments_count"],
+                            ] as const
+                          ).map(([Icon, k]) => (
+                            <span key={k} className="flex items-center gap-1">
+                              <Icon className="h-3 w-3" />
+                              {p[k].toLocaleString()}
+                            </span>
+                          ))}
+                        </div>
+                      </Link>
+                    ))
+                ) : (
+                  <p className={NOTE}>この期間の投稿はありません</p>
+                )}
+              </div>
+            </>
+          );
+        };
+        return posts.denied ? view({ posts: [] }) : posts.gate(what, view);
+      })}
     </SettingsShell>
-  );
-}
-
-function StatCard({
-  icon,
-  label,
-  value,
-  color,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  color: string;
-}) {
-  return (
-    <div className="rounded-xl border border-border p-4">
-      <div className={`mb-2 flex items-center gap-2 ${color}`}>
-        {icon}
-        <span className="text-sm text-muted-foreground">{label}</span>
-      </div>
-      <p className="text-2xl font-bold">{value}</p>
-    </div>
   );
 }

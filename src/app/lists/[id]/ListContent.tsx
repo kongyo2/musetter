@@ -1,223 +1,176 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 
-import { PostCard } from "@/components/feed/PostCard";
-import { MobileNav } from "@/components/layout/MobileNav";
-import { RightSidebar } from "@/components/layout/RightSidebar";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { Avatar, Back, NOTE } from "@/components/base";
+import { card } from "@/components/PostCard";
+import { NARROW, PAD, Shell, STICKY } from "@/components/Shell";
+import { SMALL, Tabs } from "@/components/Tabs";
+import { getJson } from "@/lib/apiAuth";
 import { copyToClipboard } from "@/lib/clipboard";
-import { parseDbDate } from "@/lib/utils/date";
+import type { Author, Post } from "@/lib/contentTypes";
 
-import { ListHeader, ListInfo } from "./components";
-
-interface List {
-  id: number;
+type List = Author & {
   name: string;
   description: string | null;
   is_private: boolean;
   cover_image_url: string | null;
-  user_id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
   member_count: number;
   follower_count: number;
-  is_following: boolean;
-  is_owner: boolean;
-}
-interface Member {
-  id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  bio: string | null;
-}
-interface Post {
-  id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  content: string;
-  image_url: string | null;
-  image_alt?: string | null;
-  created_at: string;
-  likes_count: number;
-  comments_count: number;
-  views_count: number;
-  retweets_count: number;
-  isLiked?: boolean;
-  isBookmarked?: boolean;
-  isRetweeted?: boolean;
-}
+};
+type Member = Author & { id: number; bio: string | null };
+const ROUND = "rounded-full p-2.5 hover:bg-secondary transition-colors";
 
 export default function ListDetailPage({ id }: { id: string }) {
-  const [list, setList] = useState<List | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"posts" | "members">("posts");
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
-
-  const fetchListData = async () => {
-    const userId = localStorage.getItem("userId");
-    try {
-      const listRes = await fetch(`/api/lists/${id}${userId ? `?userId=${userId}` : ""}`);
-      if (listRes.ok) setList(await listRes.json());
-      const membersRes = await fetch(`/api/lists/${id}/members`);
-      if (membersRes.ok) {
-        const data = await membersRes.json();
-        setMembers(data);
-        if (data.length > 0) {
-          const memberIds = data.map((m: Member) => m.id).join(",");
-          const postsUrl = userId
-            ? `/api/lists/${id}/posts?memberIds=${memberIds}&userId=${userId}`
-            : `/api/lists/${id}/posts?memberIds=${memberIds}`;
-          const postsRes = await fetch(postsUrl);
-          if (postsRes.ok) setPosts(await postsRes.json());
-        }
-      }
-    } catch {
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const [list, setList] = useState<List | null>(null),
+    [members, setMembers] = useState<Member[]>([]),
+    [posts, setPosts] = useState<Post[]>([]),
+    [loading, setLoading] = useState(true),
+    [tab, setTab] = useState("posts"),
+    api = "/api/lists/" + id;
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchListData();
-  }, [id]);
-
-  const handleShare = async () => {
-    const url = `${window.location.origin}/lists/${id}`;
-    if (navigator.share) {
+    (async () => {
+      const { userId } = localStorage;
       try {
-        await navigator.share({ title: list?.name, url });
-      } catch {}
-    } else {
-      const ok = await copyToClipboard(url);
-      alert(ok ? "リンクをコピーしました" : "リンクをコピーできませんでした");
-    }
-  };
-
-  if (loading)
+        setList(await getJson(api + (userId ? "?userId=" + userId : "")));
+        const members: Member[] | null = await getJson(api + "/members");
+        if (!members) return;
+        setMembers(members);
+        if (members.length)
+          setPosts(
+            (await getJson(
+              `${api}/posts?memberIds=${members.map((m) => m.id)}${userId ? "&userId=" + userId : ""}`,
+            )) ?? [],
+          );
+      } catch {
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [api]);
+  if (loading || !list)
     return (
-      <div className="container mx-auto flex min-h-screen max-w-7xl">
-        <Sidebar />
-        <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] flex items-center justify-center">
-          <div className="text-muted-foreground">読み込み中...</div>
-        </main>
-        <RightSidebar />
-        <MobileNav />
-      </div>
-    );
-  if (!list)
-    return (
-      <div className="container mx-auto flex min-h-screen max-w-7xl">
-        <Sidebar />
-        <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] flex items-center justify-center">
-          <div className="text-muted-foreground">リストが見つかりません</div>
-        </main>
-        <RightSidebar />
-        <MobileNav />
-      </div>
-    );
-
-  return (
-    <div className="container mx-auto flex min-h-screen max-w-7xl">
-      <Sidebar />
-      <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-14 md:pb-0">
-        <ListHeader
-          list={list}
-          showMoreMenu={showMoreMenu}
-          setShowMoreMenu={setShowMoreMenu}
-          onShare={handleShare}
-        />
-        <ListInfo list={list} onShowMembers={() => setActiveTab("members")} />
-        <div className="flex border-b border-border">
-          {["posts", "members"].map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setActiveTab(tab as typeof activeTab)}
-              className="flex-1 py-3 text-sm font-medium hover:bg-secondary/50 transition-colors relative"
-            >
-              <span className={activeTab === tab ? "text-foreground" : "text-muted-foreground"}>
-                {tab === "posts" ? "ポスト" : "メンバー"}
-              </span>
-              {activeTab === tab && (
-                <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-1 bg-primary rounded-full" />
-              )}
-            </button>
-          ))}
+      <Shell nav main={NARROW + " flex items-center justify-center"}>
+        <div className="text-muted-foreground">
+          {loading ? "読み込み中..." : "リストが見つかりません"}
         </div>
-        {activeTab === "posts" ? (
-          <div>
-            {posts.length === 0 ? (
-              <div className="p-8 text-center text-muted-foreground">
-                {members.length === 0
-                  ? "メンバーが追加されるとポストが表示されます"
-                  : "ポストがありません"}
+      </Shell>
+    );
+  return (
+    <Shell nav main={NARROW + PAD}>
+      <div className={STICKY}>
+        <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-4">
+            <Back c={ROUND} />
+            <div>
+              <div className="flex items-center gap-1">
+                <h1 className="text-xl font-bold">{list.name}</h1>
+                {list.is_private && <Lock className="h-4 w-4 text-muted-foreground" />}
               </div>
-            ) : (
-              posts.map((post) => (
-                <PostCard
-                  key={post.id}
-                  id={post.id}
-                  username={post.display_name}
-                  handle={post.username}
-                  content={post.content}
-                  imageUrl={post.image_url || undefined}
-                  imageAlt={post.image_alt || undefined}
-                  timestamp={parseDbDate(post.created_at)}
-                  likes={post.likes_count}
-                  retweets={post.retweets_count || 0}
-                  replies={post.comments_count}
-                  views={post.views_count}
-                  avatarUrl={post.avatar_url || undefined}
-                  isLiked={post.isLiked}
-                  isBookmarked={post.isBookmarked}
-                  isRetweeted={post.isRetweeted}
+              <p className="text-sm text-muted-foreground">@{list.username}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const url = `${window.location.origin}/lists/${id}`;
+                if (navigator.share)
+                  return navigator.share({ title: list.name, url }).catch(() => {});
+                alert(
+                  (await copyToClipboard(url))
+                    ? "リンクをコピーしました"
+                    : "リンクをコピーできませんでした",
+                );
+              }}
+              className={ROUND}
+              aria-label="共有"
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"
                 />
-              ))
-            )}
+              </svg>
+            </button>
           </div>
+        </div>
+      </div>
+      {list.cover_image_url && (
+        <div className="h-32 bg-gradient-to-r from-secondary to-muted relative overflow-hidden">
+          <img
+            src={list.cover_image_url}
+            alt="リストカバー"
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        </div>
+      )}
+      <div className="px-4 py-4 border-b border-border">
+        {list.description && <p className="text-foreground/80 mb-3">{list.description}</p>}
+        <div className="flex items-center gap-4 text-sm">
+          <button type="button" onClick={() => setTab("members")} className="hover:underline">
+            <span className="font-bold">{list.member_count}</span>
+            <span className="text-muted-foreground"> メンバー</span>
+          </button>
+          <span className="text-muted-foreground">
+            <span className="font-bold text-foreground">{list.follower_count}</span> フォロワー
+          </span>
+        </div>
+        <div className="flex items-center gap-2 mt-3">
+          <Link
+            href={"/" + list.username}
+            className="flex items-center gap-2 text-sm text-muted-foreground hover:underline"
+          >
+            <Avatar src={list.avatar_url} c="h-5 w-5 rounded-full" />
+            <span>{list.display_name}</span>
+          </Link>
+        </div>
+      </div>
+      <Tabs
+        tabs={[
+          ["posts", "ポスト"],
+          ["members", "メンバー"],
+        ]}
+        tab={tab}
+        set={setTab}
+        c={SMALL}
+      />
+      <div>
+        {tab === "posts" ? (
+          !posts.length ? (
+            <div className={NOTE}>
+              {members.length ? "ポストがありません" : "メンバーが追加されるとポストが表示されます"}
+            </div>
+          ) : (
+            posts.map((p) => card({ ...p, user_id: undefined }))
+          )
+        ) : !members.length ? (
+          <div className={NOTE}>メンバーがいません</div>
         ) : (
-          <div>
-            {members.length === 0 ? (
-              <div className="p-8 text-center text-muted-foreground">メンバーがいません</div>
-            ) : (
-              members.map((member) => (
-                <Link
-                  key={member.id}
-                  href={`/${member.username}`}
-                  className="flex items-start gap-3 px-4 py-3 hover:bg-secondary/50 transition-colors"
-                >
-                  <img
-                    src={member.avatar_url || "/default-avatar-v3.png"}
-                    alt={member.display_name}
-                    className="h-10 w-10 rounded-full object-cover"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div>
-                      <span className="font-bold hover:underline">{member.display_name}</span>
-                      <p className="text-muted-foreground text-sm">@{member.username}</p>
-                    </div>
-                    {member.bio && (
-                      <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                        {member.bio}
-                      </p>
-                    )}
-                  </div>
-                </Link>
-              ))
-            )}
-          </div>
+          members.map((m) => (
+            <Link
+              key={m.id}
+              href={"/" + m.username}
+              className="flex items-start gap-3 px-4 py-3 hover:bg-secondary/50 transition-colors"
+            >
+              <Avatar src={m.avatar_url} alt={m.display_name} />
+              <div className="flex-1 min-w-0">
+                <div>
+                  <span className="font-bold hover:underline">{m.display_name}</span>
+                  <p className="text-muted-foreground text-sm">@{m.username}</p>
+                </div>
+                {m.bio && (
+                  <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{m.bio}</p>
+                )}
+              </div>
+            </Link>
+          ))
         )}
-      </main>
-      <RightSidebar />
-      <MobileNav />
-    </div>
+      </div>
+    </Shell>
   );
 }

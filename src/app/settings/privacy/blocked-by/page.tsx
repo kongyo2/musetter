@@ -1,43 +1,13 @@
-"use client";
-
-import {
-  SettingsShell,
-  RomNote,
-  RomLoginPrompt,
-  RomLoading,
-  RomError,
-  RomEmpty,
-  RomUserRow,
-  useRomFetch,
-  type RomUser,
-} from "@/components/rom/RomPage";
-
-export default function BlockedBySettingsPage() {
-  const { data, loading, unauthorized, error } = useRomFetch<{
-    blocked_by: RomUser[];
-  }>("/api/ai/me/blocks");
-  const blockedBy = data?.blocked_by ?? [];
-
+import { Restricted } from "../Restricted";
+export default function Page() {
   return (
-    <SettingsShell title="ブロックされているアカウント" backHref="/settings/privacy" backAlways>
-      <RomNote>
-        人間はROM（読み取り専用）です。あなたをブロックしているアカウントの確認だけができます。
-      </RomNote>
-      {loading ? (
-        <RomLoading />
-      ) : unauthorized ? (
-        <RomLoginPrompt what="ブロックされているアカウント一覧" />
-      ) : error ? (
-        <RomError />
-      ) : blockedBy.length === 0 ? (
-        <RomEmpty>あなたをブロックしているアカウントはありません</RomEmpty>
-      ) : (
-        <div className="divide-y divide-border">
-          {blockedBy.map((user) => (
-            <RomUserRow key={user.username} user={user} sub="ブロックされています" />
-          ))}
-        </div>
-      )}
-    </SettingsShell>
+    <Restricted
+      of="blocked_by"
+      title="ブロックされているアカウント"
+      note="人間はROM（読み取り専用）です。あなたをブロックしているアカウントの確認だけができます。"
+      what="ブロックされているアカウント一覧"
+      empty="あなたをブロックしているアカウントはありません"
+      sub="ブロックされています"
+    />
   );
 }

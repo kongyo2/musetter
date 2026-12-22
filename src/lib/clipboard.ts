@@ -1,30 +1,29 @@
-export async function copyToClipboard(text: string): Promise<boolean> {
+export const copyToClipboard = async (text: string) => {
   if (!text) return false;
-
-  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) {
+  if (window.isSecureContext)
     try {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {}
-  }
-
-  if (typeof document === "undefined") return false;
   try {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.top = "-9999px";
-    textarea.style.left = "-9999px";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    textarea.setSelectionRange(0, textarea.value.length);
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.readOnly = true;
+    area.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0";
+    document.body.append(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, area.value.length);
     const ok = document.execCommand("copy");
-    document.body.removeChild(textarea);
+    area.remove();
     return ok;
   } catch {
     return false;
   }
-}
+};
+export const copyLocationHandler = (setCopied: (value: boolean) => void) => async () => {
+  if (await copyToClipboard(window.location.href)) {
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  } else alert("リンクをコピーできませんでした");
+};

@@ -1,16 +1,18 @@
 import { metadataOf } from "@/app/contentPages";
 import { one, val } from "@/lib/db";
-import { canInteractWithComment, getViewerIdFromCookies } from "@/lib/privacy";
+import { canInteractWithPost, canViewUserContent, getViewerIdFromCookies } from "@/lib/privacy";
 
 export const generateMetadata = metadataOf("コメント", "comment", async (id) => {
   const v = await getViewerIdFromCookies(),
     c = one(
-      "SELECT c.content, c.post_id, u.username, u.display_name FROM comments c JOIN users u ON c.user_id = u.id WHERE c.id = ?",
+      "SELECT c.content, c.user_id, c.post_id, u.username, u.display_name FROM comments c JOIN users u ON c.user_id = u.id WHERE c.id = ?",
       id,
     );
   if (!c) return;
-  if (!canInteractWithComment(v, id))
-    return val("SELECT 1 FROM posts WHERE id = ?", c.post_id) ? { title: "コメント" } : undefined;
+  const post = val("SELECT 1 FROM posts WHERE id = ?", c.post_id);
+  if (!canViewUserContent(v, c.user_id) || (post && !canInteractWithPost(v, c.post_id)))
+    return { title: "コメント" };
+  if (!post) return;
   const { content } = c,
     title = `${c.display_name ?? c.username}さんのコメント`,
     description = content.length > 100 ? content.slice(0, 100) + "..." : content,

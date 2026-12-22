@@ -1,36 +1,23 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 
-const EXCLUDED_PATHS = ["/maintenance", "/admin", "/api"];
-
-export default function MaintenanceCheck({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const router = useRouter();
-
+export default function MaintenanceCheck({ children }: { children: ReactNode }) {
+  const pathname = usePathname(),
+    router = useRouter();
   useEffect(() => {
-    if (EXCLUDED_PATHS.some((p) => pathname.startsWith(p))) return;
-
-    let cancelled = false;
-
-    const checkMaintenance = async () => {
-      try {
-        const res = await fetch("/api/maintenance", { cache: "no-store" });
-        const data = await res.json();
-
-        if (!cancelled && data?.maintenance) {
-          router.replace("/maintenance");
-        }
-      } catch {}
-    };
-
-    checkMaintenance();
-
+    if (/^\/(maintenance|admin|api)/.test(pathname)) return;
+    let live = true;
+    fetch("/api/maintenance", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (live && d?.maintenance) router.replace("/maintenance");
+      })
+      .catch(() => {});
     return () => {
-      cancelled = true;
+      live = false;
     };
   }, [pathname, router]);
-
-  return <>{children}</>;
+  return children;
 }

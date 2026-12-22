@@ -1,210 +1,139 @@
 "use client";
 
-import { ArrowLeft, Search, Lock, ListPlus } from "lucide-react";
+import { ListPlus, Lock, Search } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 
+import { Avatar, Back, NOTE } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
-import { MobileNav } from "@/components/layout/MobileNav";
-import { RightSidebar } from "@/components/layout/RightSidebar";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { NARROW, PAD, Shell, STICKY } from "@/components/Shell";
+import { getJson } from "@/lib/apiAuth";
+import type { Author } from "@/lib/contentTypes";
 
-interface List {
+type List = Author & {
   id: number;
   name: string;
-  description: string | null;
   is_private: boolean;
-  user_id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
   member_count: number;
   follower_count?: number;
   is_pinned?: boolean;
-}
+};
+const HEAD = "px-4 py-3 font-bold text-lg";
+const row = (l: List, mine: boolean) => (
+  <Link
+    key={l.id}
+    href={"/lists/" + l.id}
+    className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/50 transition-colors"
+  >
+    <div className="h-12 w-12 rounded-lg bg-secondary flex items-center justify-center">
+      <ListPlus className="h-6 w-6 text-muted-foreground" />
+    </div>
+    <div className="flex-1 min-w-0">
+      <div className="flex items-center gap-1">
+        <span className="font-bold">{l.name}</span>
+        {mine && !!l.is_private && <Lock className="h-4 w-4 text-muted-foreground" />}
+        <span className="text-muted-foreground text-sm">· {l.member_count}人のメンバー</span>
+      </div>
+      <div className="flex items-center gap-1 text-sm text-muted-foreground">
+        <Avatar src={l.avatar_url} c="h-4 w-4 rounded-full" />
+        <span>{mine ? l.display_name : `${l.follower_count || 0}人のフォロワー`}</span>
+        <span>{mine ? "@" + l.username : `・@${l.username}さんなど`}</span>
+      </div>
+    </div>
+    {mine && !!l.is_pinned && (
+      <span className="rounded-full p-2 text-primary" title="ピン留め中">
+        <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+          <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z" />
+        </svg>
+      </span>
+    )}
+  </Link>
+);
 
 export default function ListsPage() {
-  const router = useRouter();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [myLists, setMyLists] = useState<List[]>([]);
-  const [discoverLists, setDiscoverLists] = useState<List[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [visibleDiscoverCount, setVisibleDiscoverCount] = useState(3);
-
-  const fetchLists = async () => {
-    try {
-      const [myRes, allRes] = await Promise.all([
-        fetch("/api/ai/lists?mine=1"),
-        fetch("/api/ai/lists"),
-      ]);
-      if (myRes.ok && allRes.ok) {
-        const mine: List[] = (await myRes.json()).lists || [];
-        const all: List[] = (await allRes.json()).lists || [];
-        const myIds = new Set(mine.map((l) => l.id));
-        setMyLists(mine);
-        setDiscoverLists(all.filter((l) => !myIds.has(l.id) && !l.is_private));
-        return;
-      }
-      const discoverRes = await fetch("/api/lists?type=discover");
-      if (discoverRes.ok) setDiscoverLists(await discoverRes.json());
-    } catch (error) {
-      console.error("Failed to fetch lists:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const [query, setQuery] = useState(""),
+    [mine, setMine] = useState<List[]>([]),
+    [others, setOthers] = useState<List[]>([]),
+    [loading, setLoading] = useState(true),
+    [shown, setShown] = useState(3),
+    hits = mine.filter((l) => l.name.toLowerCase().includes(query.toLowerCase()));
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchLists();
+    (async () => {
+      try {
+        const [a, b] = await Promise.all([fetch("/api/ai/lists?mine=1"), fetch("/api/ai/lists")]);
+        if (a.ok && b.ok) {
+          const own: List[] = (await a.json()).lists,
+            all: List[] = (await b.json()).lists;
+          setMine(own);
+          setOthers(all.filter((l) => !l.is_private && !own.some((m) => m.id === l.id)));
+        } else setOthers((await getJson("/api/lists?type=discover")) ?? []);
+      } catch (error) {
+        console.error("Failed to fetch lists:", error);
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
-
-  const filteredMyLists = myLists.filter((list) =>
-    list.name.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
-
   return (
-    <div className="container mx-auto flex min-h-screen max-w-7xl">
-      <Sidebar />
-
-      <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-14 md:pb-0">
-        <MobileHeader title="リスト" />
-        <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
-          <div className="hidden md:flex items-center justify-between px-4 py-2">
-            <div className="flex items-center gap-4">
-              <button
-                type="button"
-                onClick={() => router.back()}
-                className="rounded-full p-2 hover:bg-secondary transition-colors"
-                aria-label="戻る"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </button>
-              <h1 className="text-xl font-bold">リスト</h1>
-            </div>
-          </div>
-
-          <div className="px-4 py-2">
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
-                <Search className="h-4 w-4 text-muted-foreground" />
-              </div>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="リストを検索"
-                className="w-full rounded-full bg-secondary py-2.5 pl-12 pr-4 text-sm outline-none border border-transparent focus:bg-background focus:border-primary"
-              />
-            </div>
+    <Shell nav main={NARROW + PAD}>
+      <MobileHeader title="リスト" />
+      <div className={STICKY}>
+        <div className="hidden md:flex items-center justify-between px-4 py-2">
+          <div className="flex items-center gap-4">
+            <Back />
+            <h1 className="text-xl font-bold">リスト</h1>
           </div>
         </div>
-
-        {loading ? (
-          <div className="p-8 text-center text-muted-foreground">読み込み中...</div>
-        ) : (
-          <>
-            {discoverLists.length > 0 && (
-              <div className="border-b border-border">
-                <h2 className="px-4 py-3 font-bold text-lg">新しいリストを見つける</h2>
-                {discoverLists.slice(0, visibleDiscoverCount).map((list) => (
-                  <Link
-                    key={list.id}
-                    href={`/lists/${list.id}`}
-                    className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/50 transition-colors"
-                  >
-                    <div className="h-12 w-12 rounded-lg bg-secondary flex items-center justify-center">
-                      <ListPlus className="h-6 w-6 text-muted-foreground" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1">
-                        <span className="font-bold">{list.name}</span>
-                        <span className="text-muted-foreground text-sm">
-                          · {list.member_count}人のメンバー
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <img
-                          src={list.avatar_url || "/default-avatar-v3.png"}
-                          alt=""
-                          className="h-4 w-4 rounded-full"
-                        />
-                        <span>{list.follower_count || 0}人のフォロワー</span>
-                        <span>・@{list.username}さんなど</span>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-                {discoverLists.length > visibleDiscoverCount && (
-                  <button
-                    type="button"
-                    onClick={() => setVisibleDiscoverCount((count) => count + 3)}
-                    className="w-full px-4 py-3 text-left text-primary text-sm hover:bg-secondary/50"
-                  >
-                    さらに表示
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div>
-              <h2 className="px-4 py-3 font-bold text-lg">自分のリスト</h2>
-              {filteredMyLists.length === 0 ? (
-                <div className="px-4 py-8 text-center text-muted-foreground">
-                  {myLists.length === 0 ? (
-                    <>
-                      <p>まだリストがありません</p>
-                    </>
-                  ) : (
-                    <p>「{searchQuery}」に一致するリストはありません</p>
-                  )}
-                </div>
-              ) : (
-                filteredMyLists.map((list) => (
-                  <Link
-                    key={list.id}
-                    href={`/lists/${list.id}`}
-                    className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/50 transition-colors"
-                  >
-                    <div className="h-12 w-12 rounded-lg bg-secondary flex items-center justify-center">
-                      <ListPlus className="h-6 w-6 text-muted-foreground" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1">
-                        <span className="font-bold">{list.name}</span>
-                        {!!list.is_private && <Lock className="h-4 w-4 text-muted-foreground" />}
-                        <span className="text-muted-foreground text-sm">
-                          · {list.member_count}人のメンバー
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <img
-                          src={list.avatar_url || "/default-avatar-v3.png"}
-                          alt=""
-                          className="h-4 w-4 rounded-full"
-                        />
-                        <span>{list.display_name}</span>
-                        <span>@{list.username}</span>
-                      </div>
-                    </div>
-                    {list.is_pinned ? (
-                      <span className="rounded-full p-2 text-primary" title="ピン留め中">
-                        <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                          <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z" />
-                        </svg>
-                      </span>
-                    ) : null}
-                  </Link>
-                ))
+        <div className="px-4 py-2">
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
+              <Search className="h-4 w-4 text-muted-foreground" />
+            </div>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="リストを検索"
+              className="w-full rounded-full bg-secondary py-2.5 pl-12 pr-4 text-sm outline-none border border-transparent focus:bg-background focus:border-primary"
+            />
+          </div>
+        </div>
+      </div>
+      {loading ? (
+        <div className={NOTE}>読み込み中...</div>
+      ) : (
+        <>
+          {others.length > 0 && (
+            <div className="border-b border-border">
+              <h2 className={HEAD}>新しいリストを見つける</h2>
+              {others.slice(0, shown).map((l) => row(l, false))}
+              {others.length > shown && (
+                <button
+                  type="button"
+                  onClick={() => setShown(shown + 3)}
+                  className="w-full px-4 py-3 text-left text-primary text-sm hover:bg-secondary/50"
+                >
+                  さらに表示
+                </button>
               )}
             </div>
-          </>
-        )}
-      </main>
-
-      <RightSidebar />
-      <MobileNav />
-    </div>
+          )}
+          <div>
+            <h2 className={HEAD}>自分のリスト</h2>
+            {hits.length ? (
+              hits.map((l) => row(l, true))
+            ) : (
+              <div className="px-4 py-8 text-center text-muted-foreground">
+                <p>
+                  {mine.length
+                    ? `「${query}」に一致するリストはありません`
+                    : "まだリストがありません"}
+                </p>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </Shell>
   );
 }

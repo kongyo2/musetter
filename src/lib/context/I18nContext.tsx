@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { send } from "@/lib/apiAuth";
 import { useAuth } from "@/lib/context/AuthContext";
 import {
   detectLocale,
@@ -22,58 +23,53 @@ import {
   type TranslateParams,
 } from "@/lib/i18n";
 
-const STORAGE_KEY = "musetter-language";
-
-interface I18nContextType {
-  locale: Locale;
-  setLocale: (locale: Locale) => Promise<boolean>;
-  t: (key: MessageKey, params?: TranslateParams) => string;
-  formatNumber: (value: number) => string;
-  formatDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
-}
-
-const I18nContext = createContext<I18nContextType | undefined>(undefined);
+const KEY = "musetter-language";
+const make = (locale: Locale) => ({
+  locale,
+  t: (key: MessageKey, params?: TranslateParams) => translate(locale, key, params),
+  formatNumber: (n: number) => n.toLocaleString(intlLocale(locale)),
+  formatDate: (v: Date | string | number, options?: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(intlLocale(locale), options).format(new Date(v)),
+});
+const show = (set: (l: Locale) => void, l: Locale) => {
+  set(l);
+  document.documentElement.lang = intlLocale(l);
+};
+const save: typeof show = (set, l) => {
+  try {
+    localStorage[KEY] = l;
+  } catch {}
+  show(set, l);
+};
+const setLocale: (l: Locale) => Promise<boolean> = async () => true;
+const I18nContext = createContext({ ...make("ja"), setLocale });
+export const useI18n = () => useContext(I18nContext);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const { user, getAuthHeaders } = useAuth();
-  const [locale, setLocaleState] = useState<Locale>("ja");
-  const userIdRef = useRef<number | null>(null);
+  const { user, getAuthHeaders } = useAuth(),
+    [locale, setState] = useState<Locale>("ja"),
+    userId = useRef<number | undefined>(undefined);
   useEffect(() => {
-    userIdRef.current = user?.id ?? null;
+    userId.current = user?.id;
   }, [user]);
-
-  const applyLocale = useCallback((next: Locale) => {
-    setLocaleState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {}
-    document.documentElement.lang = intlLocale(next);
-  }, []);
-
   useEffect(() => {
-    let initial: Locale = "ja";
+    let stored;
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      initial = isLocale(stored) ? stored : detectLocale(navigator.language);
-    } catch {
-      initial = detectLocale(navigator.language);
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLocaleState(initial);
-    document.documentElement.lang = intlLocale(initial);
+      stored = localStorage[KEY];
+    } catch {}
+    show(setState, isLocale(stored) ? stored : detectLocale(navigator.language));
   }, []);
-
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/users/language?userId=${user.id}`, {
+        const res = await fetch("/api/users/language?userId=" + user.id, {
           headers: getAuthHeaders(),
         });
         if (!res.ok || cancelled) return;
-        const data = (await res.json()) as { language?: string | null };
-        if (isLocale(data.language)) applyLocale(data.language);
+        const { language } = await res.json();
+        if (isLocale(language)) save(setState, language);
       } catch {}
     })();
     return () => {
@@ -81,43 +77,28 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
-
   const setLocale = useCallback(
-    async (next: Locale): Promise<boolean> => {
-      applyLocale(next);
-      const userId = userIdRef.current;
-      if (!userId) return true;
+    async (language: Locale) => {
+      save(setState, language);
+      if (!userId.current) return true;
       try {
-        const res = await fetch("/api/users/language", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-          body: JSON.stringify({ userId, language: next }),
-        });
-        return res.ok;
+        return (
+          await send("/api/users/language", { userId: userId.current, language }, "PUT", {
+            "Content-Type": "application/json",
+            ...getAuthHeaders(),
+          })
+        ).ok;
       } catch {
         return false;
       }
     },
-    [applyLocale, getAuthHeaders],
+    [getAuthHeaders],
   );
-
-  const value = useMemo<I18nContextType>(
-    () => ({
-      locale,
-      setLocale,
-      t: (key, params) => translate(locale, key, params),
-      formatNumber: (n) => n.toLocaleString(intlLocale(locale)),
-      formatDate: (v, options) =>
-        new Intl.DateTimeFormat(intlLocale(locale), options).format(new Date(v)),
-    }),
-    [locale, setLocale],
+  return (
+    <I18nContext.Provider
+      value={useMemo(() => ({ ...make(locale), setLocale }), [locale, setLocale])}
+    >
+      {children}
+    </I18nContext.Provider>
   );
-
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
-}
-
-export function useI18n(): I18nContextType {
-  const ctx = useContext(I18nContext);
-  if (!ctx) throw new Error("useI18n must be used within I18nProvider");
-  return ctx;
 }

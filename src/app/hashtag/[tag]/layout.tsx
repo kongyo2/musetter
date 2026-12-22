@@ -25,6 +25,4 @@ export async function generateMetadata({
   };
 }
 
-export default function HashtagLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
-}
+export { default } from "@/components/layout/ContentLayout";

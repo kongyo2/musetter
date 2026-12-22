@@ -1,612 +1,428 @@
 "use client";
 
+import {
+  BadgeCheck,
+  Ban,
+  Calendar,
+  Flag,
+  Link as LinkIcon,
+  MapPin,
+  MoreHorizontal,
+  VolumeX,
+} from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 
-import { AuthModal } from "@/app/AuthModal";
-import { PostCard } from "@/components/feed/PostCard";
-import { authHeaders } from "@/lib/apiAuth";
+import { Back, NOTE } from "@/components/base";
+import { avatarFrame, badgeColor, giftText, nameColor } from "@/components/decor";
+import { card } from "@/components/PostCard";
+import { STICKY } from "@/components/Shell";
+import { Tabs } from "@/components/Tabs";
+import { authHeaders, getJson, jsonHeaders, send } from "@/lib/apiAuth";
+import type { Author, Post } from "@/lib/contentTypes";
 import { useAuth } from "@/lib/context/AuthContext";
 import { useI18n } from "@/lib/context/I18nContext";
-import { parseDbDate } from "@/lib/utils/date";
 
-import { ProfileHeader, ProfileTabs } from "./components";
-import { ProfileEditModal } from "./ProfileEditModal";
-
-interface User {
-  id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  header_url: string | null;
-  bio: string | null;
-  location: string | null;
-  website: string | null;
-  birth_date: string | null;
-  is_verified?: number;
-  is_private?: number;
-  created_at: string;
-}
-interface FollowStats {
-  followingCount: number;
-  followersCount: number;
-  isFollowing: boolean;
-  isFollowedBy?: boolean;
-}
-interface QuotedPost {
-  id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  content: string;
-  created_at: string;
-}
-interface Post {
-  id: number;
-  user_id: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  is_verified?: number;
-  content: string;
-  image_url: string | null;
-  image_alt?: string | null;
-  quoted_post?: QuotedPost | null;
-  created_at: string;
-  likes_count: number;
-  comments_count: number;
-  views_count: number;
-  retweets_count: number;
-  is_pinned?: number;
-  reposted_by_user_id?: number;
-  reposted_by_username?: string;
-  reposted_by_display_name?: string;
-  reposted_at?: string;
-}
-interface Comment {
-  id: number;
-  post_id: number;
-  user_id: number;
-  content: string;
-  image_url?: string | null;
-  created_at: string;
-  likes_count: number;
-  retweets_count: number;
-  views_count: number;
-  username: string;
-  display_name: string;
-  avatar_url: string | null;
-  parent_post?: Post;
-}
+type User = Author &
+  Record<"header_url" | "bio" | "location" | "website", string | null> & {
+    id: number;
+    is_verified?: number;
+    is_private?: number;
+    created_at: string;
+    gifts: { item_id: string; count: number }[];
+    decoration_collection: { label: string }[];
+  } & Partial<
+    Record<
+      | "risk_label"
+      | "badge_label"
+      | "name_color"
+      | "avatar_frame"
+      | "badge_color"
+      | "title"
+      | "profile_theme",
+      string | null
+    >
+  >;
+const THEMES: Record<string, string> = {
+    sunset: "bg-gradient-to-r from-orange-400 via-pink-500 to-purple-600",
+    ocean: "bg-gradient-to-r from-cyan-400 via-sky-500 to-blue-700",
+    forest: "bg-gradient-to-r from-emerald-600 via-teal-500 to-green-400",
+    galaxy: "bg-gradient-to-r from-indigo-950 via-purple-700 to-fuchsia-500",
+    aurora: "bg-gradient-to-r from-teal-300 via-emerald-400 to-violet-600",
+    sakura: "bg-gradient-to-r from-pink-300 via-rose-300 to-pink-500",
+    desert: "bg-gradient-to-r from-amber-300 via-orange-400 to-yellow-600",
+    snow: "bg-gradient-to-r from-sky-100 via-cyan-200 to-blue-300",
+    city: "bg-gradient-to-r from-slate-900 via-indigo-800 to-fuchsia-700",
+    lavender: "bg-gradient-to-r from-violet-300 via-purple-300 to-fuchsia-300",
+  },
+  REASONS: Record<string, string> = {
+    1: "spam",
+    2: "harassment",
+    3: "hate_speech",
+    4: "violence",
+    5: "misinformation",
+    6: "impersonation",
+    7: "other",
+  },
+  MUTED = "text-muted-foreground",
+  NOTES = "mb-3 text-sm text-muted-foreground",
+  ITEM = "flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 text-[15px]";
+const own = (url: string | null) => (url && /^(\/(api\/)?uploads\/|http)/.test(url) ? url : null);
 
 export default function ProfileView({ username }: { username: string }) {
-  const { user: authUser, isAuthenticated } = useAuth();
-  const { t } = useI18n();
-  const [user, setUser] = useState<User | null>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [replies, setReplies] = useState<Comment[]>([]);
-  const [likedPosts, setLikedPosts] = useState<Post[]>([]);
-  const [activeTab, setActiveTab] = useState("posts");
-  const [loading, setLoading] = useState(true);
-  const [isOwnProfile, setIsOwnProfile] = useState(false);
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
-  const [followStats, setFollowStats] = useState<FollowStats>({
-    followingCount: 0,
-    followersCount: 0,
-    isFollowing: false,
-  });
-  const [isFollowLoading, setIsFollowLoading] = useState(false);
-  const [followRequested, setFollowRequested] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
-  const [isBlocked, setIsBlocked] = useState(false);
-  const [showAuthModal, setShowAuthModal] = useState(false);
-  const [authModalIsLogin, setAuthModalIsLogin] = useState(true);
-
+  const { user: auth } = useAuth(),
+    { t, formatNumber, formatDate } = useI18n(),
+    [user, setUser] = useState<User | null>(null),
+    [posts, setPosts] = useState<Post[]>([]),
+    [replies, setReplies] = useState<(Post & { parent_post?: Post })[]>([]),
+    [likes, setLikes] = useState<Post[]>([]),
+    [tab, setTab] = useState("posts"),
+    [loading, setLoading] = useState(true),
+    [mine, setMine] = useState(false),
+    [me, setMe] = useState<number | null>(null),
+    [follow, setFollow] = useState<{
+      followingCount: number;
+      followersCount: number;
+      isFollowing: boolean;
+      isFollowedBy?: boolean;
+    }>({ followingCount: 0, followersCount: 0, isFollowing: false }),
+    [menu, setMenu] = useState(false),
+    [muted, setMuted] = useState(false),
+    [blocked, setBlocked] = useState(false);
   useEffect(() => {
-    if (authUser) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCurrentUserId(authUser.id);
-      setIsOwnProfile(authUser.username === username);
-    } else {
-      setCurrentUserId(null);
-      setIsOwnProfile(false);
-    }
-  }, [authUser, username]);
-
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMe(auth?.id ?? null);
+    setMine(auth?.username === username);
+  }, [auth, username]);
   useEffect(() => {
-    const fetchUserData = async () => {
+    (async () => {
       try {
-        const userRes = await fetch(`/api/users?username=${encodeURIComponent(username)}`);
-        if (!userRes.ok) {
-          setLoading(false);
-          return;
-        }
-        const foundUser = await userRes.json();
-        if (foundUser.error) {
-          setLoading(false);
-          return;
-        }
-
-        setUser(foundUser);
-        const currentUsername = authUser?.username || localStorage.getItem("username");
-        const storedUserId = authUser?.id?.toString() || localStorage.getItem("userId");
-        setIsOwnProfile(currentUsername === username);
-        if (storedUserId) setCurrentUserId(parseInt(storedUserId));
-
-        const followUrl = storedUserId
-          ? `/api/users/${foundUser.id}/follow?currentUserId=${storedUserId}`
-          : `/api/users/${foundUser.id}/follow`;
-        const postsUrl = storedUserId
-          ? `/api/users/${foundUser.id}/posts?currentUserId=${storedUserId}`
-          : `/api/users/${foundUser.id}/posts`;
-
-        const [followRes, postsRes] = await Promise.all([fetch(followUrl), fetch(postsUrl)]);
-
-        if (followRes.ok) setFollowStats(await followRes.json());
-        if (postsRes.ok) setPosts(await postsRes.json());
-
-        if (storedUserId && currentUsername !== username) {
-          const viewHeaders = authHeaders();
-          const [muteRes, blockRes] = await Promise.all([
-            fetch(`/api/users/${foundUser.id}/mute?userId=${storedUserId}`, {
-              headers: viewHeaders,
-            }),
-            fetch(`/api/users/${foundUser.id}/block?userId=${storedUserId}`, {
-              headers: viewHeaders,
-            }),
-          ]);
-          if (muteRes.ok) {
-            const muteData = await muteRes.json();
-            setIsMuted(muteData.muted);
-          }
-          if (blockRes.ok) {
-            const blockData = await blockRes.json();
-            setIsBlocked(blockData.blocked);
-          }
-        }
+        const u = await getJson("/api/users?username=" + encodeURIComponent(username));
+        if (!u) return;
+        setUser(u);
+        const name = auth?.username || localStorage.username,
+          id = auth?.id || localStorage.userId,
+          q = id ? "?currentUserId=" + id : "",
+          api = "/api/users/" + u.id;
+        setMine(name === username);
+        if (id) setMe(parseInt(id));
+        const [follow, posts] = await Promise.all([
+          fetch(`${api}/follow${q}`),
+          fetch(`${api}/posts${q}`),
+        ]);
+        if (follow.ok) setFollow(await follow.json());
+        if (posts.ok) setPosts(await posts.json());
+        if (!id || name === username) return;
+        const [mute, block] = await Promise.all(
+          ["mute", "block"].map((k) =>
+            fetch(`${api}/${k}?userId=${id}`, { headers: authHeaders() }),
+          ),
+        );
+        if (mute.ok) setMuted((await mute.json()).muted);
+        if (block.ok) setBlocked((await block.json()).blocked);
       } catch {
       } finally {
         setLoading(false);
       }
-    };
-    fetchUserData();
+    })();
   }, [username]);
-
   useEffect(() => {
     if (!user) return;
-
-    if (activeTab === "replies" && replies.length === 0) {
-      fetch(`/api/users/${user.id}/replies`)
-        .then((res) => (res.ok ? res.json() : []))
-        .then(setReplies)
+    if (tab === "replies" && !replies.length)
+      getJson(`/api/users/${user.id}/replies`)
+        .then((d) => setReplies(d ?? []))
         .catch(() => {});
-    }
-
-    if (activeTab === "likes" && likedPosts.length === 0) {
-      fetch(`/api/users/${user.id}/likes`)
-        .then((res) => (res.ok ? res.json() : []))
-        .then(setLikedPosts)
+    if (tab === "likes" && !likes.length)
+      getJson(`/api/users/${user.id}/likes`)
+        .then((d) => setLikes(d ?? []))
         .catch(() => {});
-    }
-  }, [activeTab, user, replies.length, likedPosts.length]);
-
-  const handleFollow = async () => {
-    console.log("handleFollow called", {
-      user: user?.id,
-      isAuthenticated,
-      currentUserId,
-      isFollowLoading,
-    });
-    if (!user) return;
-    if (!isAuthenticated || !currentUserId) {
-      console.log("Not authenticated, showing auth modal");
-      setAuthModalIsLogin(true);
-      setShowAuthModal(true);
-      return;
-    }
-    if (isFollowLoading) {
-      console.log("Already loading, skipping");
-      return;
-    }
-
-    const token = localStorage.getItem("accessToken");
-    console.log("Token from localStorage:", token ? "exists" : "missing");
-    if (!token) {
-      console.log("No token, showing auth modal");
-      setAuthModalIsLogin(true);
-      setShowAuthModal(true);
-      return;
-    }
-
-    const csrfToken = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("csrfToken="))
-      ?.split("=")[1];
-
-    setIsFollowLoading(true);
-    try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      };
-      if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-      }
-      console.log("Follow request headers:", Object.keys(headers));
-      const response = await fetch(`/api/users/${user.id}/follow`, { method: "POST", headers });
-      console.log("Follow response status:", response.status);
-      const data = await response.json();
-      console.log("Follow response data:", data);
-      if (response.ok) {
-        if (data.status === "pending") {
-          setFollowRequested(true);
-          return;
-        }
-        setFollowStats({
-          followingCount: data.followingCount,
-          followersCount: data.followersCount,
-          isFollowing: true,
-        });
-      } else if (response.status === 401) {
-        console.log("401 error, showing auth modal");
-        setAuthModalIsLogin(true);
-        setShowAuthModal(true);
-      } else {
-        console.error("Follow failed:", data.error);
-        alert(data.error || t("profile.followFailed"));
-      }
-    } catch (e) {
-      console.error("Follow error:", e);
-      alert(t("profile.networkError"));
-    } finally {
-      setIsFollowLoading(false);
-    }
-  };
-
-  const handleUnfollow = async () => {
-    if (!user) return;
-    if (!isAuthenticated || !currentUserId) {
-      setAuthModalIsLogin(true);
-      setShowAuthModal(true);
-      return;
-    }
-    if (isFollowLoading) return;
-
-    const token = localStorage.getItem("accessToken");
-    if (!token) {
-      setAuthModalIsLogin(true);
-      setShowAuthModal(true);
-      return;
-    }
-
-    const csrfToken = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("csrfToken="))
-      ?.split("=")[1];
-
-    setIsFollowLoading(true);
-    try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      };
-      if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-      }
-      const response = await fetch(`/api/users/${user.id}/follow`, { method: "DELETE", headers });
-      const data = await response.json();
-      if (response.ok) {
-        setFollowStats({
-          followingCount: data.followingCount,
-          followersCount: data.followersCount,
-          isFollowing: false,
-        });
-      } else if (response.status === 401) {
-        setAuthModalIsLogin(true);
-        setShowAuthModal(true);
-      } else {
-        console.error("Unfollow failed:", data.error);
-        alert(data.error || t("profile.unfollowFailed"));
-      }
-    } catch (e) {
-      console.error("Unfollow error:", e);
-      alert(t("profile.networkError"));
-    } finally {
-      setIsFollowLoading(false);
-    }
-  };
-
-  const handleMute = async () => {
-    if (!currentUserId || !user) return;
-    try {
-      const csrfToken = document.cookie
-        .split("; ")
-        .find((row) => row.startsWith("csrfToken="))
-        ?.split("=")[1];
-      const accessToken = localStorage.getItem("accessToken");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-      const res = await fetch(`/api/users/${user.id}/mute`, {
-        method: isMuted ? "DELETE" : "POST",
-        headers,
-        body: JSON.stringify({ userId: currentUserId }),
-      });
-      if (res.ok) setIsMuted(!isMuted);
-      else {
-        const d = await res.json().catch(() => ({}));
-        alert(d.error || t("profile.muteFailed"));
-      }
-    } catch (error) {
-      console.error("Failed to toggle mute:", error);
-      alert(t("profile.muteFailed"));
-    }
-    setShowMoreMenu(false);
-  };
-
-  const handleBlock = async () => {
-    if (!currentUserId || !user) return;
-    if (!isBlocked && !confirm(t("profile.blockConfirm", { username: user.username }))) return;
-    try {
-      const csrfToken = document.cookie
-        .split("; ")
-        .find((row) => row.startsWith("csrfToken="))
-        ?.split("=")[1];
-      const accessToken = localStorage.getItem("accessToken");
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-      if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
-      const res = await fetch(`/api/users/${user.id}/block`, {
-        method: isBlocked ? "DELETE" : "POST",
-        headers,
-        body: JSON.stringify({ userId: currentUserId }),
-      });
-      if (res.ok) {
-        setIsBlocked(!isBlocked);
-        if (!isBlocked) setFollowStats({ ...followStats, isFollowing: false });
-      } else {
-        const d = await res.json().catch(() => ({}));
-        alert(d.error || t("profile.blockFailed"));
-      }
-    } catch (error) {
-      console.error("Failed to toggle block:", error);
-      alert(t("profile.blockFailed"));
-    }
-    setShowMoreMenu(false);
-  };
-
-  const handleReport = async () => {
-    if (!currentUserId || !user) {
-      alert(t("notifications.loginPrompt"));
-      return;
-    }
-    const reason = prompt(
-      "報告理由を選択してください:\n1. スパム\n2. 嫌がらせ\n3. ヘイトスピーチ\n4. 暴力的なコンテンツ\n5. 誤情報\n6. なりすまし\n7. その他\n\n番号を入力:",
-    );
-    const reasons: Record<string, string> = {
-      "1": "spam",
-      "2": "harassment",
-      "3": "hate_speech",
-      "4": "violence",
-      "5": "misinformation",
-      "6": "impersonation",
-      "7": "other",
-    };
-    if (reason && reasons[reason]) {
-      const description = prompt("詳細を入力してください（任意）:");
-      try {
-        const res = await fetch("/api/reports", {
-          method: "POST",
-          headers: authHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({
-            reporterId: currentUserId,
-            reportedUserId: user.id,
-            reason: reasons[reason],
-            description,
-          }),
-        });
-        const data = await res.json();
-        alert(data.message || data.error);
-      } catch {
-        alert("報告に失敗しました");
-      }
-    }
-    setShowMoreMenu(false);
-  };
-
-  const handleProfileUpdate = (updatedUser: Partial<User>) => {
-    if (user) setUser({ ...user, ...updatedUser });
-  };
-
+  }, [tab, user, replies.length, likes.length]);
   if (loading)
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="text-muted-foreground">{t("common.loading")}</div>
+        <div className={MUTED}>{t("common.loading")}</div>
       </div>
     );
   if (!user) notFound();
-
-  const lockedContent = user?.is_private === 1 && !isOwnProfile && !followStats.isFollowing;
-
+  const locked = user.is_private === 1 && !mine && !follow.isFollowing,
+    name = { username: user.username },
+    count = formatNumber(posts.length),
+    toggle = async (k: "mute" | "block", on: boolean, done: () => void) => {
+      const failed = t(`profile.${k}Failed`);
+      if (!me || (k === "block" && !on && !confirm(t("profile.blockConfirm", name)))) return;
+      try {
+        const res = await send(
+          `/api/users/${user.id}/${k}`,
+          { userId: me },
+          on ? "DELETE" : "POST",
+          jsonHeaders(),
+        );
+        if (res.ok) done();
+        else alert((await res.json().catch(() => ({}))).error || failed);
+      } catch (error) {
+        console.error(`Failed to toggle ${k}:`, error);
+        alert(failed);
+      }
+      setMenu(false);
+    },
+    report = async () => {
+      if (!me) return alert(t("notifications.loginPrompt"));
+      const reason =
+        REASONS[
+          prompt(
+            "報告理由を選択してください:\n1. スパム\n2. 嫌がらせ\n3. ヘイトスピーチ\n4. 暴力的なコンテンツ\n5. 誤情報\n6. なりすまし\n7. その他\n\n番号を入力:",
+          )!
+        ];
+      if (reason)
+        try {
+          const description = prompt("詳細を入力してください（任意）:"),
+            data = await (
+              await send(
+                "/api/reports",
+                { reporterId: me, reportedUserId: user.id, reason, description },
+                "POST",
+                jsonHeaders(),
+              )
+            ).json();
+          alert(data.message || data.error);
+        } catch {
+          alert("報告に失敗しました");
+        }
+      setMenu(false);
+    },
+    header = own(user.header_url),
+    list =
+      tab === "media"
+        ? posts.filter((p) => p.image_url && !p.reposted_by_user_id)
+        : locked
+          ? null
+          : tab === "posts"
+            ? posts
+            : tab === "likes"
+              ? likes
+              : replies;
   return (
     <div className="min-h-screen bg-background">
-      {showAuthModal && (
-        <AuthModal
-          isLogin={authModalIsLogin}
-          onClose={() => setShowAuthModal(false)}
-          onToggleMode={() => setAuthModalIsLogin(!authModalIsLogin)}
-        />
-      )}
-      {showEditModal && (
-        <ProfileEditModal
-          user={user}
-          onClose={() => setShowEditModal(false)}
-          onSave={handleProfileUpdate}
-        />
-      )}
-      <ProfileHeader
-        user={user}
-        postsCount={posts.length}
-        followStats={followStats}
-        isOwnProfile={isOwnProfile}
-        currentUserId={currentUserId}
-        isMuted={isMuted}
-        isBlocked={isBlocked}
-        showMoreMenu={showMoreMenu}
-        setShowMoreMenu={setShowMoreMenu}
-        onFollow={handleFollow}
-        onUnfollow={handleUnfollow}
-        onEdit={() => setShowEditModal(true)}
-        onMute={handleMute}
-        onBlock={handleBlock}
-        onReport={handleReport}
-        isFollowLoading={isFollowLoading}
+      <div className={STICKY}>
+        <div className="flex items-center gap-6 px-4 py-2">
+          <Back c="rounded-full p-2.5 hover:bg-secondary transition-colors" label={t("nav.back")} />
+          <div>
+            <h1 className="text-xl font-bold">{user.display_name}</h1>
+            <p className="text-sm text-muted-foreground">{t("profile.postsCount", { count })}</p>
+          </div>
+        </div>
+      </div>
+      <div
+        className={
+          "h-48 relative overflow-hidden " +
+          (THEMES[user.profile_theme ?? ""] ?? "bg-gradient-to-r from-gray-300 to-gray-400")
+        }
+      >
+        {header && (
+          <img src={header} alt="" className="absolute inset-0 w-full h-full object-cover" />
+        )}
+      </div>
+      <div className="px-4 pb-4">
+        <div className="flex justify-between items-start -mt-16 mb-4">
+          <img
+            src={own(user.avatar_url) ?? "/default-avatar-v3.png"}
+            alt={user.display_name}
+            className={
+              "h-32 w-32 rounded-full border-4 border-background object-cover relative z-10 " +
+              avatarFrame(user.avatar_frame, "ring-4", 2)
+            }
+          />
+          <div className="flex gap-2 mt-20">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenu(!menu)}
+                className="rounded-full p-2.5 border border-border hover:bg-secondary/50"
+                aria-label={t("post.more")}
+              >
+                <MoreHorizontal className="h-5 w-5" />
+              </button>
+              {menu && !mine && (
+                <div className="absolute right-0 top-full mt-1 rounded-xl shadow-lg border border-border py-2 z-50 min-w-[200px] bg-background">
+                  <button
+                    type="button"
+                    onClick={() => toggle("mute", muted, () => setMuted(!muted))}
+                    className={ITEM}
+                  >
+                    <VolumeX className="h-5 w-5" />
+                    {t("profile.muteUser", name)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      toggle("block", blocked, () => {
+                        setBlocked(!blocked);
+                        if (!blocked) setFollow({ ...follow, isFollowing: false });
+                      })
+                    }
+                    className={ITEM + " text-destructive"}
+                  >
+                    <Ban className="h-5 w-5" />
+                    {t("profile.blockUser", name)}
+                  </button>
+                  <button type="button" onClick={report} className={ITEM}>
+                    <Flag className="h-5 w-5" />
+                    {t("profile.reportUser", name)}
+                  </button>
+                </div>
+              )}
+            </div>
+            <span className="flex items-center gap-1.5">
+              {user.is_verified === 1 && (
+                <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">
+                  Muse
+                </span>
+              )}
+              {user.risk_label && (
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                  {user.risk_label}
+                </span>
+              )}
+              {user.badge_label && (
+                <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-muted-foreground">
+                  {user.badge_label}
+                </span>
+              )}
+              {!mine && (
+                <span
+                  title={t("common.romFollowTitle")}
+                  className={
+                    "px-4 py-1.5 rounded-full " +
+                    (follow.isFollowing
+                      ? "border border-border font-bold"
+                      : "bg-foreground text-background font-bold")
+                  }
+                >
+                  {t(follow.isFollowing ? "common.following" : "common.follow")}
+                </span>
+              )}
+            </span>
+          </div>
+        </div>
+        <div className="mb-3">
+          <h2
+            className={
+              "text-xl font-bold flex items-center gap-1 " + (nameColor(user.name_color) ?? "")
+            }
+          >
+            {user.display_name}
+            {user.is_verified === 1 && (
+              <BadgeCheck className={"h-5 w-5 " + badgeColor(user.badge_color)} />
+            )}
+            {user.title && (
+              <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-700 dark:bg-purple-900 dark:text-purple-200">
+                {user.title}
+              </span>
+            )}
+          </h2>
+          <div className="flex items-center gap-2">
+            <p className={MUTED}>@{user.username}</p>
+            {!mine && follow.isFollowedBy && (
+              <span className="text-xs bg-secondary text-muted-foreground px-1.5 py-0.5 rounded">
+                {t("profile.followBack")}
+              </span>
+            )}
+          </div>
+        </div>
+        {user.bio && <p className="mb-3 text-foreground [overflow-wrap:anywhere]">{user.bio}</p>}
+        {user.gifts.length > 0 && (
+          <p className={NOTES}>
+            受け取ったギフト: {giftText(user.gifts.map((g) => [g.item_id, g.count]))}
+          </p>
+        )}
+        {user.decoration_collection.length > 0 && (
+          <p className={NOTES}>
+            装飾コレクション（{user.decoration_collection.length}種）:{" "}
+            {user.decoration_collection.map((d) => d.label).join("、")}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-4 text-muted-foreground text-sm mb-3">
+          {user.location && (
+            <div className="flex items-center gap-1">
+              <MapPin className="h-4 w-4" />
+              <span>{user.location}</span>
+            </div>
+          )}
+          {user.website && /^https?:\/\//.test(user.website) && (
+            <div className="flex items-center gap-1">
+              <LinkIcon className="h-4 w-4" />
+              <a
+                href={user.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block py-1 -my-1 text-sky-700 hover:underline break-all dark:text-sky-400"
+              >
+                {user.website.replace(/^https?:\/\//, "")}
+              </a>
+            </div>
+          )}
+          <div className="flex items-center gap-1">
+            <Calendar className="h-4 w-4" />
+            <span>
+              {t("profile.joined", {
+                date: formatDate(user.created_at, { year: "numeric", month: "long" }),
+              })}
+            </span>
+          </div>
+        </div>
+        <div className="flex gap-4 text-sm">
+          {(["following", "followers"] as const).map((k) => (
+            <Link key={k} href={`/${user.username}/${k}`} className="hover:underline">
+              <span className="font-bold">{formatNumber(follow[`${k}Count`])}</span>{" "}
+              <span className={MUTED}>{t(`common.${k}`)}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+      <Tabs
+        tabs={(["posts", "replies", "media", "likes"] as const).map(
+          (k) => [k, t(`profile.${k}`)] as const,
+        )}
+        tab={tab}
+        set={setTab}
       />
-      <ProfileTabs activeTab={activeTab} setActiveTab={setActiveTab} />
-      {lockedContent && (
+      {locked && (
         <div className="p-10 text-center text-muted-foreground border-b border-border">
           <div className="text-lg font-bold mb-2">{t("profile.privateTitle")}</div>
-          <p className="text-sm">
-            {followRequested ? t("profile.privateRequested") : t("profile.privateNote")}
-          </p>
+          <p className="text-sm">{t("profile.privateNote")}</p>
         </div>
       )}
-      <div>
-        {!lockedContent &&
-          activeTab === "posts" &&
-          (posts.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground">{t("profile.noPosts")}</div>
+      <div key={tab}>
+        {list &&
+          (!list.length ? (
+            <div className={NOTE}>
+              {t(
+                (
+                  {
+                    posts: "profile.noPosts",
+                    replies: "profile.noReplies",
+                    media: "profile.noMedia",
+                    likes: "profile.noLikes",
+                  } as const
+                )[tab as "posts"],
+              )}
+            </div>
           ) : (
-            posts.map((post) => (
-              <PostCard
-                key={
-                  post.reposted_by_user_id
-                    ? `repost-${post.id}-${post.reposted_by_user_id}`
-                    : post.id
-                }
-                id={post.id}
-                userId={post.user_id}
-                username={post.display_name}
-                handle={post.username}
-                content={post.content}
-                imageUrl={post.image_url || undefined}
-                imageAlt={post.image_alt || undefined}
-                quotedPost={post.quoted_post}
-                timestamp={parseDbDate(post.created_at)}
-                likes={post.likes_count}
-                retweets={post.retweets_count || 0}
-                replies={post.comments_count}
-                views={post.views_count}
-                avatarUrl={post.avatar_url || undefined}
-                verified={post.is_verified === 1}
-                isPinned={post.is_pinned === 1 && !post.reposted_by_user_id}
-                repostedByDisplayName={post.reposted_by_display_name}
-              />
-            ))
-          ))}
-        {!lockedContent &&
-          activeTab === "replies" &&
-          (replies.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground">{t("profile.noReplies")}</div>
-          ) : (
-            replies.map((reply) => (
-              <div key={reply.id} className="border-b border-border">
-                {reply.parent_post && (
-                  <PostCard
-                    id={reply.parent_post.id}
-                    userId={reply.parent_post.user_id}
-                    username={reply.parent_post.display_name}
-                    handle={reply.parent_post.username}
-                    content={reply.parent_post.content}
-                    imageUrl={reply.parent_post.image_url || undefined}
-                    imageAlt={reply.parent_post.image_alt || undefined}
-                    timestamp={parseDbDate(reply.parent_post.created_at)}
-                    likes={reply.parent_post.likes_count}
-                    retweets={reply.parent_post.retweets_count || 0}
-                    replies={reply.parent_post.comments_count}
-                    views={reply.parent_post.views_count}
-                    avatarUrl={reply.parent_post.avatar_url || undefined}
-                    verified={(reply.parent_post as { is_verified?: number }).is_verified === 1}
-                    showConnector
-                    hideBorder
-                  />
-                )}
-                <PostCard
-                  id={reply.id}
-                  userId={reply.user_id}
-                  username={reply.display_name}
-                  handle={reply.username}
-                  content={reply.content}
-                  imageUrl={reply.image_url || undefined}
-                  timestamp={parseDbDate(reply.created_at)}
-                  likes={reply.likes_count}
-                  retweets={reply.retweets_count || 0}
-                  replies={0}
-                  views={reply.views_count}
-                  avatarUrl={reply.avatar_url || undefined}
-                  verified={(reply as { is_verified?: number }).is_verified === 1}
-                  showTopConnector={!!reply.parent_post}
-                  hideBorder
-                />
-              </div>
-            ))
-          ))}
-        {activeTab === "media" &&
-          (() => {
-            const mediaPosts = posts.filter((p) => p.image_url && !p.reposted_by_user_id);
-            return mediaPosts.length === 0 ? (
-              <div className="p-8 text-center text-muted-foreground">{t("profile.noMedia")}</div>
-            ) : (
-              mediaPosts.map((post) => (
-                <PostCard
-                  key={post.id}
-                  id={post.id}
-                  userId={post.user_id}
-                  username={post.display_name}
-                  handle={post.username}
-                  content={post.content}
-                  imageUrl={post.image_url || undefined}
-                  imageAlt={post.image_alt || undefined}
-                  quotedPost={post.quoted_post}
-                  timestamp={parseDbDate(post.created_at)}
-                  likes={post.likes_count}
-                  retweets={post.retweets_count || 0}
-                  replies={post.comments_count}
-                  views={post.views_count}
-                  avatarUrl={post.avatar_url || undefined}
-                  verified={post.is_verified === 1}
-                  isPinned={post.is_pinned === 1}
-                />
-              ))
-            );
-          })()}
-        {!lockedContent &&
-          activeTab === "likes" &&
-          (likedPosts.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground">{t("profile.noLikes")}</div>
-          ) : (
-            likedPosts.map((post) => (
-              <PostCard
-                key={post.id}
-                id={post.id}
-                userId={post.user_id}
-                username={post.display_name}
-                handle={post.username}
-                content={post.content}
-                imageUrl={post.image_url || undefined}
-                imageAlt={post.image_alt || undefined}
-                quotedPost={post.quoted_post}
-                timestamp={parseDbDate(post.created_at)}
-                likes={post.likes_count}
-                retweets={post.retweets_count || 0}
-                replies={post.comments_count}
-                views={post.views_count}
-                avatarUrl={post.avatar_url || undefined}
-                verified={(post as { is_verified?: number }).is_verified === 1}
-              />
-            ))
+            list.map((p: Post & { parent_post?: Post }) =>
+              tab === "replies" ? (
+                <div key={p.id} className="border-b border-border">
+                  {p.parent_post && card(p.parent_post, { down: true, open: true })}
+                  {card({ ...p, comments_count: 0 }, { up: !!p.parent_post, open: true })}
+                </div>
+              ) : (
+                card(
+                  { ...p, poll: null, boosted_until: null },
+                  {},
+                  p.reposted_by_user_id ? `repost-${p.id}-${p.reposted_by_user_id}` : p.id,
+                )
+              ),
+            )
           ))}
       </div>
     </div>

@@ -3,7 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
 
 import "./globals.css";
-import { ToastProvider, MaintenanceCheck } from "@/components/common";
+import MaintenanceCheck from "@/components/common/MaintenanceCheck";
+import { ToastProvider } from "@/components/common/Toast";
 import { AuthProvider } from "@/lib/context/AuthContext";
 import { I18nProvider } from "@/lib/context/I18nContext";
 

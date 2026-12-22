@@ -1,62 +1,21 @@
-"use client";
-
 import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Play, Repeat2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-interface XMedia {
-  type: "photo" | "video" | "gif";
-  url: string;
-  thumbnail: string | null;
-  width: number | null;
-  height: number | null;
-  duration: number | null;
-  alt: string | null;
-}
+import type { XMedia, XTweet } from "@/app/api/xembed/[id]/route";
+import { stop } from "@/components/base";
+import { getJson } from "@/lib/apiAuth";
 
-interface XAuthor {
-  name: string;
-  screenName: string;
-  avatar: string | null;
-  verified: boolean;
-  verifiedType: string | null;
-}
-
-interface XPoll {
-  choices: { label: string; count: number; percentage: number }[];
-  totalVotes: number;
-  endsAt: string | null;
-}
-
-interface XTweet {
-  id: string;
-  url: string;
-  text: string;
-  lang: string | null;
-  createdAt: string | null;
-  author: XAuthor | null;
-  metrics: {
-    replies: number;
-    retweets: number;
-    likes: number;
-    quotes: number;
-    bookmarks: number;
-    views: number;
-  };
-  media: XMedia[];
-  poll: XPoll | null;
-  quote: XTweet | null;
-  replyingTo: string | null;
-  communityNote: string | null;
-}
-
-const clientCache = new Map<string, XTweet>();
-const failedCache = new Set<string>();
-
-function stop(e: React.MouseEvent) {
-  e.stopPropagation();
-}
-
-function photoUrl(url: string, size: "small" | "medium" | "large"): string {
+const cache = new Map<string, XTweet>(),
+  dead = new Set<string>(),
+  link = { target: "_blank", rel: "noopener noreferrer", onClick: stop },
+  CROP = "h-full w-full object-cover",
+  BARS = (
+    <>
+      <div className="h-3.5 w-full rounded bg-secondary" />
+      <div className="h-3.5 w-2/3 rounded bg-secondary" />
+    </>
+  );
+const photo = (url: string, size: string) => {
   try {
     const u = new URL(url);
     u.searchParams.set("name", size);
@@ -64,168 +23,99 @@ function photoUrl(url: string, size: "small" | "medium" | "large"): string {
   } catch {
     return url;
   }
-}
-
-function fmtCount(n: number): string {
-  if (!n) return "0";
-  try {
-    return new Intl.NumberFormat("ja-JP", { notation: "compact", maximumFractionDigits: 1 }).format(
-      n,
-    );
-  } catch {
-    return String(n);
-  }
-}
-
-function fmtDate(iso: string | null, long = false): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  if (long) {
-    return d.toLocaleString("ja-JP", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-  const now = new Date();
-  const sameYear = d.getFullYear() === now.getFullYear();
-  return d.toLocaleDateString(
-    "ja-JP",
-    sameYear
-      ? { month: "short", day: "numeric" }
-      : { year: "numeric", month: "short", day: "numeric" },
-  );
-}
-
-const SPLIT_RE = /(https?:\/\/[^\s]+|@[A-Za-z0-9_]{1,20}|#[\p{L}\p{N}_]+)/gu;
-
-function linkify(text: string) {
-  const parts = text.split(SPLIT_RE);
-  return parts.map((part, i) => {
-    if (!part) return null;
-    if (/^https?:\/\//.test(part)) {
-      return (
+};
+const thumb = (m: XMedia, size: string, small = "small") =>
+  m.type === "photo" ? photo(m.url, size) : m.thumbnail && photo(m.thumbnail, small);
+const count = (n: number) =>
+  n
+    ? new Intl.NumberFormat("ja-JP", { notation: "compact", maximumFractionDigits: 1 }).format(n)
+    : "0";
+const date = (iso: string | null, long?: boolean) => {
+  const d = new Date(iso!);
+  return !iso || Number.isNaN(+d)
+    ? ""
+    : long
+      ? d.toLocaleString("ja-JP", {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : d.toLocaleDateString("ja-JP", {
+          year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+          month: "short",
+          day: "numeric",
+        });
+};
+const Remote = ({
+  src,
+  alt = "",
+  c,
+  lazy = true,
+}: {
+  src: string;
+  alt?: string | null;
+  c: string;
+  lazy?: boolean;
+}) => (
+  <img
+    src={src}
+    alt={alt || ""}
+    loading={lazy ? "lazy" : undefined}
+    referrerPolicy="no-referrer"
+    className={c}
+  />
+);
+const Check = ({ c }: { c: string }) => (
+  <BadgeCheck className={c + " shrink-0 fill-[#1d9bf0] text-[#1d9bf0]"} />
+);
+const XLogo = ({ c }: { c: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={c} fill="currentColor">
+    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+  </svg>
+);
+const linkify = (text: string) =>
+  text.split(/(https?:\/\/[^\s]+|@[A-Za-z0-9_]{1,20}|#[\p{L}\p{N}_]+)/gu).map((s, i) =>
+    !s ? null : i % 2 || /^https?:\/\//.test(s) ? (
+      s[0] === "#" ? (
         <a
           key={i}
-          href={part}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={stop}
-          className="text-primary hover:underline break-all"
-        >
-          {part.replace(/^https?:\/\/(?:www\.)?/, "")}
-        </a>
-      );
-    }
-    if (/^@[A-Za-z0-9_]{1,20}$/.test(part)) {
-      return (
-        <a
-          key={i}
-          href={"https://x.com/" + part.slice(1)}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={"/hashtag/" + encodeURIComponent(s.slice(1))}
           onClick={stop}
           className="text-primary hover:underline"
         >
-          {part}
+          {s}
         </a>
-      );
-    }
-    if (/^#[\p{L}\p{N}_]+$/u.test(part)) {
-      return (
+      ) : (
         <a
           key={i}
-          href={"/hashtag/" + encodeURIComponent(part.slice(1))}
-          onClick={stop}
-          className="text-primary hover:underline"
+          href={s[0] === "@" ? "https://x.com/" + s.slice(1) : s}
+          {...link}
+          className={"text-primary hover:underline" + (s[0] === "@" ? "" : " break-all")}
         >
-          {part}
+          {s.replace(/^https?:\/\/(?:www\.)?/, "")}
         </a>
-      );
-    }
-    return <span key={i}>{part}</span>;
-  });
-}
-
-function XLogo({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="currentColor">
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-    </svg>
+      )
+    ) : (
+      <span key={i}>{s}</span>
+    ),
   );
-}
 
-function MediaCell({ m, className, overlay }: { m: XMedia; className?: string; overlay?: string }) {
-  const poster =
-    m.type === "photo"
-      ? photoUrl(m.url, "large")
-      : m.thumbnail
-        ? photoUrl(m.thumbnail, "small")
-        : null;
-  return (
-    <div className={"relative overflow-hidden bg-secondary " + (className || "")}>
-      {poster ? (
-        <img
-          src={poster}
-          alt={m.alt || ""}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover"
-        />
-      ) : null}
-      {m.type !== "photo" && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white">
-            <Play className="h-5 w-5 fill-current" />
-          </span>
-        </div>
-      )}
-      {m.duration ? (
-        <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[11px] text-white">
-          {Math.floor(m.duration / 60)}:{String(Math.floor(m.duration % 60)).padStart(2, "0")}
-        </span>
-      ) : null}
-      {overlay ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-xl font-bold text-white">
-          {overlay}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function MediaGrid({ media, tweetUrl }: { media: XMedia[]; tweetUrl: string }) {
-  if (media.length === 0) return null;
-
-  if (media.length === 1) {
-    const m = media[0];
-    if (m.type === "photo") {
-      return (
-        <a
-          href={tweetUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={stop}
-          className="mt-2 block border-y border-border/70"
-        >
-          <img
-            src={photoUrl(m.url, "large")}
-            alt={m.alt || ""}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="max-h-[480px] w-full object-cover"
-          />
-        </a>
-      );
-    }
-    return (
+function MediaGrid({ media, url }: { media: XMedia[]; url: string }) {
+  const n = media.length,
+    [m] = media;
+  if (!n) return null;
+  if (n === 1)
+    return m.type === "photo" ? (
+      <a href={url} {...link} className="mt-2 block border-y border-border/70">
+        <Remote src={photo(m.url, "large")} alt={m.alt} c="max-h-[480px] w-full object-cover" />
+      </a>
+    ) : (
       <div className="mt-2 border-y border-border/70 bg-black">
         <video
           src={m.url}
-          poster={m.thumbnail ? photoUrl(m.thumbnail, "large") : undefined}
+          poster={m.thumbnail ? photo(m.thumbnail, "large") : undefined}
           controls
           playsInline
           preload="none"
@@ -234,200 +124,117 @@ function MediaGrid({ media, tweetUrl }: { media: XMedia[]; tweetUrl: string }) {
         />
       </div>
     );
-  }
-
-  const shown = media.slice(0, 4);
-  const extra = media.length - shown.length;
-  const cols =
-    media.length === 2
-      ? "grid-cols-2"
-      : media.length === 3
-        ? "grid-cols-2 sm:grid-cols-3"
-        : "grid-cols-2";
-
   return (
     <a
-      href={tweetUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={stop}
-      className={"mt-2 grid gap-[2px] bg-border/70 " + cols}
+      href={url}
+      {...link}
+      className={
+        "mt-2 grid gap-[2px] bg-border/70 " +
+        (n === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")
+      }
     >
-      {shown.map((m, i) => (
-        <MediaCell
-          key={i}
-          m={m}
-          className="aspect-square"
-          overlay={i === shown.length - 1 && extra > 0 ? "+" + extra : undefined}
-        />
-      ))}
+      {media.slice(0, 4).map((m, i) => {
+        const src = thumb(m, "large");
+        return (
+          <div key={i} className="relative overflow-hidden bg-secondary aspect-square">
+            {src && <Remote src={src} alt={m.alt} c={CROP} />}
+            {m.type !== "photo" && (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white">
+                  <Play className="h-5 w-5 fill-current" />
+                </span>
+              </div>
+            )}
+            {!!m.duration && (
+              <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[11px] text-white">
+                {Math.floor(m.duration / 60)}:{String(Math.floor(m.duration % 60)).padStart(2, "0")}
+              </span>
+            )}
+            {i === 3 && n > 4 && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-xl font-bold text-white">
+                +{n - 4}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </a>
   );
 }
-
-function QuoteCard({ tweet }: { tweet: XTweet }) {
-  const first = tweet.media[0];
-  const thumb =
-    first && first.type === "photo"
-      ? photoUrl(first.url, "small")
-      : first && first.thumbnail
-        ? photoUrl(first.thumbnail, "small")
-        : null;
-
+function Quote({ tweet: { url, author, createdAt, text, media } }: { tweet: XTweet }) {
+  const src = media[0] && thumb(media[0], "small");
   return (
     <a
-      href={tweet.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={stop}
+      href={url}
+      {...link}
       className="mx-4 mb-1 mt-2 block rounded-xl border border-border p-3 transition-colors hover:bg-secondary/40"
     >
       <div className="flex items-center gap-1.5 text-sm">
-        {tweet.author?.avatar ? (
-          <img
-            src={tweet.author.avatar}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="h-5 w-5 rounded-full object-cover"
-          />
-        ) : null}
-        <span className="truncate font-bold text-foreground">{tweet.author?.name || ""}</span>
-        {tweet.author?.verified && (
-          <BadgeCheck className="h-[14px] w-[14px] shrink-0 fill-[#1d9bf0] text-[#1d9bf0]" />
+        {author?.avatar && (
+          <Remote src={author.avatar} lazy={false} c="h-5 w-5 rounded-full object-cover" />
         )}
-        <span className="truncate text-muted-foreground">@{tweet.author?.screenName || ""}</span>
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-          {fmtDate(tweet.createdAt)}
-        </span>
+        <span className="truncate font-bold text-foreground">{author?.name || ""}</span>
+        {author?.verified && <Check c="h-[14px] w-[14px]" />}
+        <span className="truncate text-muted-foreground">@{author?.screenName || ""}</span>
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{date(createdAt)}</span>
       </div>
       <div className="mt-1 flex gap-3">
         <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm leading-snug text-foreground line-clamp-4">
-          {tweet.text}
+          {text}
         </p>
-        {thumb && (
-          <img
-            src={thumb}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="h-20 w-20 shrink-0 rounded-lg object-cover"
-          />
-        )}
+        {src && <Remote src={src} c="h-20 w-20 shrink-0 rounded-lg object-cover" />}
       </div>
     </a>
-  );
-}
-
-function PollBlock({ poll }: { poll: XPoll }) {
-  return (
-    <div className="mx-4 mb-1 mt-2 space-y-1.5">
-      {poll.choices.map((c, i) => (
-        <div key={i} className="relative overflow-hidden rounded-md border border-border">
-          <div
-            className="absolute inset-y-0 left-0 bg-primary/15"
-            style={{ width: c.percentage + "%" }}
-          />
-          <div className="relative flex items-center justify-between px-2.5 py-1.5 text-sm">
-            <span className="truncate">{c.label}</span>
-            <span className="ml-2 shrink-0 font-bold tabular-nums">
-              {Math.round(c.percentage)}%
-            </span>
-          </div>
-        </div>
-      ))}
-      <p className="text-xs text-muted-foreground">
-        {fmtCount(poll.totalVotes)}票
-        {poll.endsAt ? " · " + fmtDate(new Date(poll.endsAt).toISOString(), true) + "終了" : ""}
-      </p>
-    </div>
-  );
-}
-
-function Metric({ icon, value, label }: { icon: React.ReactNode; value: number; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1" aria-label={label} title={label}>
-      {icon}
-      <span className="tabular-nums">{fmtCount(value)}</span>
-    </span>
   );
 }
 
 export function XEmbed({
   id,
   breakout = true,
-  bare = false,
+  bare,
   onState,
 }: {
   id: string;
   breakout?: boolean;
   bare?: boolean;
-  onState?: (state: "ok" | "fail") => void;
+  onState: (state: "ok" | "fail") => void;
 }) {
-  const [tweet, setTweet] = useState<XTweet | null>(clientCache.get(id) || null);
-  const [failed, setFailed] = useState(failedCache.has(id));
-  const [loading, setLoading] = useState(!clientCache.has(id) && !failedCache.has(id));
-
+  const [tweet, setTweet] = useState(cache.get(id)),
+    [failed, setFailed] = useState(dead.has(id)),
+    loading = !tweet && !failed;
   useEffect(() => {
-    if (clientCache.has(id) || failedCache.has(id)) {
+    let live = true;
+    if (cache.has(id) || dead.has(id)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setTweet(clientCache.get(id) || null);
-      setFailed(failedCache.has(id));
-      setLoading(false);
-      return;
-    }
-
-    let alive = true;
-    (async () => {
-      try {
-        const res = await fetch("/api/xembed/" + id);
-        if (!res.ok) {
-          failedCache.add(id);
-          if (alive) setFailed(true);
-          return;
-        }
-        const data = (await res.json()) as XTweet & { notFound?: boolean };
-        if (!data || data.notFound || !data.id) {
-          failedCache.add(id);
-          if (alive) setFailed(true);
-          return;
-        }
-        clientCache.set(id, data);
-        if (alive) setTweet(data);
-      } catch {
-        failedCache.add(id);
-        if (alive) setFailed(true);
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
-
+      setTweet(cache.get(id));
+      setFailed(dead.has(id));
+    } else
+      getJson("/api/xembed/" + id)
+        .catch(() => null)
+        .then((x) => {
+          if (x?.id) cache.set(id, x);
+          else dead.add(id);
+          if (!live) return;
+          if (x?.id) setTweet(x);
+          else setFailed(true);
+        });
     return () => {
-      alive = false;
+      live = false;
     };
   }, [id]);
-
   useEffect(() => {
-    if (loading) return;
-    onState?.(failed || !tweet ? "fail" : "ok");
+    if (!loading) onState(failed || !tweet ? "fail" : "ok");
   }, [loading, failed, tweet, onState]);
-
-  const cardClass = bare
+  const card = bare
     ? "mt-0.5"
     : breakout
       ? "-ml-[52px] -mr-4 mt-3 overflow-hidden border-y border-border bg-background transition-colors sm:rounded-xl sm:border sm:shadow-sm"
       : "mt-3 overflow-hidden rounded-xl border border-border bg-background transition-colors shadow-sm";
-
-  if (loading) {
-    if (bare) {
-      return (
-        <div className="mt-1 animate-pulse space-y-2">
-          <div className="h-3.5 w-full rounded bg-secondary" />
-          <div className="h-3.5 w-2/3 rounded bg-secondary" />
-        </div>
-      );
-    }
-    return (
-      <div className={cardClass + " animate-pulse"}>
+  if (loading)
+    return bare ? (
+      <div className="mt-1 animate-pulse space-y-2">{BARS}</div>
+    ) : (
+      <div className={card + " animate-pulse"}>
         <div className="flex items-center gap-3 px-4 py-3">
           <div className="h-10 w-10 shrink-0 rounded-full bg-secondary" />
           <div className="flex-1 space-y-1.5">
@@ -435,66 +242,44 @@ export function XEmbed({
             <div className="h-3 w-20 rounded bg-secondary" />
           </div>
         </div>
-        <div className="space-y-2 px-4 pb-4">
-          <div className="h-3.5 w-full rounded bg-secondary" />
-          <div className="h-3.5 w-2/3 rounded bg-secondary" />
-        </div>
+        <div className="space-y-2 px-4 pb-4">{BARS}</div>
       </div>
     );
-  }
-
-  if (failed || !tweet) {
-    if (bare) {
-      return (
-        <a
-          href={"https://x.com/i/status/" + id}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={stop}
-          className="mt-2 flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <XLogo className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">x.com/i/status/{id}</span>
-          <span className="shrink-0 text-primary">Xで開く</span>
-        </a>
-      );
-    }
+  if (failed || !tweet)
     return (
       <a
         href={"https://x.com/i/status/" + id}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={stop}
+        {...link}
         className={
-          (breakout
-            ? "-ml-[52px] -mr-4 mt-2 flex items-center gap-2 border-y border-border px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary/40 sm:rounded-xl sm:border"
-            : "mt-2 flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary/40") +
-          " justify-between"
+          bare
+            ? "mt-2 flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            : (breakout
+                ? "-ml-[52px] -mr-4 mt-2 flex items-center gap-2 border-y border-border px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary/40 sm:rounded-xl sm:border"
+                : "mt-2 flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary/40") +
+              " justify-between"
         }
       >
-        <XLogo className="h-4 w-4 shrink-0" />
+        <XLogo c={bare ? "h-3.5 w-3.5 shrink-0" : "h-4 w-4 shrink-0"} />
         <span className="truncate">x.com/i/status/{id}</span>
-        <span className="ml-auto shrink-0 text-primary">Xで開く</span>
+        <span className={bare ? "shrink-0 text-primary" : "ml-auto shrink-0 text-primary"}>
+          Xで開く
+        </span>
       </a>
     );
-  }
-
-  const author = tweet.author;
-  const textBody =
-    bare && tweet.media.length > 0
-      ? tweet.text.replace(/\s*https:\/\/t\.co\/\w+\s*$/i, "").trim()
-      : tweet.text;
-
+  const { author, media, metrics, poll, quote, url, replyingTo, communityNote, createdAt } = tweet,
+    text =
+      bare && media.length
+        ? tweet.text.replace(/\s*https:\/\/t\.co\/\w+\s*$/i, "").trim()
+        : tweet.text;
   return (
-    <div className={cardClass}>
+    <div className={card}>
       {!bare && (
         <div className="flex items-start gap-3 px-4 pt-3">
           {author?.avatar ? (
-            <img
+            <Remote
               src={author.avatar}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="h-10 w-10 shrink-0 rounded-full object-cover"
+              lazy={false}
+              c="h-10 w-10 shrink-0 rounded-full object-cover"
             />
           ) : (
             <div className="h-10 w-10 shrink-0 rounded-full bg-secondary" />
@@ -502,31 +287,24 @@ export function XEmbed({
           <div className="min-w-0 flex-1 leading-tight">
             <div className="flex min-w-0 items-center gap-1">
               <span className="truncate font-bold text-foreground">{author?.name || "X"}</span>
-              {author?.verified && (
-                <BadgeCheck className="h-[16px] w-[16px] shrink-0 fill-[#1d9bf0] text-[#1d9bf0]" />
-              )}
+              {author?.verified && <Check c="h-[16px] w-[16px]" />}
             </div>
             <div className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
               <span className="truncate">@{author?.screenName || ""}</span>
-              {tweet.replyingTo && (
-                <span className="shrink-0 truncate">· 返信先: @{tweet.replyingTo}</span>
-              )}
+              {replyingTo && <span className="shrink-0 truncate">· 返信先: @{replyingTo}</span>}
             </div>
           </div>
           <a
-            href={tweet.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={stop}
+            href={url}
+            {...link}
             aria-label="Xで開く"
             className="mt-1 shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
           >
-            <XLogo className="h-4 w-4" />
+            <XLogo c="h-4 w-4" />
           </a>
         </div>
       )}
-
-      {textBody ? (
+      {text && (
         <p
           className={
             bare
@@ -534,11 +312,10 @@ export function XEmbed({
               : "mt-2 whitespace-pre-wrap break-words px-4 text-[15px] leading-normal text-foreground"
           }
         >
-          {linkify(textBody)}
+          {linkify(text)}
         </p>
-      ) : null}
-
-      {tweet.communityNote ? (
+      )}
+      {communityNote && (
         <div
           className={
             (bare ? "mt-2" : "mx-4 mt-2") +
@@ -546,38 +323,55 @@ export function XEmbed({
           }
         >
           <span className="font-bold text-foreground">コミュニティノート: </span>
-          {tweet.communityNote}
+          {communityNote}
         </div>
-      ) : null}
-
-      <MediaGrid media={tweet.media} tweetUrl={tweet.url} />
-      {tweet.poll && <PollBlock poll={tweet.poll} />}
-      {tweet.quote && <QuoteCard tweet={tweet.quote} />}
-
+      )}
+      <MediaGrid media={media} url={url} />
+      {poll && (
+        <div className="mx-4 mb-1 mt-2 space-y-1.5">
+          {poll.choices.map((c, i) => (
+            <div key={i} className="relative overflow-hidden rounded-md border border-border">
+              <div
+                className="absolute inset-y-0 left-0 bg-primary/15"
+                style={{ width: c.percentage + "%" }}
+              />
+              <div className="relative flex items-center justify-between px-2.5 py-1.5 text-sm">
+                <span className="truncate">{c.label}</span>
+                <span className="ml-2 shrink-0 font-bold tabular-nums">
+                  {Math.round(c.percentage)}%
+                </span>
+              </div>
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">
+            {count(poll.totalVotes)}票
+            {poll.endsAt ? " · " + date(new Date(poll.endsAt).toISOString(), true) + "終了" : ""}
+          </p>
+        </div>
+      )}
+      {quote && <Quote tweet={quote} />}
       {!bare && (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-          <Metric
-            icon={<MessageCircle className="h-3.5 w-3.5" />}
-            value={tweet.metrics.replies}
-            label="返信"
-          />
-          <Metric
-            icon={<Repeat2 className="h-3.5 w-3.5" />}
-            value={tweet.metrics.retweets}
-            label="リポスト"
-          />
-          <Metric
-            icon={<Heart className="h-3.5 w-3.5" />}
-            value={tweet.metrics.likes}
-            label="いいね"
-          />
-          <Metric
-            icon={<Bookmark className="h-3.5 w-3.5" />}
-            value={tweet.metrics.bookmarks}
-            label="ブックマーク"
-          />
-          <Metric icon={<Eye className="h-3.5 w-3.5" />} value={tweet.metrics.views} label="表示" />
-          <span className="ml-auto shrink-0">{fmtDate(tweet.createdAt, true)}</span>
+          {(
+            [
+              [MessageCircle, "replies", "返信"],
+              [Repeat2, "retweets", "リポスト"],
+              [Heart, "likes", "いいね"],
+              [Bookmark, "bookmarks", "ブックマーク"],
+              [Eye, "views", "表示"],
+            ] as const
+          ).map(([Icon, k, label]) => (
+            <span
+              key={k}
+              className="inline-flex items-center gap-1"
+              aria-label={label}
+              title={label}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span className="tabular-nums">{count(metrics[k])}</span>
+            </span>
+          ))}
+          <span className="ml-auto shrink-0">{date(createdAt, true)}</span>
         </div>
       )}
     </div>
