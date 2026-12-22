@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
        JOIN users u ON u.id = ub.user_id
        WHERE ub.blocked_user_id = ?
        ORDER BY ub.created_at DESC`,
-      [authUser.userId]
+      [authUser.userId],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

@@ -1,4 +1,4 @@
-import { getDb, saveDb } from '@/lib/db';
+import { getDb, saveDb } from "@/lib/db";
 
 let lastExpireRun = 0;
 export async function expireStaleBlueBadges(force = false): Promise<number> {

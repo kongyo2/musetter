@@ -1,10 +1,10 @@
+import type { LookupAddress } from "node:dns";
 import dns from "node:dns/promises";
 import http, { type RequestOptions as HttpRequestOptions } from "node:http";
 import https, { type RequestOptions as HttpsRequestOptions } from "node:https";
 import net from "node:net";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import type { LookupAddress } from "node:dns";
 
 export type UrlSafetyResult =
   | { ok: true; url: URL; addresses: LookupAddress[] }
@@ -62,10 +62,7 @@ function parseIpv6Groups(ip: string): number[] | null {
     const v4 = ipv4ToInt(text.slice(lastColon + 1));
     if (v4 === null) return null;
     text =
-      text.slice(0, lastColon + 1) +
-      (v4 >>> 16).toString(16) +
-      ":" +
-      (v4 & 0xffff).toString(16);
+      text.slice(0, lastColon + 1) + (v4 >>> 16).toString(16) + ":" + (v4 & 0xffff).toString(16);
   }
 
   const halves = text.split("::");
@@ -167,8 +164,17 @@ export async function assertPublicHttpUrl(raw: string): Promise<UrlSafetyResult>
       : { ok: false, reason: "Private address not allowed" };
   }
 
-  const blockedHostnames = ["localhost", "localhost.localdomain", "metadata", "metadata.google.internal"];
-  if (blockedHostnames.includes(host.toLowerCase()) || host.toLowerCase().endsWith(".local") || host.toLowerCase().endsWith(".internal")) {
+  const blockedHostnames = [
+    "localhost",
+    "localhost.localdomain",
+    "metadata",
+    "metadata.google.internal",
+  ];
+  if (
+    blockedHostnames.includes(host.toLowerCase()) ||
+    host.toLowerCase().endsWith(".local") ||
+    host.toLowerCase().endsWith(".internal")
+  ) {
     return { ok: false, reason: "Host not allowed" };
   }
 
@@ -191,11 +197,7 @@ export async function assertPublicHttpUrl(raw: string): Promise<UrlSafetyResult>
 
 type PinnedLookup = NonNullable<HttpRequestOptions["lookup"]>;
 
-function requestPinned(
-  url: URL,
-  addresses: LookupAddress[],
-  init: RequestInit
-): Promise<Response> {
+function requestPinned(url: URL, addresses: LookupAddress[], init: RequestInit): Promise<Response> {
   return new Promise((resolve, reject) => {
     const headers: Record<string, string> = {};
     new Headers(init.headers).forEach((value, key) => {
@@ -241,13 +243,14 @@ function requestPinned(
           status: res.statusCode || 502,
           statusText: res.statusMessage,
           headers: responseHeaders,
-        })
+        }),
       );
     };
 
-    const req = url.protocol === "https:"
-      ? https.request(url, options, onResponse)
-      : http.request(url, options, onResponse);
+    const req =
+      url.protocol === "https:"
+        ? https.request(url, options, onResponse)
+        : http.request(url, options, onResponse);
     req.on("error", reject);
     if (init.body) {
       if (typeof init.body === "string") req.write(init.body);
@@ -264,7 +267,7 @@ function requestPinned(
 export async function fetchPublicHtml(
   rawUrl: string,
   init: RequestInit,
-  maxHops = 3
+  maxHops = 3,
 ): Promise<Response> {
   let current = rawUrl;
   for (let hop = 0; hop <= maxHops; hop++) {

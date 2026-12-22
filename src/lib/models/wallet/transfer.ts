@@ -1,6 +1,6 @@
-import { getDb, saveDb } from '../../db';
-import { COIN_REWARDS, ECONOMY_CONFIG, TRANSACTION_TYPES } from '../../db/schema-economy';
-import { getOrCreateWallet } from './core';
+import { getDb, saveDb } from "../../db";
+import { COIN_REWARDS, ECONOMY_CONFIG, TRANSACTION_TYPES } from "../../db/schema-economy";
+import { getOrCreateWallet } from "./core";
 
 type CoinTransferOptions = {
   senderId: number;
@@ -11,7 +11,7 @@ type CoinTransferOptions = {
   senderDescription: string;
   receiverDescription: string;
   relatedPostId?: number;
-  kind: 'transfer' | 'tip';
+  kind: "transfer" | "tip";
   idempotencyKey?: string;
   message?: string | null;
   insertSql: string;
@@ -49,15 +49,31 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
   const db = await getDb();
   const senderVerified = db.exec(
     `SELECT email_verified, created_at <= datetime('now', ?) FROM users WHERE id = ?`,
-    [`-${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS} days`, senderId]
+    [`-${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS} days`, senderId],
   );
-  if (senderVerified.length === 0 || senderVerified[0].values.length === 0 || senderVerified[0].values[0][0] !== 1) {
-    return { success: false, error: kind === 'tip' ? 'メールアドレスの確認が完了するまでチップを送ることはできません' : 'メールアドレスの確認が完了するまでコインを送ることはできません' };
+  if (
+    senderVerified.length === 0 ||
+    senderVerified[0].values.length === 0 ||
+    senderVerified[0].values[0][0] !== 1
+  ) {
+    return {
+      success: false,
+      error:
+        kind === "tip"
+          ? "メールアドレスの確認が完了するまでチップを送ることはできません"
+          : "メールアドレスの確認が完了するまでコインを送ることはできません",
+    };
   }
   if (senderVerified[0].values[0][1] !== 1) {
-    return { success: false, error: `アカウント作成から${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS}日間は送金・チップできません` };
+    return {
+      success: false,
+      error: `アカウント作成から${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS}日間は送金・チップできません`,
+    };
   }
-  const fee = amount < ECONOMY_CONFIG.TRANSFER_FEE_EXEMPT_BELOW ? 0 : Math.floor((amount * ECONOMY_CONFIG.TRANSFER_FEE_PERCENT) / 100);
+  const fee =
+    amount < ECONOMY_CONFIG.TRANSFER_FEE_EXEMPT_BELOW
+      ? 0
+      : Math.floor((amount * ECONOMY_CONFIG.TRANSFER_FEE_PERCENT) / 100);
   const netAmount = amount - fee;
   await getOrCreateWallet(senderId);
   await getOrCreateWallet(receiverId);
@@ -68,7 +84,7 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
       `SELECT kind, receiver_id, amount, related_post_id, message
        FROM coin_transfer_idempotency
        WHERE sender_id = ? AND idempotency_key = ?`,
-      [senderId, idempotencyKey]
+      [senderId, idempotencyKey],
     );
     if (existing.length === 0 || existing[0].values.length === 0) return null;
 
@@ -86,18 +102,18 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
     return {
       success: false,
       conflict: true,
-      error: '同じ冪等キーが別の送金内容で使用されています',
+      error: "同じ冪等キーが別の送金内容で使用されています",
     };
   };
 
   let inTransaction = false;
   try {
-    db.exec('BEGIN IMMEDIATE');
+    db.exec("BEGIN IMMEDIATE");
     inTransaction = true;
 
     const existingResult = findIdempotentResult();
     if (existingResult) {
-      db.exec('ROLLBACK');
+      db.exec("ROLLBACK");
       inTransaction = false;
       return existingResult;
     }
@@ -107,66 +123,96 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
         `INSERT INTO coin_transfer_idempotency
            (sender_id, idempotency_key, kind, receiver_id, amount, related_post_id, message)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [senderId, idempotencyKey, kind, receiverId, amount, relatedPostId ?? null, message ?? null]
+        [
+          senderId,
+          idempotencyKey,
+          kind,
+          receiverId,
+          amount,
+          relatedPostId ?? null,
+          message ?? null,
+        ],
       );
     }
 
     const debited = db.exec(
       `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance - COALESCE(locked_balance,0) >= ? RETURNING balance`,
-      [amount, amount, senderId, amount]
+      [amount, amount, senderId, amount],
     );
     if (debited.length === 0 || debited[0].values.length === 0) {
-      db.exec('ROLLBACK');
+      db.exec("ROLLBACK");
       inTransaction = false;
-      return { success: false, error: '送金可残高が不足しています（登録・デイリー等の自己発行分は送金できません）' };
+      return {
+        success: false,
+        error: "送金可残高が不足しています（登録・デイリー等の自己発行分は送金できません）",
+      };
     }
     const senderBalanceAfter = Number(debited[0].values[0][0]);
 
     const credited = db.exec(
       `UPDATE wallets SET balance = balance + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING balance`,
-      [netAmount, netAmount, receiverId]
+      [netAmount, netAmount, receiverId],
     );
     if (credited.length === 0 || credited[0].values.length === 0) {
-      throw new Error('受取ウォレットの更新に失敗しました');
+      throw new Error("受取ウォレットの更新に失敗しました");
     }
     const receiverBalanceAfter = Number(credited[0].values[0][0]);
 
     db.run(
       `INSERT INTO transactions (user_id, type, amount, balance_after, description, related_user_id, related_post_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [senderId, senderType, -amount, senderBalanceAfter, senderDescription, receiverId, relatedPostId ?? null]
+      [
+        senderId,
+        senderType,
+        -amount,
+        senderBalanceAfter,
+        senderDescription,
+        receiverId,
+        relatedPostId ?? null,
+      ],
     );
     db.run(
       `INSERT INTO transactions (user_id, type, amount, balance_after, description, related_user_id, related_post_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [receiverId, receiverType, netAmount, receiverBalanceAfter, fee > 0 ? `${receiverDescription}（手数料${fee}MSC差引）` : receiverDescription, senderId, relatedPostId ?? null]
+      [
+        receiverId,
+        receiverType,
+        netAmount,
+        receiverBalanceAfter,
+        fee > 0 ? `${receiverDescription}（手数料${fee}MSC差引）` : receiverDescription,
+        senderId,
+        relatedPostId ?? null,
+      ],
     );
     db.run(insertSql, [...insertParams, fee]);
 
-    db.exec('COMMIT');
+    db.exec("COMMIT");
     inTransaction = false;
     try {
       await saveDb();
     } catch (saveError) {
-      console.error('executeCoinTransfer saveDb error (committed in memory):', saveError);
+      console.error("executeCoinTransfer saveDb error (committed in memory):", saveError);
     }
     return { success: true, fee, net_amount: netAmount };
   } catch (error) {
     if (inTransaction) {
       try {
-        db.exec('ROLLBACK');
+        db.exec("ROLLBACK");
       } catch (rollbackError) {
-        console.error('executeCoinTransfer rollback error:', rollbackError);
+        console.error("executeCoinTransfer rollback error:", rollbackError);
       }
     }
 
     const errorText = error instanceof Error ? error.message : String(error);
-    if (idempotencyKey && errorText.includes('UNIQUE constraint failed: coin_transfer_idempotency')) {
+    if (
+      idempotencyKey &&
+      errorText.includes("UNIQUE constraint failed: coin_transfer_idempotency")
+    ) {
       const racedResult = findIdempotentResult();
       if (racedResult) return racedResult;
     }
 
-    console.error('executeCoinTransfer error:', error);
+    console.error("executeCoinTransfer error:", error);
     return { success: false, error: failureMessage };
   }
 }
@@ -176,14 +222,17 @@ export async function transferCoins(
   receiverId: number,
   amount: number,
   message?: string,
-  idempotencyKey?: string
+  idempotencyKey?: string,
 ): Promise<CoinTransferResult> {
   if (amount < COIN_REWARDS.MIN_TRANSFER || amount > COIN_REWARDS.MAX_TRANSFER) {
-    return { success: false, error: `送金額は${COIN_REWARDS.MIN_TRANSFER}〜${COIN_REWARDS.MAX_TRANSFER}コインの範囲で指定してください` };
+    return {
+      success: false,
+      error: `送金額は${COIN_REWARDS.MIN_TRANSFER}〜${COIN_REWARDS.MAX_TRANSFER}コインの範囲で指定してください`,
+    };
   }
-  
+
   if (senderId === receiverId) {
-    return { success: false, error: '自分自身には送金できません' };
+    return { success: false, error: "自分自身には送金できません" };
   }
 
   return executeCoinTransfer({
@@ -194,12 +243,12 @@ export async function transferCoins(
     receiverType: TRANSACTION_TYPES.TRANSFER_RECEIVED,
     senderDescription: `送金: ${amount}ムセコイン`,
     receiverDescription: `受取: ${amount}ムセコイン`,
-    kind: 'transfer',
+    kind: "transfer",
     idempotencyKey,
     message: message || null,
     insertSql: `INSERT INTO transfers (sender_id, receiver_id, amount, message, fee) VALUES (?, ?, ?, ?, ?)`,
     insertParams: [senderId, receiverId, amount, message || null],
-    failureMessage: '送金処理に失敗しました。コインは返金されました',
+    failureMessage: "送金処理に失敗しました。コインは返金されました",
   });
 }
 
@@ -209,14 +258,17 @@ export async function sendTip(
   postId: number | null,
   amount: number,
   message?: string,
-  idempotencyKey?: string
+  idempotencyKey?: string,
 ): Promise<CoinTransferResult> {
   if (amount < COIN_REWARDS.MIN_TIP || amount > COIN_REWARDS.MAX_TIP) {
-    return { success: false, error: `チップは${COIN_REWARDS.MIN_TIP}〜${COIN_REWARDS.MAX_TIP}コインの範囲で指定してください` };
+    return {
+      success: false,
+      error: `チップは${COIN_REWARDS.MIN_TIP}〜${COIN_REWARDS.MAX_TIP}コインの範囲で指定してください`,
+    };
   }
-  
+
   if (senderId === receiverId) {
-    return { success: false, error: '自分自身にはチップを送れません' };
+    return { success: false, error: "自分自身にはチップを送れません" };
   }
 
   return executeCoinTransfer({
@@ -228,11 +280,11 @@ export async function sendTip(
     senderDescription: `チップ送信: ${amount}ムセコイン`,
     receiverDescription: `チップ受取: ${amount}ムセコイン`,
     relatedPostId: postId || undefined,
-    kind: 'tip',
+    kind: "tip",
     idempotencyKey,
     message: message || null,
     insertSql: `INSERT INTO tips (sender_id, receiver_id, post_id, amount, message, fee) VALUES (?, ?, ?, ?, ?, ?)`,
     insertParams: [senderId, receiverId, postId, amount, message || null],
-    failureMessage: 'チップ処理に失敗しました。コインは返金されました',
+    failureMessage: "チップ処理に失敗しました。コインは返金されました",
   });
 }

@@ -1,7 +1,7 @@
-import { getDb, saveDb } from "@/lib/db";
-import { verifyTOTPWithStep } from "@/lib/totp";
-import { checkRateLimit, resetRateLimit } from "@/lib/rateLimit";
 import { decrypt, encrypt, isEncryptionConfigured } from "@/lib/crypto";
+import { getDb, saveDb } from "@/lib/db";
+import { checkRateLimit, resetRateLimit } from "@/lib/rateLimit";
+import { verifyTOTPWithStep } from "@/lib/totp";
 
 const TOTP_SECRET_PREFIX = "enc:";
 
@@ -40,7 +40,7 @@ export async function verifySecondFactor(userId: number, code: string): Promise<
       if (step !== null) {
         db.run(
           "UPDATE users SET totp_last_used_step = ? WHERE id = ? AND (totp_last_used_step IS NULL OR totp_last_used_step < ?)",
-          [step, userId, step]
+          [step, userId, step],
         );
         if (db.getRowsModified() > 0) {
           await saveDb();
@@ -49,8 +49,7 @@ export async function verifySecondFactor(userId: number, code: string): Promise<
         }
         return false;
       }
-    } catch {
-    }
+    } catch {}
   }
 
   if (backupRaw) {
@@ -58,7 +57,9 @@ export async function verifySecondFactor(userId: number, code: string): Promise<
       const { decrypt, isEncryptionConfigured } = await import("@/lib/crypto");
       const json = isEncryptionConfigured() ? decrypt(backupRaw) : backupRaw;
       const codes = JSON.parse(json) as string[];
-      const idx = codes.findIndex((c) => String(c).replace(/-/g, "").toUpperCase() === normalized.replace(/-/g, ""));
+      const idx = codes.findIndex(
+        (c) => String(c).replace(/-/g, "").toUpperCase() === normalized.replace(/-/g, ""),
+      );
       if (idx >= 0) {
         const originalStored = backupRaw;
         codes.splice(idx, 1);
@@ -76,8 +77,7 @@ export async function verifySecondFactor(userId: number, code: string): Promise<
         resetRateLimit(attemptKey);
         return true;
       }
-    } catch {
-    }
+    } catch {}
   }
 
   return false;

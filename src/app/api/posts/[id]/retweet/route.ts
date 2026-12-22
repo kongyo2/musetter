@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  addRetweet,
-  removeRetweet,
-  hasUserRetweeted,
-} from "@/lib/models/retweet";
-import { createNotification } from "@/lib/models/notification";
+
 import { getDb } from "@/lib/db";
-import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { createNotification } from "@/lib/models/notification";
+import { addRetweet, removeRetweet, hasUserRetweeted } from "@/lib/models/retweet";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
 function validateId(id: string): number | null {
   if (!/^[0-9]+$/.test(id)) return null;
@@ -17,10 +14,7 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -48,7 +42,7 @@ export async function POST(
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -71,20 +65,36 @@ export async function POST(
     if (postResult.length > 0 && postResult[0].values.length > 0) {
       const postOwnerId = postResult[0].values[0][0] as number;
       await createNotification(postOwnerId, userId, "retweet", postId);
-      
+
       if (postOwnerId !== userId) {
         const releaseRetweetRewardLock = await acquireKeyedLock(rewardLockKey(postOwnerId));
         try {
-          const { addCoins, hasReceivedReward, getTodayRewardCount } = await import('@/lib/models/wallet');
-          const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
-          
-          const alreadyRewarded = await hasReceivedReward(postOwnerId, TRANSACTION_TYPES.RETWEET_REWARD, userId, postId);
-          
-          if (!alreadyRewarded && (await getTodayRewardCount(postOwnerId, TRANSACTION_TYPES.RETWEET_REWARD)) < 10) {
-            await addCoins(postOwnerId, COIN_REWARDS.RECEIVED_RETWEET, TRANSACTION_TYPES.RETWEET_REWARD, 'リツイート報酬', userId, postId);
+          const { addCoins, hasReceivedReward, getTodayRewardCount } =
+            await import("@/lib/models/wallet");
+          const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
+
+          const alreadyRewarded = await hasReceivedReward(
+            postOwnerId,
+            TRANSACTION_TYPES.RETWEET_REWARD,
+            userId,
+            postId,
+          );
+
+          if (
+            !alreadyRewarded &&
+            (await getTodayRewardCount(postOwnerId, TRANSACTION_TYPES.RETWEET_REWARD)) < 10
+          ) {
+            await addCoins(
+              postOwnerId,
+              COIN_REWARDS.RECEIVED_RETWEET,
+              TRANSACTION_TYPES.RETWEET_REWARD,
+              "リツイート報酬",
+              userId,
+              postId,
+            );
           }
         } catch (e) {
-          console.error('Failed to add retweet reward:', e);
+          console.error("Failed to add retweet reward:", e);
         } finally {
           releaseRetweetRewardLock();
         }
@@ -94,16 +104,13 @@ export async function POST(
     return NextResponse.json({ success: true, retweeted: true });
   } catch (error) {
     console.error("Retweet error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const csrfError = requireCSRF(request);
@@ -131,17 +138,11 @@ export async function DELETE(
     return NextResponse.json({ success: true, retweeted: false });
   } catch (error) {
     console.error("Unretweet error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const postId = validateId(id);
@@ -160,9 +161,6 @@ export async function GET(
     return NextResponse.json({ retweeted });
   } catch (error) {
     console.error("Get retweet status error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

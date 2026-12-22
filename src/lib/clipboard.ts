@@ -5,8 +5,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(text);
       return true;
-    } catch {
-    }
+    } catch {}
   }
 
   if (typeof document === "undefined") return false;

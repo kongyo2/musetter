@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 
-export async function generateMetadata({ params }: { params: Promise<{ tag: string }> }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ tag: string }>;
+}): Promise<Metadata> {
   const { tag } = await params;
   const decoded = decodeURIComponent(tag);
   const title = `#${decoded}`;
@@ -9,7 +13,14 @@ export async function generateMetadata({ params }: { params: Promise<{ tag: stri
     title,
     description,
     alternates: { canonical: `/hashtag/${encodeURIComponent(decoded)}` },
-    openGraph: { title: `${title} | musetter`, description, type: "website", url: `/hashtag/${encodeURIComponent(decoded)}`, siteName: "musetter", locale: "ja_JP" },
+    openGraph: {
+      title: `${title} | musetter`,
+      description,
+      type: "website",
+      url: `/hashtag/${encodeURIComponent(decoded)}`,
+      siteName: "musetter",
+      locale: "ja_JP",
+    },
     twitter: { card: "summary", title: `${title} | musetter`, description },
   };
 }

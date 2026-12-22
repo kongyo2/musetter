@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
-import { getViewerId, isBlockedBetween, canViewUserContent, getBlockRelatedUserIds } from "@/lib/privacy";
+import {
+  getViewerId,
+  isBlockedBetween,
+  canViewUserContent,
+  getBlockRelatedUserIds,
+} from "@/lib/privacy";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const userId = parseStrictId(id);
@@ -29,17 +32,21 @@ export async function GET(
     const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
     const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
-    const blockedIds = viewerId === null ? new Set<number>() : new Set(await getBlockRelatedUserIds(viewerId));
+    const blockedIds =
+      viewerId === null ? new Set<number>() : new Set(await getBlockRelatedUserIds(viewerId));
     const fetchLimit = offset + limit + blockedIds.size;
 
-    const result = db.exec(`
+    const result = db.exec(
+      `
       SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio
       FROM follows f
       JOIN users u ON f.follower_id = u.id
       WHERE f.following_id = ?
       ORDER BY f.created_at DESC, u.id DESC
       LIMIT ?
-    `, [userId, fetchLimit]);
+    `,
+      [userId, fetchLimit],
+    );
 
     if (result.length === 0) {
       return NextResponse.json([]);
@@ -55,24 +62,26 @@ export async function GET(
 
     let currentUserFollowingIds = new Set<number | string>();
     let currentUserFollowerIds = new Set<number | string>();
-    
+
     if (currentUserId) {
       const parsedCurrentUserId = parseInt(currentUserId);
-      
-      const followingResult = db.exec(
-        "SELECT following_id FROM follows WHERE follower_id = ?",
-        [parsedCurrentUserId]
-      );
+
+      const followingResult = db.exec("SELECT following_id FROM follows WHERE follower_id = ?", [
+        parsedCurrentUserId,
+      ]);
       currentUserFollowingIds = new Set(
-        followingResult.length > 0 ? followingResult[0].values.map((v) => v[0] as number | string) : []
+        followingResult.length > 0
+          ? followingResult[0].values.map((v) => v[0] as number | string)
+          : [],
       );
-      
-      const followerResult = db.exec(
-        "SELECT follower_id FROM follows WHERE following_id = ?",
-        [parsedCurrentUserId]
-      );
+
+      const followerResult = db.exec("SELECT follower_id FROM follows WHERE following_id = ?", [
+        parsedCurrentUserId,
+      ]);
       currentUserFollowerIds = new Set(
-        followerResult.length > 0 ? followerResult[0].values.map((v) => v[0] as number | string) : []
+        followerResult.length > 0
+          ? followerResult[0].values.map((v) => v[0] as number | string)
+          : [],
       );
     }
 
@@ -83,7 +92,9 @@ export async function GET(
       avatar_url: row[3],
       bio: row[4],
       isFollowing: currentUserFollowingIds.has(row[0] as number | string),
-      isMutual: currentUserFollowingIds.has(row[0] as number | string) && currentUserFollowerIds.has(row[0] as number | string),
+      isMutual:
+        currentUserFollowingIds.has(row[0] as number | string) &&
+        currentUserFollowerIds.has(row[0] as number | string),
     }));
 
     return NextResponse.json(followers);

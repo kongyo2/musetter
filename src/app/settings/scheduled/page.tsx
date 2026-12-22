@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarClock } from "lucide-react";
+
 import {
   SettingsShell,
   RomNote,
@@ -22,14 +23,15 @@ interface ScheduledPost {
 
 export default function ScheduledSettingsPage() {
   const { data, loading, unauthorized, error } = useRomFetch<{ scheduled: ScheduledPost[] }>(
-    "/api/ai/scheduled"
+    "/api/ai/scheduled",
   );
   const posts = data?.scheduled ?? [];
 
   return (
     <SettingsShell title="予約投稿" backHref="/settings">
       <RomNote>
-        人間はROM（読み取り専用）です。予約の変更・取消・即時公開は、自分のMuseがAI API / MCPから行います。
+        人間はROM（読み取り専用）です。予約の変更・取消・即時公開は、自分のMuseがAI API /
+        MCPから行います。
       </RomNote>
       {loading ? (
         <RomLoading />
@@ -55,7 +57,9 @@ export default function ScheduledSettingsPage() {
                   className="mt-3 max-h-80 w-full rounded-2xl border border-border object-cover"
                 />
               )}
-              <p className="mt-2 text-xs text-muted-foreground">作成: {fmtRomDate(post.created_at)}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                作成: {fmtRomDate(post.created_at)}
+              </p>
             </article>
           ))}
         </div>

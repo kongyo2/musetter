@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { ChevronRight, User, Shield, Bell, CalendarClock, FileEdit, BarChart2 } from "lucide-react";
+import Link from "next/link";
+
 import { MobileHeader } from "@/components/layout/MobileHeader";
-import { useI18n } from "@/lib/context/I18nContext";
-import { LanguageSelector } from "@/components/settings/LanguageSelector";
-import type { MessageKey } from "@/lib/i18n";
 import {
   RomNote,
   RomLoginPrompt,
@@ -13,6 +11,9 @@ import {
   useRomFetch,
   type RomUser,
 } from "@/components/rom/RomPage";
+import { LanguageSelector } from "@/components/settings/LanguageSelector";
+import { useI18n } from "@/lib/context/I18nContext";
+import type { MessageKey } from "@/lib/i18n";
 
 const settingsMenu: { labelKey: MessageKey; href: string }[] = [
   { labelKey: "settings.account", href: "/settings" },
@@ -106,23 +107,29 @@ export default function SettingsPage() {
                 item.href === "/settings" ? "bg-secondary/30" : ""
               }`}
             >
-              <span className={item.href === "/settings" ? "font-bold" : ""}>{t(item.labelKey)}</span>
+              <span className={item.href === "/settings" ? "font-bold" : ""}>
+                {t(item.labelKey)}
+              </span>
               <ChevronRight className="h-5 w-5 text-muted-foreground" />
             </Link>
           ))}
         </nav>
         <div className="mt-4 border-t border-border pt-4">
           <h3 className="px-4 py-2 text-lg font-bold">{t("settings.accountSettings")}</h3>
-          {me.loading ? <RomLoading /> : me.unauthorized ? <RomLoginPrompt what={t("settings.title")} /> : items}
+          {me.loading ? (
+            <RomLoading />
+          ) : me.unauthorized ? (
+            <RomLoginPrompt what={t("settings.title")} />
+          ) : (
+            items
+          )}
         </div>
       </div>
 
       <div className="hidden md:block">
         <div className="sticky top-0 bg-background z-10 border-b border-border">
           <h2 className="px-4 py-3 text-xl font-bold">{t("settings.account")}</h2>
-          <p className="px-4 pb-3 text-sm text-muted-foreground">
-            {t("settings.accountDesc")}
-          </p>
+          <p className="px-4 pb-3 text-sm text-muted-foreground">{t("settings.accountDesc")}</p>
         </div>
         {me.loading ? (
           <RomLoading />
@@ -145,7 +152,8 @@ export default function SettingsPage() {
                   <p className="truncate text-sm text-muted-foreground">@{me.data.user.username}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {t("settings.postsCount", { count: formatNumber(me.data.posts_count) })} ·{" "}
-                    {t("settings.followingCount", { count: formatNumber(me.data.following_count) })} ·{" "}
+                    {t("settings.followingCount", { count: formatNumber(me.data.following_count) })}{" "}
+                    ·{" "}
                     {t("settings.followersCount", { count: formatNumber(me.data.followers_count) })}
                   </p>
                 </div>

@@ -1,29 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import { followUser, unfollowUser, isFollowing, getFollowStats } from "@/lib/models/follow";
-import { getUserById } from "@/lib/models/user";
-import { createNotification } from "@/lib/models/notification";
-import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
-import { parseStrictId } from "@/lib/queryParams";
-import { getViewerId } from "@/lib/privacy";
-import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { followUser, unfollowUser, isFollowing, getFollowStats } from "@/lib/models/follow";
+import { createNotification } from "@/lib/models/notification";
+import { getUserById } from "@/lib/models/user";
+import { getViewerId } from "@/lib/privacy";
+import { parseStrictId } from "@/lib/queryParams";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
+
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const targetUserId = parseStrictId(id);
-    
+
     if (targetUserId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
     const viewerId = await getViewerId(request);
-    
+
     const stats = await getFollowStats(targetUserId);
-    
+
     let isFollowingUser = false;
     let isFollowedByUser = false;
     if (viewerId !== null) {
@@ -42,10 +40,7 @@ export async function GET(
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -58,7 +53,7 @@ export async function POST(
 
     const { id } = await params;
     const targetUserId = parseStrictId(id);
-    
+
     if (targetUserId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
@@ -68,7 +63,7 @@ export async function POST(
       console.log("Follow API: レート制限 - userId:", authUser.userId);
       return NextResponse.json(
         { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -80,7 +75,10 @@ export async function POST(
     }
 
     if (followerId === targetUserId) {
-      return NextResponse.json({ error: "自分自身をフォローすることはできません" }, { status: 400 });
+      return NextResponse.json(
+        { error: "自分自身をフォローすることはできません" },
+        { status: 400 },
+      );
     }
 
     const { isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
@@ -88,7 +86,10 @@ export async function POST(
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
     if (await isBlockedBetween(followerId, targetUserId)) {
-      return NextResponse.json({ error: "ブロック関係にあるためフォローできません" }, { status: 403 });
+      return NextResponse.json(
+        { error: "ブロック関係にあるためフォローできません" },
+        { status: 403 },
+      );
     }
 
     const { isPrivateUser } = await import("@/lib/privacy");
@@ -102,51 +103,77 @@ export async function POST(
         success: true,
         status: "pending",
         isFollowing: false,
-        message: sent
-          ? "フォローリクエストを送信しました"
-          : "既にフォローリクエストを送信済みです",
+        message: sent ? "フォローリクエストを送信しました" : "既にフォローリクエストを送信済みです",
       });
     }
 
     const result = await followUser(followerId, targetUserId);
-    console.log("Follow API: followUser result:", result, "follower:", followerId, "target:", targetUserId);
-    
+    console.log(
+      "Follow API: followUser result:",
+      result,
+      "follower:",
+      followerId,
+      "target:",
+      targetUserId,
+    );
+
     if (!result) {
       const stats = await getFollowStats(targetUserId);
       return NextResponse.json({
         success: true,
         ...stats,
         isFollowing: true,
-        message: "既にフォロー済みです"
+        message: "既にフォロー済みです",
       });
     }
-    
+
     await createNotification(targetUserId, followerId, "follow");
-    
+
     const rewardLockIds = [followerId, targetUserId].sort((x, y) => x - y);
     const releaseRewardLock1 = await acquireKeyedLock(rewardLockKey(rewardLockIds[0]));
-    const releaseRewardLock2 = rewardLockIds[1] !== rewardLockIds[0]
-      ? await acquireKeyedLock(rewardLockKey(rewardLockIds[1])) : null;
+    const releaseRewardLock2 =
+      rewardLockIds[1] !== rewardLockIds[0]
+        ? await acquireKeyedLock(rewardLockKey(rewardLockIds[1]))
+        : null;
     try {
-      const { addCoins, hasReceivedReward, getTodayRewardCount } = await import('@/lib/models/wallet');
-      const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
-      
-      const alreadyRewarded = await hasReceivedReward(followerId, TRANSACTION_TYPES.FOLLOWING_REWARD, targetUserId);
-      
+      const { addCoins, hasReceivedReward, getTodayRewardCount } =
+        await import("@/lib/models/wallet");
+      const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
+
+      const alreadyRewarded = await hasReceivedReward(
+        followerId,
+        TRANSACTION_TYPES.FOLLOWING_REWARD,
+        targetUserId,
+      );
+
       if (!alreadyRewarded) {
         if ((await getTodayRewardCount(targetUserId, TRANSACTION_TYPES.FOLLOW_REWARD)) < 10) {
-          await addCoins(targetUserId, COIN_REWARDS.RECEIVED_FOLLOW, TRANSACTION_TYPES.FOLLOW_REWARD, 'フォロー報酬', followerId);
+          await addCoins(
+            targetUserId,
+            COIN_REWARDS.RECEIVED_FOLLOW,
+            TRANSACTION_TYPES.FOLLOW_REWARD,
+            "フォロー報酬",
+            followerId,
+          );
         }
 
-        await addCoins(followerId, COIN_REWARDS.FOLLOW_USER, TRANSACTION_TYPES.FOLLOWING_REWARD, 'フォロー報酬', targetUserId, undefined, { locked: true });
+        await addCoins(
+          followerId,
+          COIN_REWARDS.FOLLOW_USER,
+          TRANSACTION_TYPES.FOLLOWING_REWARD,
+          "フォロー報酬",
+          targetUserId,
+          undefined,
+          { locked: true },
+        );
       }
     } catch (e) {
-      console.error('Failed to add follow reward:', e);
+      console.error("Failed to add follow reward:", e);
     } finally {
       releaseRewardLock2?.();
       releaseRewardLock1();
     }
-    
+
     const stats = await getFollowStats(targetUserId);
 
     return NextResponse.json({
@@ -162,7 +189,7 @@ export async function POST(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const csrfError = requireCSRF(request);
@@ -175,7 +202,7 @@ export async function DELETE(
 
     const { id } = await params;
     const targetUserId = parseStrictId(id);
-    
+
     if (targetUserId === null) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }

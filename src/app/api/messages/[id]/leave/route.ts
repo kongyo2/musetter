@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { parseStrictId } from "@/lib/queryParams";
 import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -31,7 +29,9 @@ export async function POST(
     }
 
     const db = await getDb();
-    const conversation = db.exec("SELECT is_group FROM conversations WHERE id = ?", [conversationId]);
+    const conversation = db.exec("SELECT is_group FROM conversations WHERE id = ?", [
+      conversationId,
+    ]);
     if (conversation.length === 0 || conversation[0].values.length === 0) {
       return NextResponse.json({ error: "会話が見つかりません" }, { status: 404 });
     }
@@ -41,41 +41,43 @@ export async function POST(
 
     const member = db.exec(
       "SELECT 1 FROM conversation_participants WHERE conversation_id = ? AND user_id = ? LIMIT 1",
-      [conversationId, userId]
+      [conversationId, userId],
     );
     if (member.length === 0 || member[0].values.length === 0) {
       return NextResponse.json({ error: "この会話に参加していません" }, { status: 403 });
     }
 
-    db.run(
-      "DELETE FROM conversation_participants WHERE conversation_id = ? AND user_id = ?",
-      [conversationId, userId]
-    );
+    db.run("DELETE FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [
+      conversationId,
+      userId,
+    ]);
 
     db.run(
       "DELETE FROM message_reactions WHERE user_id = ? AND message_id IN (SELECT id FROM messages WHERE conversation_id = ?)",
-      [userId, conversationId]
+      [userId, conversationId],
     );
 
     const remaining = db.exec(
       "SELECT COUNT(*) FROM conversation_participants WHERE conversation_id = ?",
-      [conversationId]
+      [conversationId],
     );
     const remainingCount = remaining.length > 0 ? Number(remaining[0].values[0][0]) : 0;
     const conversationDeleted = remainingCount === 0;
     if (!conversationDeleted) {
-      db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [conversationId]);
+      db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [
+        conversationId,
+      ]);
     }
     let convImageUrls: string[] = [];
     if (conversationDeleted) {
       const convImages = db.exec(
         "SELECT image_url FROM messages WHERE conversation_id = ? AND image_url IS NOT NULL AND image_url <> ''",
-        [conversationId]
+        [conversationId],
       );
       convImageUrls = convImages.length > 0 ? convImages[0].values.map((v) => String(v[0])) : [];
       db.run(
         "DELETE FROM message_reactions WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)",
-        [conversationId]
+        [conversationId],
       );
       db.run("DELETE FROM messages WHERE conversation_id = ?", [conversationId]);
       db.run("DELETE FROM conversations WHERE id = ?", [conversationId]);

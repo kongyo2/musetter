@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteSession, deleteAllUserSessions, deleteUserSession } from "@/lib/session";
-import { verifyToken } from "@/lib/jwt";
+
 import { logAudit } from "@/lib/audit";
+import { verifyToken } from "@/lib/jwt";
 import { verifyCSRFToken, verifyAccessToken } from "@/lib/middleware/auth";
 import { getClientIp } from "@/lib/middleware/auth";
+import { deleteSession, deleteAllUserSessions, deleteUserSession } from "@/lib/session";
 
 export async function POST(request: NextRequest) {
   try {
     if (!verifyCSRFToken(request)) {
-      return NextResponse.json(
-        { error: "CSRFトークンが無効です" },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: "CSRFトークンが無効です" }, { status: 403 });
     }
-    
+
     const refreshToken = request.cookies.get("refreshToken")?.value;
     let auditUserId: number | null = null;
 
@@ -44,7 +42,7 @@ export async function POST(request: NextRequest) {
     }
 
     const response = NextResponse.json({ message: "ログアウトしました" });
-    
+
     response.cookies.delete("refreshToken");
     response.cookies.delete("csrfToken");
     response.cookies.delete("accessToken");
@@ -52,37 +50,25 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Logout error:", error);
-    return NextResponse.json(
-      { error: "ログアウトに失敗しました" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "ログアウトに失敗しました" }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
     if (!verifyCSRFToken(request)) {
-      return NextResponse.json(
-        { error: "CSRFトークンが無効です" },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: "CSRFトークンが無効です" }, { status: 403 });
     }
-    
+
     const refreshToken = request.cookies.get("refreshToken")?.value;
-    
+
     if (!refreshToken) {
-      return NextResponse.json(
-        { error: "認証が必要です" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
     const payload = await verifyToken(refreshToken);
     if (!payload || payload.type !== "refresh") {
-      return NextResponse.json(
-        { error: "無効なトークンです" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "無効なトークンです" }, { status: 401 });
     }
 
     await deleteAllUserSessions(payload.userId);
@@ -95,7 +81,7 @@ export async function DELETE(request: NextRequest) {
     });
 
     const response = NextResponse.json({ message: "すべてのセッションからログアウトしました" });
-    
+
     response.cookies.delete("refreshToken");
     response.cookies.delete("csrfToken");
     response.cookies.delete("accessToken");
@@ -103,9 +89,6 @@ export async function DELETE(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Logout all error:", error);
-    return NextResponse.json(
-      { error: "ログアウトに失敗しました" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "ログアウトに失敗しました" }, { status: 500 });
   }
 }

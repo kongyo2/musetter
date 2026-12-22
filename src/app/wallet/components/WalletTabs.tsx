@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-export type WalletTab = 'overview' | 'shop' | 'ads' | 'history' | 'bets' | 'ranking' | 'transfer';
+export type WalletTab = "overview" | "shop" | "ads" | "history" | "bets" | "ranking" | "transfer";
 
 interface WalletTabsProps {
   activeTab: WalletTab;
@@ -8,13 +8,13 @@ interface WalletTabsProps {
 }
 
 const TABS: { id: WalletTab; label: string }[] = [
-  { id: 'overview', label: '概要' },
-  { id: 'shop', label: 'ショップ' },
-  { id: 'ads', label: '広告' },
-  { id: 'history', label: '履歴' },
-  { id: 'bets', label: 'ベット' },
-  { id: 'ranking', label: 'ランキング' },
-  { id: 'transfer', label: '送金' },
+  { id: "overview", label: "概要" },
+  { id: "shop", label: "ショップ" },
+  { id: "ads", label: "広告" },
+  { id: "history", label: "履歴" },
+  { id: "bets", label: "ベット" },
+  { id: "ranking", label: "ランキング" },
+  { id: "transfer", label: "送金" },
 ];
 
 export function WalletTabs({ activeTab, onTabChange }: WalletTabsProps) {
@@ -27,8 +27,8 @@ export function WalletTabs({ activeTab, onTabChange }: WalletTabsProps) {
           onClick={() => onTabChange(tab.id)}
           className={`flex-1 min-w-0 whitespace-nowrap px-0 py-3 text-center text-[11px] font-medium transition sm:px-3 sm:text-sm ${
             activeTab === tab.id
-              ? 'text-yellow-500 border-b-2 border-yellow-500'
-              : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
+              ? "text-yellow-500 border-b-2 border-yellow-500"
+              : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
           }`}
         >
           {tab.label}

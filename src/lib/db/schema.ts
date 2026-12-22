@@ -1,5 +1,6 @@
-import { Database as SqlJsDatabase } from 'sql.js';
-import { hashSessionToken } from '../sessionToken';
+import { Database as SqlJsDatabase } from "sql.js";
+
+import { hashSessionToken } from "../sessionToken";
 
 export function createUsersTable(db: SqlJsDatabase) {
   db.run(`
@@ -54,20 +55,28 @@ export function createUsersTable(db: SqlJsDatabase) {
     "language TEXT DEFAULT 'ja'",
   ];
 
-  userColumns.forEach(col => {
-    try { db.run(`ALTER TABLE users ADD COLUMN ${col}`); } catch {}
+  userColumns.forEach((col) => {
+    try {
+      db.run(`ALTER TABLE users ADD COLUMN ${col}`);
+    } catch {}
   });
 
   try {
-    db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_invite_code ON users(invite_code) WHERE invite_code IS NOT NULL");
+    db.run(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_invite_code ON users(invite_code) WHERE invite_code IS NOT NULL",
+    );
   } catch {}
 
   try {
-    db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_account_number ON users(account_number) WHERE account_number IS NOT NULL");
+    db.run(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_account_number ON users(account_number) WHERE account_number IS NOT NULL",
+    );
   } catch {}
 
   try {
-    db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_login_key_hash ON users(login_key_hash) WHERE login_key_hash IS NOT NULL");
+    db.run(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_login_key_hash ON users(login_key_hash) WHERE login_key_hash IS NOT NULL",
+    );
   } catch {}
 }
 
@@ -94,13 +103,13 @@ export function createSessionsTable(db: SqlJsDatabase): boolean {
 
   try {
     const legacy = db.exec(
-      "SELECT id, refresh_token FROM sessions WHERE refresh_token NOT LIKE 'sha256:%'"
+      "SELECT id, refresh_token FROM sessions WHERE refresh_token NOT LIKE 'sha256:%'",
     );
     if (legacy.length > 0) {
       for (const row of legacy[0].values) {
         const id = Number(row[0]);
-        const token = row[1] === null || row[1] === undefined ? '' : String(row[1]);
-        if (!Number.isSafeInteger(id) || id <= 0 || token === '') continue;
+        const token = row[1] === null || row[1] === undefined ? "" : String(row[1]);
+        if (!Number.isSafeInteger(id) || id <= 0 || token === "") continue;
         db.run("UPDATE sessions SET refresh_token = ? WHERE id = ?", [hashSessionToken(token), id]);
         migrated = true;
       }
@@ -137,8 +146,10 @@ export function createPostsTable(db: SqlJsDatabase) {
     "dislikes_count INTEGER DEFAULT 0",
   ];
 
-  postColumns.forEach(col => {
-    try { db.run(`ALTER TABLE posts ADD COLUMN ${col}`); } catch {}
+  postColumns.forEach((col) => {
+    try {
+      db.run(`ALTER TABLE posts ADD COLUMN ${col}`);
+    } catch {}
   });
 }
 
@@ -167,8 +178,16 @@ export function createEngagementTables(db: SqlJsDatabase) {
     )
   `);
 
-  ["likes_count INTEGER DEFAULT 0", "retweets_count INTEGER DEFAULT 0", "views_count INTEGER DEFAULT 0", "dislikes_count INTEGER DEFAULT 0", "image_url TEXT"].forEach(col => {
-    try { db.run(`ALTER TABLE comments ADD COLUMN ${col}`); } catch {}
+  [
+    "likes_count INTEGER DEFAULT 0",
+    "retweets_count INTEGER DEFAULT 0",
+    "views_count INTEGER DEFAULT 0",
+    "dislikes_count INTEGER DEFAULT 0",
+    "image_url TEXT",
+  ].forEach((col) => {
+    try {
+      db.run(`ALTER TABLE comments ADD COLUMN ${col}`);
+    } catch {}
   });
 
   db.run(`
@@ -219,7 +238,9 @@ export function createEngagementTables(db: SqlJsDatabase) {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
-  try { db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT"); } catch {}
+  try {
+    db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT");
+  } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS retweets (
@@ -245,7 +266,9 @@ export function createEngagementTables(db: SqlJsDatabase) {
     )
   `);
 
-  try { db.run("ALTER TABLE bookmarks ADD COLUMN folder_id INTEGER REFERENCES bookmark_folders(id)"); } catch {}
+  try {
+    db.run("ALTER TABLE bookmarks ADD COLUMN folder_id INTEGER REFERENCES bookmark_folders(id)");
+  } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS dislikes (

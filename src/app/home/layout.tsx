@@ -1,7 +1,8 @@
 import { Suspense } from "react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+
 import { MobileNav } from "@/components/layout/MobileNav";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 
 function RightSidebarSkeleton() {
   return (
@@ -21,11 +22,7 @@ function RightSidebarSkeleton() {
   );
 }
 
-export default function HomeLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function HomeLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="container mx-auto flex min-h-screen max-w-7xl">
       <Sidebar />

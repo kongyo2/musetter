@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
+import Link from "next/link";
 
 interface RankingUser {
   user_id: number;
@@ -32,10 +32,10 @@ export function RankingTab({ ranking }: RankingTabProps) {
           className="flex items-center gap-3 p-3 bg-secondary/50 rounded-lg hover:bg-secondary transition"
         >
           <span className="text-2xl font-bold text-muted-foreground w-8">
-            {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : index + 1}
+            {index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : index + 1}
           </span>
           <img
-            src={rankUser.avatar_url || '/default-avatar-v3.png'}
+            src={rankUser.avatar_url || "/default-avatar-v3.png"}
             alt=""
             className="w-10 h-10 rounded-full object-cover"
           />

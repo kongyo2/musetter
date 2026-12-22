@@ -83,7 +83,8 @@ function parseMp3Header(buf: Buffer, offset: number): Mp3Header | null {
   if (!sampleRate || !bitrateKbps || !isSampleRateValid(sampleRate)) return null;
 
   const samplesPerFrame = layer === 1 ? 384 : layer === 2 ? 1152 : versionKey === "1" ? 1152 : 576;
-  const frameLength = Math.floor((samplesPerFrame / 8) * bitrateKbps * 1000 / sampleRate) + padding;
+  const frameLength =
+    Math.floor(((samplesPerFrame / 8) * bitrateKbps * 1000) / sampleRate) + padding;
   if (frameLength < 4) return null;
 
   const channelMode = (buf[offset + 3] >> 6) & 3;
@@ -158,7 +159,10 @@ function parseMp3Layout(buf: Buffer): Mp3Layout | null {
     if (!header) {
       let onlyZero = true;
       for (let i = offset; i < end; i++) {
-        if (buf[i] !== 0) { onlyZero = false; break; }
+        if (buf[i] !== 0) {
+          onlyZero = false;
+          break;
+        }
       }
       if (!onlyZero) return null;
       break;
@@ -206,7 +210,8 @@ interface WavChunk {
 
 function parseWavChunks(buf: Buffer): WavChunk[] | null {
   if (buf.length < 12) return null;
-  if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") return null;
+  if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE")
+    return null;
   const riffSize = readU32LE(buf, 4);
   if (riffSize === 0xffffffff || riffSize + 8 > buf.length) return null;
 
@@ -273,7 +278,8 @@ function stripWavMetadata(buf: Buffer): Buffer | null {
   const outChunks: Buffer[] = [];
   outChunks.push(makeWavChunk("fmt ", buf.subarray(fmt.dataStart, fmt.dataStart + fmt.size)));
   const fact = chunks.find((c) => c.id === "fact");
-  if (fact) outChunks.push(makeWavChunk("fact", buf.subarray(fact.dataStart, fact.dataStart + fact.size)));
+  if (fact)
+    outChunks.push(makeWavChunk("fact", buf.subarray(fact.dataStart, fact.dataStart + fact.size)));
   outChunks.push(makeWavChunk("data", buf.subarray(data.dataStart, data.dataStart + data.size)));
 
   const bodyLength = 4 + outChunks.reduce((sum, c) => sum + c.length, 0);
@@ -290,9 +296,7 @@ const OGG_CRC_TABLE = (() => {
   for (let i = 0; i < 256; i++) {
     let value = i << 24;
     for (let bit = 0; bit < 8; bit++) {
-      value = (value & 0x80000000) !== 0
-        ? ((value << 1) ^ 0x04c11db7) >>> 0
-        : (value << 1) >>> 0;
+      value = (value & 0x80000000) !== 0 ? ((value << 1) ^ 0x04c11db7) >>> 0 : (value << 1) >>> 0;
     }
     table[i] = value >>> 0;
   }
@@ -349,7 +353,16 @@ function parseOggPages(buf: Buffer): OggPage[] | null {
     const payloadEnd = payloadStart + payloadLength;
     if (payloadEnd > buf.length) return null;
     if (pages.length >= MAX_OGG_PAGES) return null;
-    pages.push({ offset, headerType, serial, sequence, segmentCount, payloadStart, payloadEnd, end: payloadEnd });
+    pages.push({
+      offset,
+      headerType,
+      serial,
+      sequence,
+      segmentCount,
+      payloadStart,
+      payloadEnd,
+      end: payloadEnd,
+    });
     offset = payloadEnd;
   }
   if (pages.length === 0) return null;
@@ -365,7 +378,10 @@ function parseOggPages(buf: Buffer): OggPage[] | null {
   return pages;
 }
 
-function extractOggPackets(buf: Buffer, pages: OggPage[]): { packets: OggPacket[]; packetCount: number } {
+function extractOggPackets(
+  buf: Buffer,
+  pages: OggPage[],
+): { packets: OggPacket[]; packetCount: number } {
   const packets: OggPacket[] = [];
   let packetCount = 0;
   let parts: Buffer[] = [];
@@ -377,7 +393,13 @@ function extractOggPackets(buf: Buffer, pages: OggPage[]): { packets: OggPacket[
     for (let segmentIndex = 0; segmentIndex < page.segmentCount; segmentIndex++) {
       const segmentLength = buf[page.offset + 27 + segmentIndex];
       if (partLength === 0 && segmentLength === 0) {
-        if (materialize()) packets.push({ data: Buffer.alloc(0), endPage: pageIndex, endSegment: segmentIndex, complete: true });
+        if (materialize())
+          packets.push({
+            data: Buffer.alloc(0),
+            endPage: pageIndex,
+            endSegment: segmentIndex,
+            complete: true,
+          });
         packetCount++;
         continue;
       }
@@ -385,7 +407,13 @@ function extractOggPackets(buf: Buffer, pages: OggPage[]): { packets: OggPacket[
       partLength += segmentLength;
       payloadOffset += segmentLength;
       if (segmentLength < 255) {
-        if (materialize()) packets.push({ data: Buffer.concat(parts, partLength), endPage: pageIndex, endSegment: segmentIndex, complete: true });
+        if (materialize())
+          packets.push({
+            data: Buffer.concat(parts, partLength),
+            endPage: pageIndex,
+            endSegment: segmentIndex,
+            complete: true,
+          });
         packetCount++;
         parts = [];
         partLength = 0;
@@ -395,7 +423,13 @@ function extractOggPackets(buf: Buffer, pages: OggPage[]): { packets: OggPacket[
   if (partLength > 0) {
     const lastPage = pages.length - 1;
     const lastSegment = pages[lastPage].segmentCount - 1;
-    if (materialize()) packets.push({ data: Buffer.concat(parts, partLength), endPage: lastPage, endSegment: lastSegment, complete: false });
+    if (materialize())
+      packets.push({
+        data: Buffer.concat(parts, partLength),
+        endPage: lastPage,
+        endSegment: lastSegment,
+        complete: false,
+      });
     packetCount++;
   }
   return { packets, packetCount };
@@ -409,7 +443,11 @@ interface OggCodec {
 function detectOggCodec(packets: OggPacket[]): OggCodec | null {
   const first = packets[0];
   if (!first || !first.complete) return null;
-  if (first.data.length >= 7 && first.data[0] === 0x01 && first.data.toString("ascii", 1, 7) === "vorbis") {
+  if (
+    first.data.length >= 7 &&
+    first.data[0] === 0x01 &&
+    first.data.toString("ascii", 1, 7) === "vorbis"
+  ) {
     return { kind: "vorbis", headerCount: 3 };
   }
   if (first.data.length >= 8 && first.data.toString("ascii", 0, 8) === "OpusHead") {
@@ -419,7 +457,8 @@ function detectOggCodec(packets: OggPacket[]): OggCodec | null {
 }
 
 function parseVorbisComment(packet: Buffer): Buffer | null {
-  if (packet.length < 7 || packet[0] !== 0x03 || packet.toString("ascii", 1, 7) !== "vorbis") return null;
+  if (packet.length < 7 || packet[0] !== 0x03 || packet.toString("ascii", 1, 7) !== "vorbis")
+    return null;
   let offset = 7;
   if (offset + 4 > packet.length) return null;
   const vendorLength = readU32LE(packet, offset);
@@ -475,7 +514,12 @@ function parseOpusTags(packet: Buffer): Buffer | null {
   ]);
 }
 
-function buildOggPage(packets: Buffer[], serial: number, sequence: number, headerType: number): Buffer | null {
+function buildOggPage(
+  packets: Buffer[],
+  serial: number,
+  sequence: number,
+  headerType: number,
+): Buffer | null {
   const lacing: number[] = [];
   let payloadLength = 0;
   for (const packet of packets) {
@@ -555,7 +599,8 @@ function inspectOggStructure(buf: Buffer): OggInfo | null {
     sampleRate = readU32LE(id, 12);
     if (!isChannelsValid(channels) || !isSampleRateValid(sampleRate)) return null;
     const setup = packets[2].data;
-    if (setup.length < 7 || setup[0] !== 0x05 || setup.toString("ascii", 1, 7) !== "vorbis") return null;
+    if (setup.length < 7 || setup[0] !== 0x05 || setup.toString("ascii", 1, 7) !== "vorbis")
+      return null;
     if (!parseVorbisComment(packets[1].data)) return null;
     const granuleNumber = bigToSafeNumber(granule);
     if (granuleNumber === null || granuleNumber <= 0) return null;
@@ -606,9 +651,8 @@ function stripOggMetadata(buf: Buffer): Buffer | null {
   if (packets[0].endSegment !== pages[0].segmentCount - 1) return null;
   if (lastHeader.endSegment !== pages[lastHeader.endPage].segmentCount - 1) return null;
 
-  const newComment = codec.kind === "vorbis"
-    ? parseVorbisComment(packets[1].data)
-    : parseOpusTags(packets[1].data);
+  const newComment =
+    codec.kind === "vorbis" ? parseVorbisComment(packets[1].data) : parseOpusTags(packets[1].data);
   if (!newComment) return null;
 
   const headerPackets: Buffer[] = [packets[0].data, newComment];
@@ -619,7 +663,11 @@ function stripOggMetadata(buf: Buffer): Buffer | null {
   const out: Buffer[] = [buf.subarray(pages[0].offset, pages[0].end), headerPage];
   const sequenceDelta = 1 - info.headerEndPage;
   for (let pageIndex = info.headerEndPage + 1; pageIndex < pages.length; pageIndex++) {
-    const copied = copyOggPageWithSequence(buf, pages[pageIndex], pages[pageIndex].sequence + sequenceDelta);
+    const copied = copyOggPageWithSequence(
+      buf,
+      pages[pageIndex],
+      pages[pageIndex].sequence + sequenceDelta,
+    );
     if (!copied) return null;
     out.push(copied);
   }

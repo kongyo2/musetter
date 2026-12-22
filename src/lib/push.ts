@@ -1,4 +1,5 @@
 import type { Database } from "sql.js";
+
 import { saveDb } from "./db";
 import { isAllowedPushEndpoint } from "./pushEndpoint";
 
@@ -14,7 +15,7 @@ let vapidConfigured = false;
 export async function sendPushToUser(
   db: Database,
   userId: number,
-  payload: PushPayload
+  payload: PushPayload,
 ): Promise<void> {
   const publicKey = process.env.VAPID_PUBLIC_KEY || "";
   const privateKey = process.env.VAPID_PRIVATE_KEY || "";
@@ -24,7 +25,7 @@ export async function sendPushToUser(
   try {
     const rows = db.exec(
       "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
-      [userId]
+      [userId],
     );
     if (rows.length === 0) return;
     subscriptions = rows[0].values
@@ -45,7 +46,7 @@ export async function sendPushToUser(
       webpush.setVapidDetails(
         process.env.VAPID_SUBJECT || "mailto:admin@musetter.com",
         publicKey,
-        privateKey
+        privateKey,
       );
       vapidConfigured = true;
     }
@@ -60,18 +61,20 @@ export async function sendPushToUser(
               keys: { p256dh: subscription.p256dh, auth: subscription.auth },
             },
             JSON.stringify(payload),
-            { timeout: 5000 }
+            { timeout: 5000 },
           );
         } catch (error) {
           const statusCode = (error as { statusCode?: number }).statusCode;
           if (statusCode === 404 || statusCode === 410) stale.push(subscription.endpoint);
         }
-      })
+      }),
     );
 
     if (stale.length > 0) {
       for (const endpoint of stale) {
-        try { db.run("DELETE FROM push_subscriptions WHERE endpoint = ?", [endpoint]); } catch {}
+        try {
+          db.run("DELETE FROM push_subscriptions WHERE endpoint = ?", [endpoint]);
+        } catch {}
       }
       await saveDb();
     }

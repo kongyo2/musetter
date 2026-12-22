@@ -1,28 +1,49 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+
 import { getDb, saveDb } from "@/lib/db";
-import { requireSelf } from "@/lib/middleware/selfAuth";
 import { requireCSRF } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { requireSelf } from "@/lib/middleware/selfAuth";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
     }
 
     const db = await getDb();
-    const KEYS = ["likes", "retweets", "replies", "follows", "mentions", "comment_likes", "comment_retweets", "tips", "quotes", "gifts", "handle_sales", "transfers", "dms", "bet_results", "poll_ended"];
+    const KEYS = [
+      "likes",
+      "retweets",
+      "replies",
+      "follows",
+      "mentions",
+      "comment_likes",
+      "comment_retweets",
+      "tips",
+      "quotes",
+      "gifts",
+      "handle_sales",
+      "transfers",
+      "dms",
+      "bet_results",
+      "poll_ended",
+    ];
     const result = db.exec(
       `SELECT ${KEYS.join(", ")} FROM notification_settings WHERE user_id = ?`,
-      [parseInt(userId)]
+      [parseInt(userId)],
     );
     const out: Record<string, boolean> = {};
     KEYS.forEach((k, i) => {
-      out[k] = result.length === 0 || result[0].values.length === 0 ? true : result[0].values[0][i] === 1;
+      out[k] =
+        result.length === 0 || result[0].values.length === 0 ? true : result[0].values[0][i] === 1;
     });
     return NextResponse.json(out);
   } catch (error) {
@@ -36,41 +57,71 @@ export async function PUT(request: NextRequest) {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     const { userId, settings } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId || !settings) {
       return NextResponse.json({ error: "userId and settings are required" }, { status: 400 });
     }
     if (typeof settings !== "object" || Array.isArray(settings)) {
-      return NextResponse.json({ error: "settings はオブジェクトで指定してください" }, { status: 400 });
+      return NextResponse.json(
+        { error: "settings はオブジェクトで指定してください" },
+        { status: 400 },
+      );
     }
-    const settingKeys = ["likes", "retweets", "replies", "follows", "mentions", "comment_likes", "comment_retweets", "tips", "quotes", "gifts", "handle_sales", "transfers", "dms", "bet_results", "poll_ended"];
+    const settingKeys = [
+      "likes",
+      "retweets",
+      "replies",
+      "follows",
+      "mentions",
+      "comment_likes",
+      "comment_retweets",
+      "tips",
+      "quotes",
+      "gifts",
+      "handle_sales",
+      "transfers",
+      "dms",
+      "bet_results",
+      "poll_ended",
+    ];
     for (const key of settingKeys.slice(0, 5)) {
       if (typeof settings[key] !== "boolean") {
-        return NextResponse.json({ error: "settings." + key + " は真偽値で指定してください" }, { status: 400 });
+        return NextResponse.json(
+          { error: "settings." + key + " は真偽値で指定してください" },
+          { status: 400 },
+        );
       }
     }
     for (const key of settingKeys.slice(5)) {
       if (settings[key] !== undefined && typeof settings[key] !== "boolean") {
-        return NextResponse.json({ error: "settings." + key + " は真偽値で指定してください" }, { status: 400 });
+        return NextResponse.json(
+          { error: "settings." + key + " は真偽値で指定してください" },
+          { status: 400 },
+        );
       }
     }
 
     const db = await getDb();
 
-    const existing = db.exec(
-      "SELECT id FROM notification_settings WHERE user_id = ?",
-      [userId]
-    );
+    const existing = db.exec("SELECT id FROM notification_settings WHERE user_id = ?", [userId]);
 
-    const cur = existing.length > 0 && existing[0].values.length > 0
-      ? db.exec(`SELECT ${settingKeys.join(", ")} FROM notification_settings WHERE user_id = ?`, [userId])[0].values[0]
-      : null;
-    const vals = settingKeys.map((k, i) => typeof settings[k] === "boolean" ? (settings[k] ? 1 : 0) : Number(cur?.[i] ?? 1));
+    const cur =
+      existing.length > 0 && existing[0].values.length > 0
+        ? db.exec(`SELECT ${settingKeys.join(", ")} FROM notification_settings WHERE user_id = ?`, [
+            userId,
+          ])[0].values[0]
+        : null;
+    const vals = settingKeys.map((k, i) =>
+      typeof settings[k] === "boolean" ? (settings[k] ? 1 : 0) : Number(cur?.[i] ?? 1),
+    );
     db.run(
       `INSERT INTO notification_settings (user_id, ${settingKeys.join(", ")}) VALUES (?, ${settingKeys.map(() => "?").join(", ")})
        ON CONFLICT(user_id) DO UPDATE SET ${settingKeys.map((k) => `${k} = excluded.${k}`).join(", ")}, updated_at = datetime('now')`,
-      [userId, ...vals]
+      [userId, ...vals],
     );
 
     await saveDb();

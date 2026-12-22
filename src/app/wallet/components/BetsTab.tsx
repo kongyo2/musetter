@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
+import Link from "next/link";
 
 interface Bet {
   id: number;
@@ -34,7 +34,9 @@ export function BetsTab({ bets }: BetsTabProps) {
         >
           <div className="flex items-start justify-between">
             <div className="flex-1 min-w-0">
-              <p className="text-sm text-muted-foreground">{bet.username ? "@" + bet.username : "（削除された投稿）"}</p>
+              <p className="text-sm text-muted-foreground">
+                {bet.username ? "@" + bet.username : "（削除された投稿）"}
+              </p>
               <p className="text-sm truncate">{bet.post_content ?? "（削除された投稿）"}</p>
               <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                 <span>目標: {bet.target_likes}いいね</span>
@@ -45,23 +47,40 @@ export function BetsTab({ bets }: BetsTabProps) {
               </div>
             </div>
             <div className="text-right ml-2">
-              <p className={`font-bold ${
-                bet.status === 'won' ? 'text-green-500' : 
-                bet.status === 'lost' ? 'text-red-500' : 
-                'text-yellow-500'
-              }`}>
-                {bet.status === 'won' ? `+${bet.payout}` : 
-                 bet.status === 'lost' ? `-${bet.amount}` : 
-                 `${bet.amount}`} MSC
+              <p
+                className={`font-bold ${
+                  bet.status === "won"
+                    ? "text-green-500"
+                    : bet.status === "lost"
+                      ? "text-red-500"
+                      : "text-yellow-500"
+                }`}
+              >
+                {bet.status === "won"
+                  ? `+${bet.payout}`
+                  : bet.status === "lost"
+                    ? `-${bet.amount}`
+                    : `${bet.amount}`}{" "}
+                MSC
               </p>
-              <p className={`text-xs ${
-                bet.status === 'won' ? 'text-green-500' : 
-                bet.status === 'lost' ? 'text-red-500' : 
-                bet.status === 'active' ? 'text-yellow-500' : 'text-muted-foreground'
-              }`}>
-                {bet.status === 'won' ? '🎉 勝利' : 
-                 bet.status === 'lost' ? '😢 敗北' : 
-                 bet.status === 'active' ? '⏳ 進行中' : '期限切れ'}
+              <p
+                className={`text-xs ${
+                  bet.status === "won"
+                    ? "text-green-500"
+                    : bet.status === "lost"
+                      ? "text-red-500"
+                      : bet.status === "active"
+                        ? "text-yellow-500"
+                        : "text-muted-foreground"
+                }`}
+              >
+                {bet.status === "won"
+                  ? "🎉 勝利"
+                  : bet.status === "lost"
+                    ? "😢 敗北"
+                    : bet.status === "active"
+                      ? "⏳ 進行中"
+                      : "期限切れ"}
               </p>
             </div>
           </div>

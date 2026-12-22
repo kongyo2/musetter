@@ -1,7 +1,7 @@
 "use client";
 
-import { formatTimeRemaining } from "@/lib/utils/format";
 import { parseDbDate } from "@/lib/utils/date";
+import { formatTimeRemaining } from "@/lib/utils/format";
 
 interface PollOption {
   id: number;
@@ -34,9 +34,8 @@ export function PollDisplay({ poll, onVote, isVoting }: PollDisplayProps) {
     <div className="rounded-xl border border-border p-3" onClick={(e) => e.stopPropagation()}>
       <div className="space-y-2">
         {poll.options.map((option) => {
-          const percentage = poll.total_votes > 0
-            ? Math.round((option.votes_count / poll.total_votes) * 100)
-            : 0;
+          const percentage =
+            poll.total_votes > 0 ? Math.round((option.votes_count / poll.total_votes) * 100) : 0;
           const isUserVote = poll.user_vote_option_id === option.id;
 
           return showResults ? (

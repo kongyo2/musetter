@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { formatDistanceToNow } from "date-fns";
+import { ja } from "date-fns/locale";
 import {
   MessageCircle,
   Repeat2,
@@ -12,13 +12,14 @@ import {
   Upload,
   Trash2,
 } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
-import { ja } from "date-fns/locale";
-import { ShareMenu } from "@/components/feed/ShareMenu";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
 import { HashtagText, MediaDisplay } from "@/components/common";
 import { TranslateText } from "@/components/common/TranslateText";
-import { formatCount } from "@/lib/utils/format";
+import { ShareMenu } from "@/components/feed/ShareMenu";
 import { parseDbDate } from "@/lib/utils/date";
+import { formatCount } from "@/lib/utils/format";
 
 interface Comment {
   id: number;
@@ -131,7 +132,9 @@ export function CommentItem({
                 type="button"
                 onClick={() => setShowRetweetMenu(!showRetweetMenu)}
                 className={`group flex items-center transition-colors ${
-                  comment.isRetweeted ? "text-green-500" : "text-muted-foreground hover:text-green-500"
+                  comment.isRetweeted
+                    ? "text-green-500"
+                    : "text-muted-foreground hover:text-green-500"
                 }`}
                 aria-label="リツイート"
               >
@@ -191,7 +194,9 @@ export function CommentItem({
               aria-pressed={comment.isDisliked || false}
             >
               <div className="rounded-full p-2 group-hover:bg-red-500/10">
-                <ThumbsDown className={`h-[18px] w-[18px] ${comment.isDisliked ? "fill-red-500" : ""}`} />
+                <ThumbsDown
+                  className={`h-[18px] w-[18px] ${comment.isDisliked ? "fill-red-500" : ""}`}
+                />
               </div>
               <span className="text-[13px]">{formatCount(comment.dislikes_count)}</span>
             </button>
@@ -224,12 +229,16 @@ export function CommentItem({
                 type="button"
                 onClick={() => onBookmark(comment.id, comment.isBookmarked || false)}
                 className={`group rounded-full p-2 transition-colors ${
-                  comment.isBookmarked ? "text-[#1d9bf0]" : "text-muted-foreground hover:text-primary"
+                  comment.isBookmarked
+                    ? "text-[#1d9bf0]"
+                    : "text-muted-foreground hover:text-primary"
                 } hover:bg-primary/10`}
                 aria-label={comment.isBookmarked ? "ブックマークを解除" : "ブックマーク"}
                 aria-pressed={!!comment.isBookmarked}
               >
-                <Bookmark className={`h-[18px] w-[18px] ${comment.isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
+                <Bookmark
+                  className={`h-[18px] w-[18px] ${comment.isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`}
+                />
               </button>
               <div className="relative">
                 <button

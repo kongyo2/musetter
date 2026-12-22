@@ -1,11 +1,9 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 import { MoreHorizontal, Users, BadgeCheck, Check, Link2, Trash2 } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
-import { QuoteModal } from "@/components/feed/QuoteModal";
+import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef } from "react";
+
 import {
   PageHeader,
   LoadingState,
@@ -18,17 +16,21 @@ import {
   MediaDisplay,
   XEmbed,
 } from "@/components/common";
+import { TranslateText } from "@/components/common/TranslateText";
+import { QuoteModal } from "@/components/feed/QuoteModal";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { authHeaders } from "@/lib/apiAuth";
-import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
-import { formatDate, formatCount } from "@/lib/utils/format";
+import { copyToClipboard } from "@/lib/clipboard";
+import { useAuth } from "@/lib/context/AuthContext";
 import { usePostActions } from "@/lib/hooks";
 import { useCommentActions } from "@/lib/hooks";
-import { useAuth } from "@/lib/context/AuthContext";
-import { CommentItem } from "./CommentItem";
-import { TranslateText } from "@/components/common/TranslateText";
 import { parseDbDate } from "@/lib/utils/date";
+import { formatDate, formatCount } from "@/lib/utils/format";
+import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
+
+import { CommentItem } from "./CommentItem";
 import { EngagementModal } from "./EngagementModal";
-import { copyToClipboard } from "@/lib/clipboard";
 
 interface PollOption {
   id: number;
@@ -131,7 +133,8 @@ export default function PostDetailPage({ id }: { id: string }) {
   useEffect(() => {
     if (!showMoreMenu) return;
     const onDown = (e: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) setShowMoreMenu(false);
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node))
+        setShowMoreMenu(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -203,7 +206,8 @@ export default function PostDetailPage({ id }: { id: string }) {
     initialBookmarksCount: post?.bookmarks_count || 0,
   });
 
-  const { handleCommentLike, handleCommentDislike, handleCommentRetweet, handleCommentBookmark } = useCommentActions();
+  const { handleCommentLike, handleCommentDislike, handleCommentRetweet, handleCommentBookmark } =
+    useCommentActions();
 
   const replyInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -212,9 +216,7 @@ export default function PostDetailPage({ id }: { id: string }) {
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
       ) {
         return;
       }
@@ -249,8 +251,13 @@ export default function PostDetailPage({ id }: { id: string }) {
 
       try {
         const [postRes, commentsRes] = await Promise.all([
-          fetch(userId ? `/api/posts/${id}?userId=${userId}` : `/api/posts/${id}`, { headers: authHeaders() }),
-          fetch(userId ? `/api/posts/${id}/comments?userId=${userId}` : `/api/posts/${id}/comments`, { headers: authHeaders() }),
+          fetch(userId ? `/api/posts/${id}?userId=${userId}` : `/api/posts/${id}`, {
+            headers: authHeaders(),
+          }),
+          fetch(
+            userId ? `/api/posts/${id}/comments?userId=${userId}` : `/api/posts/${id}/comments`,
+            { headers: authHeaders() },
+          ),
         ]);
 
         if (postRes.ok) {
@@ -270,8 +277,7 @@ export default function PostDetailPage({ id }: { id: string }) {
             const replySettingData = await replySettingRes.json();
             setReplySetting(replySettingData.replySetting || "everyone");
           }
-        } catch {
-        }
+        } catch {}
 
         if (userId) {
           const [userRes, likeRes, dislikeRes, bookmarkRes, retweetRes] = await Promise.all([
@@ -350,7 +356,7 @@ export default function PostDetailPage({ id }: { id: string }) {
               user_vote_option_id: optionId,
               total_votes: post.poll.total_votes + 1,
               options: post.poll.options.map((opt) =>
-                opt.id === optionId ? { ...opt, votes_count: opt.votes_count + 1 } : opt
+                opt.id === optionId ? { ...opt, votes_count: opt.votes_count + 1 } : opt,
               ),
             },
           });
@@ -377,7 +383,7 @@ export default function PostDetailPage({ id }: { id: string }) {
     try {
       const res = await fetch(`/api/posts/${id}/comments`, {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           ...getAuthHeaders(),
         },
@@ -416,7 +422,7 @@ export default function PostDetailPage({ id }: { id: string }) {
           updates.dislikes_count = Math.max(0, c.dislikes_count - 1);
         }
         return { ...c, ...updates };
-      })
+      }),
     );
   };
 
@@ -433,7 +439,7 @@ export default function PostDetailPage({ id }: { id: string }) {
           updates.likes_count = Math.max(0, c.likes_count - 1);
         }
         return { ...c, ...updates };
-      })
+      }),
     );
   };
 
@@ -441,15 +447,19 @@ export default function PostDetailPage({ id }: { id: string }) {
     setComments((prev) =>
       prev.map((c) =>
         c.id === commentId
-          ? { ...c, isRetweeted: newRetweeted, retweets_count: newRetweeted ? c.retweets_count + 1 : c.retweets_count - 1 }
-          : c
-      )
+          ? {
+              ...c,
+              isRetweeted: newRetweeted,
+              retweets_count: newRetweeted ? c.retweets_count + 1 : c.retweets_count - 1,
+            }
+          : c,
+      ),
     );
   };
 
   const onCommentBookmarkSuccess = (commentId: number, newBookmarked: boolean) => {
     setComments((prev) =>
-      prev.map((c) => (c.id === commentId ? { ...c, isBookmarked: newBookmarked } : c))
+      prev.map((c) => (c.id === commentId ? { ...c, isBookmarked: newBookmarked } : c)),
     );
   };
 
@@ -487,7 +497,9 @@ export default function PostDetailPage({ id }: { id: string }) {
                   onClick={() => router.push(`/${post.username}`)}
                 >
                   {post.display_name}
-                  {post.is_verified === 1 && <BadgeCheck className="h-[18px] w-[18px] text-[#1d9bf0] fill-[#1d9bf0]" />}
+                  {post.is_verified === 1 && (
+                    <BadgeCheck className="h-[18px] w-[18px] text-[#1d9bf0] fill-[#1d9bf0]" />
+                  )}
                 </span>
                 <p className="text-muted-foreground text-sm">@{post.username}</p>
               </div>
@@ -500,7 +512,11 @@ export default function PostDetailPage({ id }: { id: string }) {
                 aria-label={linkCopied ? "リンクをコピーしました" : "ポストのリンクをコピー"}
                 title={linkCopied ? "リンクをコピーしました" : "ポストのリンクをコピー"}
               >
-                {linkCopied ? <Check className="h-5 w-5 text-primary" /> : <Link2 className="h-5 w-5" />}
+                {linkCopied ? (
+                  <Check className="h-5 w-5 text-primary" />
+                ) : (
+                  <Link2 className="h-5 w-5" />
+                )}
               </button>
               {isOwnPost && (
                 <div className="relative" ref={moreMenuRef}>
@@ -514,8 +530,13 @@ export default function PostDetailPage({ id }: { id: string }) {
                   </button>
                   {showMoreMenu && (
                     <div className="absolute right-0 top-full z-50 mt-1 min-w-[260px] max-w-[calc(100vw-2rem)] whitespace-nowrap rounded-xl border border-border bg-background py-2 shadow-[0_0_15px_rgba(0,0,0,0.2)] dropdown-menu">
-                      <button type="button" onClick={handleDelete} className="flex w-full items-center gap-3 px-4 py-3 text-[15px] font-bold text-destructive transition-colors hover:bg-secondary/50">
-                        <Trash2 className="h-5 w-5 flex-shrink-0" />削除
+                      <button
+                        type="button"
+                        onClick={handleDelete}
+                        className="flex w-full items-center gap-3 px-4 py-3 text-[15px] font-bold text-destructive transition-colors hover:bg-secondary/50"
+                      >
+                        <Trash2 className="h-5 w-5 flex-shrink-0" />
+                        削除
                       </button>
                     </div>
                   )}
@@ -529,9 +550,18 @@ export default function PostDetailPage({ id }: { id: string }) {
               <HashtagText content={xRef ? stripXStatusUrl(post.content, xRef) : post.content} />
             </p>
           )}
-          {showBody && <TranslateText text={xRef ? stripXStatusUrl(post.content, xRef) : post.content} className="-mt-3 mb-4" />}
+          {showBody && (
+            <TranslateText
+              text={xRef ? stripXStatusUrl(post.content, xRef) : post.content}
+              className="-mt-3 mb-4"
+            />
+          )}
 
-          {xRef && <div className="mb-4"><XEmbed id={xRef.id} breakout={false} bare={mirrored} onState={setXEmbedState} /></div>}
+          {xRef && (
+            <div className="mb-4">
+              <XEmbed id={xRef.id} breakout={false} bare={mirrored} onState={setXEmbedState} />
+            </div>
+          )}
 
           {post.poll && (
             <div className="mb-4">
@@ -554,10 +584,11 @@ export default function PostDetailPage({ id }: { id: string }) {
           <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 border-b border-border pb-3">
             <span>{formatDate(post.created_at)}</span>
             <span>·</span>
-            <span className="font-bold text-foreground">{formatCount(post.views_count) || "0"}</span>
+            <span className="font-bold text-foreground">
+              {formatCount(post.views_count) || "0"}
+            </span>
             <span>件の表示</span>
           </div>
-
 
           <ActionButtons
             postId={post.id}
@@ -618,9 +649,15 @@ export default function PostDetailPage({ id }: { id: string }) {
                   comment={comment}
                   postId={post.id}
                   onLike={(cId, liked) => handleCommentLike(cId, liked, onCommentLikeSuccess)}
-                  onDislike={(cId, disliked) => handleCommentDislike(cId, disliked, onCommentDislikeSuccess)}
-                  onRetweet={(cId, retweeted) => handleCommentRetweet(cId, retweeted, onCommentRetweetSuccess)}
-                  onBookmark={(cId, bookmarked) => handleCommentBookmark(cId, bookmarked, onCommentBookmarkSuccess)}
+                  onDislike={(cId, disliked) =>
+                    handleCommentDislike(cId, disliked, onCommentDislikeSuccess)
+                  }
+                  onRetweet={(cId, retweeted) =>
+                    handleCommentRetweet(cId, retweeted, onCommentRetweetSuccess)
+                  }
+                  onBookmark={(cId, bookmarked) =>
+                    handleCommentBookmark(cId, bookmarked, onCommentBookmarkSuccess)
+                  }
                   showTopConnector={index === 0}
                   currentUserId={currentUserId}
                 />
@@ -648,8 +685,14 @@ export default function PostDetailPage({ id }: { id: string }) {
       />
 
       {showEditModal && post && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-4 pt-16" onClick={() => setShowEditModal(false)}>
-          <div className="w-full max-w-lg rounded-2xl bg-background p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-4 pt-16"
+          onClick={() => setShowEditModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-background p-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h2 className="mb-3 text-lg font-bold text-foreground">ポストを編集</h2>
             <textarea
               aria-label="ポストの内容を編集"
@@ -659,8 +702,21 @@ export default function PostDetailPage({ id }: { id: string }) {
               className="w-full resize-none rounded-xl border border-border bg-background p-3 text-foreground outline-none focus:border-primary"
             />
             <div className="mt-3 flex justify-end gap-2">
-              <button type="button" onClick={() => setShowEditModal(false)} className="rounded-full px-4 py-2 font-bold text-foreground hover:bg-secondary">キャンセル</button>
-              <button type="button" onClick={handleSaveEdit} disabled={!editText.trim() || editText.trim() === post.content.trim()} className="rounded-full bg-primary px-4 py-2 font-bold text-white disabled:opacity-50">保存</button>
+              <button
+                type="button"
+                onClick={() => setShowEditModal(false)}
+                className="rounded-full px-4 py-2 font-bold text-foreground hover:bg-secondary"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEdit}
+                disabled={!editText.trim() || editText.trim() === post.content.trim()}
+                className="rounded-full bg-primary px-4 py-2 font-bold text-white disabled:opacity-50"
+              >
+                保存
+              </button>
             </div>
           </div>
         </div>

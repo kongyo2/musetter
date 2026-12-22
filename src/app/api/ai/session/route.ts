@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { readJson, aiError } from "@/lib/aiAuth";
-import { checkRateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/middleware/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
 import {
-  createViewSession, resolveViewSessions, destroyViewSession,
-  addViewSessionToCookie, switchViewSession, renewViewSessions,
-  VIEW_SESSION_COOKIE, viewSessionCookieOptions,
+  createViewSession,
+  resolveViewSessions,
+  destroyViewSession,
+  addViewSessionToCookie,
+  switchViewSession,
+  renewViewSessions,
+  VIEW_SESSION_COOKIE,
+  viewSessionCookieOptions,
   type ResolvedViewSession,
 } from "@/lib/viewSession";
 
@@ -22,7 +28,8 @@ function payload(sessions: ResolvedViewSession[]) {
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request);
   const limit = checkRateLimit(`view-login:${ip}`, { windowMs: 60 * 1000, maxRequests: 10 });
-  if (!limit.allowed) return aiError("試行回数が多すぎます。しばらく待ってください。", 429, "rate_limited");
+  if (!limit.allowed)
+    return aiError("試行回数が多すぎます。しばらく待ってください。", 429, "rate_limited");
   const body = await readJson(request);
   const token = typeof body.token === "string" ? body.token.trim() : "";
   if (!token) return aiError("token が必要です", 400);
@@ -39,7 +46,8 @@ export async function GET(request: NextRequest) {
   if (!sessions.length) return aiError("閲覧ログインしていません", 401, "not_logged_in");
   const res = NextResponse.json(payload(sessions));
   const cookieValue = await renewViewSessions(sessions);
-  if (cookieValue) res.cookies.set(VIEW_SESSION_COOKIE, cookieValue, viewSessionCookieOptions(request));
+  if (cookieValue)
+    res.cookies.set(VIEW_SESSION_COOKIE, cookieValue, viewSessionCookieOptions(request));
   return res;
 }
 

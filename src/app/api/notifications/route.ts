@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+
 import { getDb, saveDb } from "@/lib/db";
+import { verifyAccessToken } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { invalidateUnreadCache } from "@/lib/models/notification";
 import { parseBoundedInt } from "@/lib/queryParams";
 import { parseDbDate } from "@/lib/utils/date";
-import { verifyAccessToken } from "@/lib/middleware/auth";
-import { invalidateUnreadCache } from "@/lib/models/notification";
 
 export async function GET(request: NextRequest) {
   const authUser = await verifyAccessToken(request);
-  
+
   const { searchParams } = new URL(request.url);
   const userId = searchParams.get("userId");
-  
+
   if (!authUser) {
     return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
   }
@@ -22,13 +23,14 @@ export async function GET(request: NextRequest) {
 
   try {
     const db = await getDb();
-    
+
     const grouped = searchParams.get("grouped") === "true";
     const page = parseBoundedInt(searchParams.get("page"), 1, 1, 100000);
     const limit = parseBoundedInt(searchParams.get("limit"), 50, 1, 100);
     const offset = (page - 1) * limit;
-    
-    const result = db.exec(`
+
+    const result = db.exec(
+      `
       SELECT 
         n.*,
         u.username as actor_username,
@@ -49,7 +51,9 @@ export async function GET(request: NextRequest) {
         )
       ORDER BY n.created_at DESC, n.id DESC
       LIMIT ? OFFSET ?
-    `, [parseInt(userId), limit, offset]);
+    `,
+      [parseInt(userId), limit, offset],
+    );
 
     if (result.length === 0) {
       return NextResponse.json([]);
@@ -85,7 +89,11 @@ export async function GET(request: NextRequest) {
         const commentUserId = notification.comment_user_id;
         if (commentUserId !== null && commentUserId !== undefined) {
           const cuid = Number(commentUserId);
-          if (Number.isInteger(cuid) && cuid > 0 && !(await canViewUserContent(authUser.userId, cuid))) {
+          if (
+            Number.isInteger(cuid) &&
+            cuid > 0 &&
+            !(await canViewUserContent(authUser.userId, cuid))
+          ) {
             notification.comment_content = null;
           }
         }
@@ -103,19 +111,26 @@ export async function GET(request: NextRequest) {
         }
 
         const key = `${notif.type}-${notif.post_id || "null"}`;
-        
+
         if (groupMap.has(key)) {
           const existing = groupMap.get(key)!;
           if (!existing.grouped_actors) {
-            existing.grouped_actors = [{
-              id: existing.actor_id,
-              username: existing.actor_username,
-              display_name: existing.actor_display_name,
-              avatar_url: existing.actor_avatar_url,
-            }];
+            existing.grouped_actors = [
+              {
+                id: existing.actor_id,
+                username: existing.actor_username,
+                display_name: existing.actor_display_name,
+                avatar_url: existing.actor_avatar_url,
+              },
+            ];
             existing.grouped_count = 1;
           }
-          const actors = existing.grouped_actors as Array<{ id: unknown; username: unknown; display_name: unknown; avatar_url: unknown }>;
+          const actors = existing.grouped_actors as Array<{
+            id: unknown;
+            username: unknown;
+            display_name: unknown;
+            avatar_url: unknown;
+          }>;
           if (!actors.some((a) => a.id === notif.actor_id)) {
             actors.push({
               id: notif.actor_id,
@@ -125,7 +140,10 @@ export async function GET(request: NextRequest) {
             });
             existing.grouped_count = (existing.grouped_count as number) + 1;
           }
-          if (parseDbDate(notif.created_at as string).getTime() > parseDbDate(existing.created_at as string).getTime()) {
+          if (
+            parseDbDate(notif.created_at as string).getTime() >
+            parseDbDate(existing.created_at as string).getTime()
+          ) {
             existing.created_at = notif.created_at;
           }
           if (notif.is_read === 0) {
@@ -166,17 +184,20 @@ export async function PATCH(request: NextRequest) {
       if (typeof notificationId !== "number" || notificationId <= 0) {
         return NextResponse.json({ error: "Invalid notification ID" }, { status: 400 });
       }
-      
-      const result = db.exec(
-        "SELECT id FROM notifications WHERE id = ? AND user_id = ?",
-        [notificationId, authUser.userId]
-      );
-      
+
+      const result = db.exec("SELECT id FROM notifications WHERE id = ? AND user_id = ?", [
+        notificationId,
+        authUser.userId,
+      ]);
+
       if (result.length === 0 || result[0].values.length === 0) {
         return NextResponse.json({ error: "Notification not found" }, { status: 404 });
       }
-      
-      db.run("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?", [notificationId, authUser.userId]);
+
+      db.run("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?", [
+        notificationId,
+        authUser.userId,
+      ]);
     } else {
       db.run("UPDATE notifications SET is_read = 1 WHERE user_id = ?", [authUser.userId]);
     }

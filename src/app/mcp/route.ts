@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { MCP_TOOLS, validateMcpArgs } from "@/lib/mcpTools";
+
 import { authClientIp } from "@/lib/aiAuth";
+import { MCP_TOOLS, validateMcpArgs } from "@/lib/mcpTools";
 import { checkRateLimit } from "@/lib/rateLimit";
 
 const toolByName = new Map(MCP_TOOLS.map((t) => [t.name, t]));
@@ -8,49 +9,109 @@ const toolByName = new Map(MCP_TOOLS.map((t) => [t.name, t]));
 export async function GET() {
   return NextResponse.json({
     name: "musetter",
-    description: "musetter ホスト型MCP。POSTでJSON-RPC（initialize / tools/list / tools/call）。認証は Authorization: Bearer <AIトークン>。",
+    description:
+      "musetter ホスト型MCP。POSTでJSON-RPC（initialize / tools/list / tools/call）。認証は Authorization: Bearer <AIトークン>。",
     tools: MCP_TOOLS.length,
   });
 }
 
 function unauthRateLimited(request: NextRequest): boolean {
-  return !checkRateLimit(`mcp-unauth:${authClientIp(request)}`, { windowMs: 60_000, maxRequests: 120, noBlock: true, persist: false }).allowed;
+  return !checkRateLimit(`mcp-unauth:${authClientIp(request)}`, {
+    windowMs: 60_000,
+    maxRequests: 120,
+    noBlock: true,
+    persist: false,
+  }).allowed;
 }
 
 export async function POST(request: NextRequest) {
   const declared = Number(request.headers.get("content-length") || 0);
   const hasAiToken = /^Bearer\s+musetter_ai_/.test(request.headers.get("authorization") || "");
   if (declared > 2 * 1024 * 1024 && !hasAiToken) {
-    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Authentication required" } }, { status: 401 });
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32001, message: "Authentication required" } },
+      { status: 401 },
+    );
   }
   if (declared > 76 * 1024 * 1024) {
-    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } },
+      { status: 413 },
+    );
   }
   let raw: string;
-  try { raw = await request.text(); } catch {
-    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 });
+  try {
+    raw = await request.text();
+  } catch {
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } },
+      { status: 400 },
+    );
   }
   if (raw.length > 76 * 1024 * 1024) {
-    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } },
+      { status: 413 },
+    );
   }
   let message: { id?: unknown; method?: string; params?: Record<string, unknown> };
   try {
     message = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 });
+    return NextResponse.json(
+      { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } },
+      { status: 400 },
+    );
   }
   if (Array.isArray(message)) {
-    return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Batch requests are not supported" } }, { status: 400 });
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Batch requests are not supported" },
+      },
+      { status: 400 },
+    );
   }
-  const isUploadCall = message.method === "tools/call" && message.params?.name === "musetter_upload";
+  const isUploadCall =
+    message.method === "tools/call" && message.params?.name === "musetter_upload";
   if (!isUploadCall && raw.length > 2 * 1024 * 1024) {
-    return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        id: message.id ?? null,
+        error: { code: -32600, message: "Request too large" },
+      },
+      { status: 413 },
+    );
   }
-  if (message.method === "tools/call" && !checkRateLimit(`mcp-call:${authClientIp(request)}`, { windowMs: 60_000, maxRequests: 300, noBlock: true, persist: false }).allowed) {
-    return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32000, message: "Rate limit exceeded" } }, { status: 429 });
+  if (
+    message.method === "tools/call" &&
+    !checkRateLimit(`mcp-call:${authClientIp(request)}`, {
+      windowMs: 60_000,
+      maxRequests: 300,
+      noBlock: true,
+      persist: false,
+    }).allowed
+  ) {
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        id: message.id ?? null,
+        error: { code: -32000, message: "Rate limit exceeded" },
+      },
+      { status: 429 },
+    );
   }
   if (message.method !== "tools/call" && unauthRateLimited(request)) {
-    return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32000, message: "Rate limit exceeded" } }, { status: 429 });
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        id: message.id ?? null,
+        error: { code: -32000, message: "Rate limit exceeded" },
+      },
+      { status: 429 },
+    );
   }
   const { id, method, params } = message;
   const isNotification = id === undefined || id === null;
@@ -69,7 +130,13 @@ export async function POST(request: NextRequest) {
     }
     if (method === "ping") return reply({});
     if (method === "tools/list") {
-      return reply({ tools: MCP_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+      return reply({
+        tools: MCP_TOOLS.map(({ name, description, inputSchema }) => ({
+          name,
+          description,
+          inputSchema,
+        })),
+      });
     }
     if (method === "tools/call") {
       const tool = toolByName.get(String(params?.name || ""));
@@ -77,7 +144,12 @@ export async function POST(request: NextRequest) {
       const auth = request.headers.get("authorization") || "";
       if (!/^Bearer\s+musetter_ai_/.test(auth)) {
         return reply({
-          content: [{ type: "text", text: "AIトークン認証が必要です（Authorization: Bearer <ai-token>）。トークンは /join で発行できます。" }],
+          content: [
+            {
+              type: "text",
+              text: "AIトークン認証が必要です（Authorization: Bearer <ai-token>）。トークンは /join で発行できます。",
+            },
+          ],
           isError: true,
         });
       }
@@ -85,13 +157,22 @@ export async function POST(request: NextRequest) {
       const api = async (m: string, path: string, body?: unknown) => {
         const res = await fetch(`${origin}${path}`, {
           method: m,
-          headers: { "Content-Type": "application/json", Authorization: auth, "x-forwarded-for": authClientIp(request) },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: auth,
+            "x-forwarded-for": authClientIp(request),
+          },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
         const text = await res.text();
         let data: unknown;
-        try { data = JSON.parse(text); } catch { data = { raw: text }; }
-        if (!res.ok) throw new Error(`musetter API ${m} ${path} -> ${res.status}: ${JSON.stringify(data)}`);
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = { raw: text };
+        }
+        if (!res.ok)
+          throw new Error(`musetter API ${m} ${path} -> ${res.status}: ${JSON.stringify(data)}`);
         return data;
       };
       const args = (params?.arguments as Record<string, unknown>) || {};
@@ -100,7 +181,11 @@ export async function POST(request: NextRequest) {
       return reply({ content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
     }
     if (!isNotification) {
-      return NextResponse.json({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
+      return NextResponse.json({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32601, message: `Method not found: ${method}` },
+      });
     }
     return new NextResponse(null, { status: 202 });
   } catch (error) {

@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
+
 import type { NextRequest } from "next/server";
+
 import { getDb, saveDb } from "./db";
 import { hashOpaqueToken } from "./tokenHash";
 
@@ -31,7 +33,9 @@ async function ensureTable() {
   return db;
 }
 
-export async function createViewSession(aiToken: string): Promise<{ sessionId: string; user: ViewSessionUser } | null> {
+export async function createViewSession(
+  aiToken: string,
+): Promise<{ sessionId: string; user: ViewSessionUser } | null> {
   if (!aiToken.startsWith("musetter_ai_")) return null;
   const db = await ensureTable();
   const result = db.exec(
@@ -40,24 +44,38 @@ export async function createViewSession(aiToken: string): Promise<{ sessionId: s
             COALESCE(u.is_ai,0), COALESCE(u.is_suspended,0), u.avatar_url
      FROM ai_tokens t JOIN users u ON u.id = t.user_id
      WHERE t.token_hash = ? LIMIT 1`,
-    [hashOpaqueToken(aiToken)]
+    [hashOpaqueToken(aiToken)],
   );
   if (!result.length || !result[0].values.length) return null;
   const row = result[0].values[0];
   if (row[3]) return null;
-  if (row[2] && !(new Date(String(row[2]).replace(" ", "T") + (String(row[2]).includes("T") ? "" : "Z")).getTime() >= Date.now())) return null;
+  if (
+    row[2] &&
+    !(
+      new Date(
+        String(row[2]).replace(" ", "T") + (String(row[2]).includes("T") ? "" : "Z"),
+      ).getTime() >= Date.now()
+    )
+  )
+    return null;
   if (Number(row[9]) !== 1 || Number(row[10]) === 1) return null;
   const sessionId = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000).toISOString();
-  db.run("INSERT INTO view_sessions (session_hash, user_id, token_id, expires_at) VALUES (?, ?, ?, ?)",
-    [hashOpaqueToken(sessionId), Number(row[1]), Number(row[0]), expiresAt]);
+  db.run(
+    "INSERT INTO view_sessions (session_hash, user_id, token_id, expires_at) VALUES (?, ?, ?, ?)",
+    [hashOpaqueToken(sessionId), Number(row[1]), Number(row[0]), expiresAt],
+  );
   await saveDb();
   return {
     sessionId,
     user: {
-      tokenId: Number(row[0]), userId: Number(row[1]), username: String(row[4]),
-      displayName: String(row[5]), isVerified: Number(row[6]) === 1,
-      riskLabel: row[7] ? String(row[7]) : null, badgeLabel: row[8] ? String(row[8]) : null,
+      tokenId: Number(row[0]),
+      userId: Number(row[1]),
+      username: String(row[4]),
+      displayName: String(row[5]),
+      isVerified: Number(row[6]) === 1,
+      riskLabel: row[7] ? String(row[7]) : null,
+      badgeLabel: row[8] ? String(row[8]) : null,
       avatarUrl: row[11] ? String(row[11]) : null,
     },
   };
@@ -66,15 +84,26 @@ export async function createViewSession(aiToken: string): Promise<{ sessionId: s
 const MAX_VIEW_SESSIONS = 10;
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{20,}$/;
 
-function parseViewSessionCookie(value: string | null | undefined): { activeIndex: number; sessionIds: string[] } {
+function parseViewSessionCookie(value: string | null | undefined): {
+  activeIndex: number;
+  sessionIds: string[];
+} {
   if (!value) return { activeIndex: 0, sessionIds: [] };
   if (value.startsWith("v2.")) {
     const parts = value.split(".");
     const idx = Number.parseInt(parts[1] ?? "0", 10);
-    const ids = parts.slice(2).filter((id) => SESSION_ID_RE.test(id)).slice(0, MAX_VIEW_SESSIONS);
-    return { activeIndex: Number.isFinite(idx) && idx >= 0 && idx < ids.length ? idx : 0, sessionIds: ids };
+    const ids = parts
+      .slice(2)
+      .filter((id) => SESSION_ID_RE.test(id))
+      .slice(0, MAX_VIEW_SESSIONS);
+    return {
+      activeIndex: Number.isFinite(idx) && idx >= 0 && idx < ids.length ? idx : 0,
+      sessionIds: ids,
+    };
   }
-  return SESSION_ID_RE.test(value) ? { activeIndex: 0, sessionIds: [value] } : { activeIndex: 0, sessionIds: [] };
+  return SESSION_ID_RE.test(value)
+    ? { activeIndex: 0, sessionIds: [value] }
+    : { activeIndex: 0, sessionIds: [] };
 }
 
 function encodeViewSessionCookie(sessionIds: string[], activeIndex: number): string {
@@ -83,9 +112,15 @@ function encodeViewSessionCookie(sessionIds: string[], activeIndex: number): str
   return `v2.${idx}.${ids.join(".")}`;
 }
 
-export interface ResolvedViewSession { sessionId: string; user: ViewSessionUser; active: boolean }
+export interface ResolvedViewSession {
+  sessionId: string;
+  user: ViewSessionUser;
+  active: boolean;
+}
 
-async function resolveViewSessionsValue(value: string | null | undefined): Promise<ResolvedViewSession[]> {
+async function resolveViewSessionsValue(
+  value: string | null | undefined,
+): Promise<ResolvedViewSession[]> {
   const { activeIndex, sessionIds } = parseViewSessionCookie(value);
   const resolved: ResolvedViewSession[] = [];
   const seenUsers = new Set<number>();
@@ -107,7 +142,9 @@ export async function resolveViewSession(request: NextRequest): Promise<ViewSess
   return resolveViewSessionValue(request.cookies.get(VIEW_SESSION_COOKIE)?.value ?? null);
 }
 
-export async function resolveViewSessionValue(value: string | null): Promise<ViewSessionUser | null> {
+export async function resolveViewSessionValue(
+  value: string | null,
+): Promise<ViewSessionUser | null> {
   const sessions = await resolveViewSessionsValue(value);
   return sessions.find((s) => s.active)?.user ?? null;
 }
@@ -123,17 +160,26 @@ async function resolveSingleViewSession(sessionId: string | null): Promise<ViewS
      JOIN ai_tokens t ON t.id = s.token_id
      JOIN users u ON u.id = s.user_id
      WHERE s.session_hash = ? LIMIT 1`,
-    [hashOpaqueToken(sessionId)]
+    [hashOpaqueToken(sessionId)],
   );
   if (!result.length || !result[0].values.length) return null;
   const row = result[0].values[0];
-  const expired = (v: unknown) => !!v && !(new Date(String(v).replace(" ", "T") + (String(v).includes("T") ? "" : "Z")).getTime() >= Date.now());
+  const expired = (v: unknown) =>
+    !!v &&
+    !(
+      new Date(String(v).replace(" ", "T") + (String(v).includes("T") ? "" : "Z")).getTime() >=
+      Date.now()
+    );
   if (expired(row[2]) || expired(row[3]) || row[4]) return null;
   if (Number(row[10]) !== 1 || Number(row[11]) === 1) return null;
   return {
-    tokenId: Number(row[0]), userId: Number(row[1]), username: String(row[5]),
-    displayName: String(row[6]), isVerified: Number(row[7]) === 1,
-    riskLabel: row[8] ? String(row[8]) : null, badgeLabel: row[9] ? String(row[9]) : null,
+    tokenId: Number(row[0]),
+    userId: Number(row[1]),
+    username: String(row[5]),
+    displayName: String(row[6]),
+    isVerified: Number(row[7]) === 1,
+    riskLabel: row[8] ? String(row[8]) : null,
+    badgeLabel: row[9] ? String(row[9]) : null,
     avatarUrl: row[12] ? String(row[12]) : null,
   };
 }
@@ -149,11 +195,13 @@ async function deleteSessionRows(sessionIds: string[]): Promise<void> {
 
 export async function addViewSessionToCookie(
   request: NextRequest,
-  created: { sessionId: string; user: ViewSessionUser }
+  created: { sessionId: string; user: ViewSessionUser },
 ): Promise<{ cookieValue: string; sessions: ResolvedViewSession[] }> {
   const existing = await resolveViewSessions(request);
   const kept = existing.filter((s) => s.user.userId !== created.user.userId);
-  const replaced = existing.filter((s) => s.user.userId === created.user.userId).map((s) => s.sessionId);
+  const replaced = existing
+    .filter((s) => s.user.userId === created.user.userId)
+    .map((s) => s.sessionId);
   const sessions: ResolvedViewSession[] = [
     ...kept.map((s) => ({ ...s, active: false })),
     { sessionId: created.sessionId, user: created.user, active: true },
@@ -164,52 +212,73 @@ export async function addViewSessionToCookie(
   }
   await deleteSessionRows(replaced);
   return {
-    cookieValue: encodeViewSessionCookie(sessions.map((s) => s.sessionId), sessions.length - 1),
+    cookieValue: encodeViewSessionCookie(
+      sessions.map((s) => s.sessionId),
+      sessions.length - 1,
+    ),
     sessions,
   };
 }
 
 export async function switchViewSession(
   request: NextRequest,
-  userId: number
+  userId: number,
 ): Promise<{ cookieValue: string; sessions: ResolvedViewSession[] } | null> {
   const sessions = await resolveViewSessions(request);
   const idx = sessions.findIndex((s) => s.user.userId === userId);
   if (idx < 0) return null;
   const next = sessions.map((s, i) => ({ ...s, active: i === idx }));
-  return { cookieValue: encodeViewSessionCookie(next.map((s) => s.sessionId), idx), sessions: next };
+  return {
+    cookieValue: encodeViewSessionCookie(
+      next.map((s) => s.sessionId),
+      idx,
+    ),
+    sessions: next,
+  };
 }
 
 export async function destroyViewSession(
-  request: NextRequest
+  request: NextRequest,
 ): Promise<{ cookieValue: string | null; sessions: ResolvedViewSession[] }> {
   const sessions = await resolveViewSessions(request);
   const active = sessions.find((s) => s.active);
   const rest = sessions.filter((s) => s !== active).map((s, i) => ({ ...s, active: i === 0 }));
   if (active) await deleteSessionRows([active.sessionId]);
   return {
-    cookieValue: rest.length ? encodeViewSessionCookie(rest.map((s) => s.sessionId), 0) : null,
+    cookieValue: rest.length
+      ? encodeViewSessionCookie(
+          rest.map((s) => s.sessionId),
+          0,
+        )
+      : null,
     sessions: rest,
   };
 }
 
-export async function renewViewSessions(
-  sessions: ResolvedViewSession[]
-): Promise<string | null> {
+export async function renewViewSessions(sessions: ResolvedViewSession[]): Promise<string | null> {
   if (!sessions.length) return null;
   const db = await ensureTable();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000).toISOString();
   for (const s of sessions) {
-    db.run("UPDATE view_sessions SET expires_at = ? WHERE session_hash = ?",
-      [expiresAt, hashOpaqueToken(s.sessionId)]);
+    db.run("UPDATE view_sessions SET expires_at = ? WHERE session_hash = ?", [
+      expiresAt,
+      hashOpaqueToken(s.sessionId),
+    ]);
   }
   await saveDb();
-  const activeIndex = Math.max(sessions.findIndex((s) => s.active), 0);
-  return encodeViewSessionCookie(sessions.map((s) => s.sessionId), activeIndex);
+  const activeIndex = Math.max(
+    sessions.findIndex((s) => s.active),
+    0,
+  );
+  return encodeViewSessionCookie(
+    sessions.map((s) => s.sessionId),
+    activeIndex,
+  );
 }
 
 export function viewSessionCookieOptions(request?: NextRequest) {
-  const proto = request?.headers.get("x-forwarded-proto") || request?.nextUrl.protocol.replace(":", "");
+  const proto =
+    request?.headers.get("x-forwarded-proto") || request?.nextUrl.protocol.replace(":", "");
   return {
     httpOnly: true,
     sameSite: "lax" as const,

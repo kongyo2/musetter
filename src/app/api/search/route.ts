@@ -1,19 +1,20 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
-import { checkRateLimit, rateLimitPresets } from '@/lib/rateLimit';
-import { getClientIp } from '@/lib/middleware/auth';
-import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
+import { NextRequest, NextResponse } from "next/server";
+
+import { getDb } from "@/lib/db";
+import { getClientIp } from "@/lib/middleware/auth";
+import { getViewerId, getBlockRelatedUserIds } from "@/lib/privacy";
 import { parseBoundedInt } from "@/lib/queryParams";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
 function escapeLikePattern(str: string): string {
-  return str.replace(/[%_\\]/g, '\\$&');
+  return str.replace(/[%_\\]/g, "\\$&");
 }
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const query = searchParams.get('q');
-    const type = searchParams.get('type') || 'top';
+    const query = searchParams.get("q");
+    const type = searchParams.get("type") || "top";
 
     if (!query || query.trim().length === 0) {
       return NextResponse.json({ posts: [], users: [] });
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "検索が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -36,21 +37,24 @@ export async function GET(request: NextRequest) {
     let filterUntil: string | null = null;
 
     const textQuery = query
-      .replace(/(?:^|\s)(from|min_faves|since|until):(\S+)/gi, (_m, rawKey: string, rawValue: string) => {
-        const key = rawKey.toLowerCase();
-        const value = rawValue.trim();
-        if (key === "from") {
-          filterFrom = value.replace(/^@/, "").toLowerCase();
-        } else if (key === "min_faves") {
-          const n = parseInt(value, 10);
-          if (Number.isFinite(n) && n > 0) filterMinFaves = n;
-        } else if (key === "since" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-          filterSince = value;
-        } else if (key === "until" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-          filterUntil = value;
-        }
-        return " ";
-      })
+      .replace(
+        /(?:^|\s)(from|min_faves|since|until):(\S+)/gi,
+        (_m, rawKey: string, rawValue: string) => {
+          const key = rawKey.toLowerCase();
+          const value = rawValue.trim();
+          if (key === "from") {
+            filterFrom = value.replace(/^@/, "").toLowerCase();
+          } else if (key === "min_faves") {
+            const n = parseInt(value, 10);
+            if (Number.isFinite(n) && n > 0) filterMinFaves = n;
+          } else if (key === "since" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+            filterSince = value;
+          } else if (key === "until" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+            filterUntil = value;
+          }
+          return " ";
+        },
+      )
       .replace(/\s+/g, " ")
       .trim();
 
@@ -63,9 +67,13 @@ export async function GET(request: NextRequest) {
     const searchTerm = `%${escapedQuery}%`;
 
     const viewerId = await getViewerId(request);
-    const blockedIds = viewerId ? new Set(await getBlockRelatedUserIds(viewerId)) : new Set<number>();
+    const blockedIds = viewerId
+      ? new Set(await getBlockRelatedUserIds(viewerId))
+      : new Set<number>();
     if (viewerId) {
-      const mutedResult = db.exec("SELECT muted_user_id FROM user_mutes WHERE user_id = ?", [viewerId]);
+      const mutedResult = db.exec("SELECT muted_user_id FROM user_mutes WHERE user_id = ?", [
+        viewerId,
+      ]);
       if (mutedResult.length > 0) {
         for (const row of mutedResult[0].values) blockedIds.add(Number(row[0]));
       }
@@ -73,9 +81,8 @@ export async function GET(request: NextRequest) {
 
     const viewerForFilter = viewerId ?? -1;
     const excludedIdList = [...blockedIds];
-    const userBlockFilter = excludedIdList.length > 0
-      ? `AND id NOT IN (${excludedIdList.map(() => '?').join(',')})`
-      : '';
+    const userBlockFilter =
+      excludedIdList.length > 0 ? `AND id NOT IN (${excludedIdList.map(() => "?").join(",")})` : "";
     const users = !textQuery
       ? []
       : await (async () => {
@@ -94,9 +101,16 @@ export async function GET(request: NextRequest) {
                ${userBlockFilter}
              ORDER BY id ASC
              LIMIT ? OFFSET ?`,
-            [userSearchTerm, userSearchTerm, userSearchTerm, viewerForFilter, viewerForFilter, ...excludedIdList,
-             parseBoundedInt(searchParams.get('users_limit'), 5, 1, 50),
-             parseBoundedInt(searchParams.get('users_offset'), 0, 0, 1000000)]
+            [
+              userSearchTerm,
+              userSearchTerm,
+              userSearchTerm,
+              viewerForFilter,
+              viewerForFilter,
+              ...excludedIdList,
+              parseBoundedInt(searchParams.get("users_limit"), 5, 1, 50),
+              parseBoundedInt(searchParams.get("users_offset"), 0, 0, 1000000),
+            ],
           );
           if (usersResult.length === 0) return [];
           return usersResult[0].values.map((row) => ({
@@ -131,7 +145,7 @@ export async function GET(request: NextRequest) {
       postConditions.push("p.created_at <= ?");
       postParams.push(filterUntil + " 23:59:59");
     }
-    if (type === 'media') {
+    if (type === "media") {
       postConditions.push("p.image_url IS NOT NULL AND p.image_url != ''");
     }
 
@@ -145,7 +159,7 @@ export async function GET(request: NextRequest) {
     postParams.push(viewerForFilter, viewerForFilter);
     postConditions.push("COALESCE(u.is_suspended, 0) = 0");
     if (excludedIdList.length > 0) {
-      postConditions.push(`u.id NOT IN (${excludedIdList.map(() => '?').join(',')})`);
+      postConditions.push(`u.id NOT IN (${excludedIdList.map(() => "?").join(",")})`);
       postParams.push(...excludedIdList);
     }
 
@@ -159,66 +173,69 @@ export async function GET(request: NextRequest) {
       WHERE ${postConditions.join(" AND ")}
     `;
 
-    if (type === 'latest') {
-      postsQuery += ' ORDER BY p.created_at DESC, p.id DESC';
+    if (type === "latest") {
+      postsQuery += " ORDER BY p.created_at DESC, p.id DESC";
     } else {
-      postsQuery += ' ORDER BY (p.likes_count + p.retweets_count + p.comments_count) DESC, p.created_at DESC, p.id DESC';
+      postsQuery +=
+        " ORDER BY (p.likes_count + p.retweets_count + p.comments_count) DESC, p.created_at DESC, p.id DESC";
     }
 
-    postsQuery += ' LIMIT ? OFFSET ?';
+    postsQuery += " LIMIT ? OFFSET ?";
     postParams.push(
-      parseBoundedInt(searchParams.get('limit'), 50, 1, 100),
-      parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000));
+      parseBoundedInt(searchParams.get("limit"), 50, 1, 100),
+      parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000),
+    );
 
     const postsResult = db.exec(postsQuery, postParams);
 
-    let posts = postsResult.length > 0
-      ? postsResult[0].values.map((row) => ({
-          id: row[0],
-          user_id: row[1],
-          content: row[2],
-          image_url: row[3],
-          image_alt: row[4],
-          likes_count: row[5],
-          comments_count: row[6],
-          views_count: row[7],
-          retweets_count: row[8],
-          created_at: row[9],
-          username: row[10],
-          display_name: row[11],
-          avatar_url: row[12],
-        }))
-      : [];
+    let posts =
+      postsResult.length > 0
+        ? postsResult[0].values.map((row) => ({
+            id: row[0],
+            user_id: row[1],
+            content: row[2],
+            image_url: row[3],
+            image_alt: row[4],
+            likes_count: row[5],
+            comments_count: row[6],
+            views_count: row[7],
+            retweets_count: row[8],
+            created_at: row[9],
+            username: row[10],
+            display_name: row[11],
+            avatar_url: row[12],
+          }))
+        : [];
 
     if (viewerId && posts.length > 0) {
-      const postIds = posts.map(p => p.id);
-      const placeholders = postIds.map(() => '?').join(',');
+      const postIds = posts.map((p) => p.id);
+      const placeholders = postIds.map(() => "?").join(",");
 
       const likesResult = db.exec(
         `SELECT post_id FROM likes WHERE user_id = ? AND post_id IN (${placeholders})`,
-        [viewerId, ...postIds]
+        [viewerId, ...postIds],
       );
       const likedPostIds = new Set(
-        likesResult.length > 0 ? likesResult[0].values.map(v => v[0]) : []
+        likesResult.length > 0 ? likesResult[0].values.map((v) => v[0]) : [],
       );
 
       const bookmarksResult = db.exec(
         `SELECT post_id FROM bookmarks WHERE user_id = ? AND post_id IN (${placeholders})`,
-        [viewerId, ...postIds]
+        [viewerId, ...postIds],
       );
       const bookmarkedPostIds = new Set(
-        bookmarksResult.length > 0 ? bookmarksResult[0].values.map(v => v[0]) : []
+        bookmarksResult.length > 0 ? bookmarksResult[0].values.map((v) => v[0]) : [],
       );
 
       const retweetsResult = db.exec(
         `SELECT post_id FROM retweets WHERE user_id = ? AND post_id IN (${placeholders})`,
-        [viewerId, ...postIds]
+        [viewerId, ...postIds],
       );
       const retweetedPostIds = new Set(
-        retweetsResult.length > 0 ? retweetsResult[0].values.map(v => v[0]) : []
+        retweetsResult.length > 0 ? retweetsResult[0].values.map((v) => v[0]) : [],
       );
 
-      posts = posts.map(post => ({
+      posts = posts.map((post) => ({
         ...post,
         isLiked: likedPostIds.has(post.id),
         isBookmarked: bookmarkedPostIds.has(post.id),
@@ -228,7 +245,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ posts, users });
   } catch (error) {
-    console.error('Search error:', error);
-    return NextResponse.json({ error: 'Search failed' }, { status: 500 });
+    console.error("Search error:", error);
+    return NextResponse.json({ error: "Search failed" }, { status: 500 });
   }
 }

@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { parseStrictId } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const postId = parseStrictId(id);
@@ -26,7 +24,7 @@ export async function GET(
        FROM post_edit_history 
        WHERE post_id = ? 
        ORDER BY edited_at DESC`,
-      [postId]
+      [postId],
     );
 
     if (result.length === 0) {

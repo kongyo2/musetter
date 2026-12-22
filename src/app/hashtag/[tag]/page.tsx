@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Bell, BellOff } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
-import { PostCard } from "@/components/feed/PostCard";
+import { useRouter } from "next/navigation";
+import { useState, useEffect, use } from "react";
+
 import { useToast } from "@/components/common/Toast";
-import { parseDbDate } from "@/lib/utils/date";
+import { PostCard } from "@/components/feed/PostCard";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { authHeaders } from "@/lib/apiAuth";
+import { parseDbDate } from "@/lib/utils/date";
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
 
 interface Post {
@@ -18,7 +19,8 @@ interface Post {
   display_name: string;
   avatar_url: string | null;
   content: string;
-  image_url: string | null; image_alt?: string | null;
+  image_url: string | null;
+  image_alt?: string | null;
   created_at: string;
   likes_count: number;
   comments_count: number;
@@ -29,11 +31,7 @@ interface Post {
   isRetweeted?: boolean;
 }
 
-export default function HashtagPage({
-  params,
-}: {
-  params: Promise<{ tag: string }>;
-}) {
+export default function HashtagPage({ params }: { params: Promise<{ tag: string }> }) {
   const { tag } = use(params);
   const router = useRouter();
   const { success, error: showError } = useToast();
@@ -48,7 +46,7 @@ export default function HashtagPage({
     const fetchData = async () => {
       try {
         const userId = localStorage.getItem("userId");
-        
+
         const url = userId
           ? `/api/search?q=${encodeURIComponent("#" + decodedTag)}&type=latest&userId=${userId}`
           : `/api/search?q=${encodeURIComponent("#" + decodedTag)}&type=latest`;
@@ -60,7 +58,7 @@ export default function HashtagPage({
 
         if (userId) {
           const followRes = await fetch(
-            `/api/hashtags/${encodeURIComponent(decodedTag)}/follow?userId=${userId}`
+            `/api/hashtags/${encodeURIComponent(decodedTag)}/follow?userId=${userId}`,
           );
           if (followRes.ok) {
             const followData = await followRes.json();
@@ -122,9 +120,7 @@ export default function HashtagPage({
             </button>
             <div className="flex-1">
               <h1 className="text-xl font-bold">#{decodedTag}</h1>
-              <p className="text-sm text-muted-foreground">
-                {posts.length}件のポスト
-              </p>
+              <p className="text-sm text-muted-foreground">{posts.length}件のポスト</p>
             </div>
             <button
               type="button"
@@ -167,7 +163,8 @@ export default function HashtagPage({
               username={post.display_name}
               handle={post.username}
               content={post.content}
-              imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined}
+              imageUrl={post.image_url || undefined}
+              imageAlt={post.image_alt || undefined}
               timestamp={parseDbDate(post.created_at)}
               likes={post.likes_count}
               retweets={post.retweets_count || 0}

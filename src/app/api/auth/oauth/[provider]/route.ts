@@ -6,6 +6,6 @@ export async function GET() {
       error:
         "SNS連携ログインは提供していません。アカウント番号とパスフレーズでログインしてください。",
     },
-    { status: 404 }
+    { status: 404 },
   );
 }

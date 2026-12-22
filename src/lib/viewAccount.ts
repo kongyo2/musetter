@@ -80,13 +80,21 @@ export async function fetchKeptViewAccounts(): Promise<KeptViewAccount[]> {
     if (!Array.isArray(data?.accounts)) return [];
     return data.accounts
       .filter((a: { userId?: unknown; username?: unknown }) => a?.userId && a?.username)
-      .map((a: { userId: unknown; username: unknown; displayName?: unknown; avatarUrl?: unknown; active?: unknown }) => ({
-        userId: String(a.userId),
-        username: String(a.username),
-        displayName: String(a.displayName || a.username),
-        avatarUrl: a.avatarUrl ? String(a.avatarUrl) : null,
-        active: a.active === true,
-      }));
+      .map(
+        (a: {
+          userId: unknown;
+          username: unknown;
+          displayName?: unknown;
+          avatarUrl?: unknown;
+          active?: unknown;
+        }) => ({
+          userId: String(a.userId),
+          username: String(a.username),
+          displayName: String(a.displayName || a.username),
+          avatarUrl: a.avatarUrl ? String(a.avatarUrl) : null,
+          active: a.active === true,
+        }),
+      );
   } catch {
     return [];
   }

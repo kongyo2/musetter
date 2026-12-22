@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { ChevronRight, Lock, UserX, VolumeX, MessageSquareOff, ShieldOff } from "lucide-react";
+import Link from "next/link";
+
 import {
   SettingsShell,
   RomNote,

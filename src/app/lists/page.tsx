@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Search, Lock, ListPlus } from "lucide-react";
 import Link from "next/link";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { MobileNav } from "@/components/layout/MobileNav";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 
 interface List {
   id: number;
@@ -59,8 +60,8 @@ export default function ListsPage() {
     fetchLists();
   }, []);
 
-  const filteredMyLists = myLists.filter(
-    (list) => list.name.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredMyLists = myLists.filter((list) =>
+    list.name.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   return (
@@ -119,7 +120,9 @@ export default function ListsPage() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1">
                         <span className="font-bold">{list.name}</span>
-                        <span className="text-muted-foreground text-sm">· {list.member_count}人のメンバー</span>
+                        <span className="text-muted-foreground text-sm">
+                          · {list.member_count}人のメンバー
+                        </span>
                       </div>
                       <div className="flex items-center gap-1 text-sm text-muted-foreground">
                         <img
@@ -171,7 +174,9 @@ export default function ListsPage() {
                       <div className="flex items-center gap-1">
                         <span className="font-bold">{list.name}</span>
                         {!!list.is_private && <Lock className="h-4 w-4 text-muted-foreground" />}
-                        <span className="text-muted-foreground text-sm">· {list.member_count}人のメンバー</span>
+                        <span className="text-muted-foreground text-sm">
+                          · {list.member_count}人のメンバー
+                        </span>
                       </div>
                       <div className="flex items-center gap-1 text-sm text-muted-foreground">
                         <img

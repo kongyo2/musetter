@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { requireSelf } from "@/lib/middleware/selfAuth";
 import { parseBoundedInt } from "@/lib/queryParams";
@@ -7,7 +8,10 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -20,9 +24,11 @@ export async function GET(request: NextRequest) {
        WHERE user_id = ? 
        ORDER BY created_at DESC, id DESC
        LIMIT ? OFFSET ?`,
-      [parseInt(userId),
-       parseBoundedInt(searchParams.get("limit"), 20, 1, 100),
-       parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000)]
+      [
+        parseInt(userId),
+        parseBoundedInt(searchParams.get("limit"), 20, 1, 100),
+        parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000),
+      ],
     );
 
     if (result.length === 0) return NextResponse.json([]);

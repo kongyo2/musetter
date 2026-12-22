@@ -1,23 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb } from "@/lib/db";
-import { hashEmail } from "@/lib/crypto";
-import { checkRateLimit } from "@/lib/rateLimit";
 import crypto from "crypto";
-import { getClientIp } from "@/lib/middleware/auth";
+
+import { NextRequest, NextResponse } from "next/server";
+
+import { hashEmail } from "@/lib/crypto";
+import { getDb, saveDb } from "@/lib/db";
 import { sendPasswordResetEmail, isMailConfigured } from "@/lib/email";
-import { getSiteBaseUrl } from "@/lib/siteUrl";
+import { getClientIp } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { deleteAllUserSessions } from "@/lib/session";
+import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
 export async function POST(request: NextRequest) {
   try {
     const clientIp = getClientIp(request);
-    const rateLimit = checkRateLimit(`reset-password:${clientIp}`, { windowMs: 15 * 60 * 1000, maxRequests: 3 });
+    const rateLimit = checkRateLimit(`reset-password:${clientIp}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 3,
+    });
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "リクエストが多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -36,19 +41,27 @@ export async function POST(request: NextRequest) {
     });
     if (!emailRateLimit.allowed) {
       return NextResponse.json(
-        { error: "このメールアドレスへの送信回数が上限に達しました。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        {
+          error:
+            "このメールアドレスへの送信回数が上限に達しました。しばらく待ってから再試行してください。",
+        },
+        { status: 429 },
       );
     }
 
-    let result = db.exec("SELECT id, username FROM users WHERE email_hash = ? AND email_verified = 1", [emailHash]);
+    let result = db.exec(
+      "SELECT id, username FROM users WHERE email_hash = ? AND email_verified = 1",
+      [emailHash],
+    );
     if (result.length === 0 || result[0].values.length === 0) {
-      result = db.exec("SELECT id, username FROM users WHERE email = ? AND email_verified = 1", [email]);
+      result = db.exec("SELECT id, username FROM users WHERE email = ? AND email_verified = 1", [
+        email,
+      ]);
     }
 
     if (result.length === 0 || result[0].values.length === 0) {
-      return NextResponse.json({ 
-        message: "パスワードリセットのメールを送信しました" 
+      return NextResponse.json({
+        message: "パスワードリセットのメールを送信しました",
       });
     }
 
@@ -57,10 +70,11 @@ export async function POST(request: NextRequest) {
     const resetToken = "pwr_" + crypto.randomBytes(32).toString("hex");
     const resetTokenExpiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
-    db.run(
-      "UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?",
-      [hashOpaqueToken(resetToken), resetTokenExpiry, userId]
-    );
+    db.run("UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?", [
+      hashOpaqueToken(resetToken),
+      resetTokenExpiry,
+      userId,
+    ]);
 
     await saveDb();
 
@@ -72,11 +86,13 @@ export async function POST(request: NextRequest) {
         console.error("Password reset email failed to send");
       }
     } else {
-      console.warn("No mail transport configured (SMTP_USER/SMTP_PASS or RESEND_API_KEY); password reset email was not sent");
+      console.warn(
+        "No mail transport configured (SMTP_USER/SMTP_PASS or RESEND_API_KEY); password reset email was not sent",
+      );
     }
 
-    return NextResponse.json({ 
-      message: "パスワードリセットのメールを送信しました"
+    return NextResponse.json({
+      message: "パスワードリセットのメールを送信しました",
     });
   } catch (error) {
     if (process.env.NODE_ENV === "production") {
@@ -84,18 +100,24 @@ export async function POST(request: NextRequest) {
     } else {
       console.error("Password reset (POST) error:", error);
     }
-    return NextResponse.json({ error: "パスワードリセット中にエラーが発生しました" }, { status: 500 });
+    return NextResponse.json(
+      { error: "パスワードリセット中にエラーが発生しました" },
+      { status: 500 },
+    );
   }
 }
 
 export async function PUT(request: NextRequest) {
   try {
     const clientIp = getClientIp(request);
-    const rateLimit = checkRateLimit(`reset-password-put:${clientIp}`, { windowMs: 15 * 60 * 1000, maxRequests: 5 });
+    const rateLimit = checkRateLimit(`reset-password-put:${clientIp}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 5,
+    });
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "リクエストが多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -120,7 +142,7 @@ export async function PUT(request: NextRequest) {
 
     const result = db.exec(
       "SELECT id FROM users WHERE reset_token = ? AND datetime(reset_token_expiry) > datetime('now')",
-      [resetTokenHash]
+      [resetTokenHash],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
@@ -136,7 +158,7 @@ export async function PUT(request: NextRequest) {
 
     db.run(
       "UPDATE users SET password = ?, reset_token = NULL, reset_token_expiry = NULL, login_key_hash = NULL, login_key_issued_at = NULL WHERE id = ? AND reset_token = ? AND datetime(reset_token_expiry) > datetime('now')",
-      [hashedPassword, userId, resetTokenHash]
+      [hashedPassword, userId, resetTokenHash],
     );
     if (db.getRowsModified() === 0) {
       return NextResponse.json({ error: "無効または期限切れのトークンです" }, { status: 400 });
@@ -153,6 +175,9 @@ export async function PUT(request: NextRequest) {
     } else {
       console.error("Password reset (PUT) error:", error);
     }
-    return NextResponse.json({ error: "パスワードリセット中にエラーが発生しました" }, { status: 500 });
+    return NextResponse.json(
+      { error: "パスワードリセット中にエラーが発生しました" },
+      { status: 500 },
+    );
   }
 }

@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { parseStrictId } from "@/lib/queryParams";
 import { invalidateUnreadCache } from "@/lib/models/notification";
+import { parseStrictId } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -27,10 +25,10 @@ export async function GET(
     }
 
     const db = await getDb();
-    const result = db.exec(
-      "SELECT id FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?",
-      [parseInt(currentUserId), targetUserId]
-    );
+    const result = db.exec("SELECT id FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?", [
+      parseInt(currentUserId),
+      targetUserId,
+    ]);
 
     return NextResponse.json({
       blocked: result.length > 0 && result[0].values.length > 0,
@@ -41,14 +39,11 @@ export async function GET(
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -77,33 +72,36 @@ export async function POST(
     }
 
     if (Number(userId) === targetUserId) {
-      return NextResponse.json({ error: "自分自身をブロックすることはできません" }, { status: 400 });
+      return NextResponse.json(
+        { error: "自分自身をブロックすることはできません" },
+        { status: 400 },
+      );
     }
 
     const db = await getDb();
 
     const existing = db.exec(
       "SELECT id FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?",
-      [userId, targetUserId]
+      [userId, targetUserId],
     );
 
     if (existing.length > 0 && existing[0].values.length > 0) {
       return NextResponse.json({ success: true, blocked: true });
     }
 
-    db.run(
-      "INSERT INTO user_blocks (user_id, blocked_user_id) VALUES (?, ?)",
-      [userId, targetUserId]
-    );
+    db.run("INSERT INTO user_blocks (user_id, blocked_user_id) VALUES (?, ?)", [
+      userId,
+      targetUserId,
+    ]);
 
     db.run(
       "DELETE FROM follows WHERE (follower_id = ? AND following_id = ?) OR (follower_id = ? AND following_id = ?)",
-      [userId, targetUserId, targetUserId, userId]
+      [userId, targetUserId, targetUserId, userId],
     );
 
     db.run(
       "DELETE FROM follow_requests WHERE (requester_id = ? AND target_id = ?) OR (requester_id = ? AND target_id = ?)",
-      [userId, targetUserId, targetUserId, userId]
+      [userId, targetUserId, targetUserId, userId],
     );
 
     await saveDb();
@@ -120,12 +118,12 @@ export async function POST(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -154,10 +152,10 @@ export async function DELETE(
     }
 
     const db = await getDb();
-    db.run(
-      "DELETE FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?",
-      [userId, targetUserId]
-    );
+    db.run("DELETE FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?", [
+      userId,
+      targetUserId,
+    ]);
 
     await saveDb();
 

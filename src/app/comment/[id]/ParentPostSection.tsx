@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { formatDistanceToNow } from "date-fns";
+import { ja } from "date-fns/locale";
 import {
   MoreHorizontal,
   MessageCircle,
@@ -13,12 +13,12 @@ import {
   Upload,
   Pencil,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useRef, useEffect } from "react";
 
-import { formatDistanceToNow } from "date-fns";
-import { ja } from "date-fns/locale";
 import { ShareMenu } from "@/components/feed/ShareMenu";
-import { formatCount } from "@/lib/utils/format";
 import { parseDbDate } from "@/lib/utils/date";
+import { formatCount } from "@/lib/utils/format";
 
 interface ParentPost {
   id: number;
@@ -118,12 +118,18 @@ export function ParentPostSection({
               <span className="text-[13px]">{formatCount(parentPost.comments_count)}</span>
             </button>
 
-            <div className="relative flex-1" ref={retweetMenuRef} onClick={(e) => e.stopPropagation()}>
+            <div
+              className="relative flex-1"
+              ref={retweetMenuRef}
+              onClick={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
                 onClick={() => setShowRetweetMenu(!showRetweetMenu)}
                 className={`group flex items-center transition-colors ${
-                  parentPost.isRetweeted ? "text-green-500" : "text-muted-foreground hover:text-green-500"
+                  parentPost.isRetweeted
+                    ? "text-green-500"
+                    : "text-muted-foreground hover:text-green-500"
                 }`}
                 aria-label="リツイート"
               >
@@ -170,7 +176,9 @@ export function ParentPostSection({
               aria-pressed={parentPost.isLiked || false}
             >
               <div className="rounded-full p-2 group-hover:bg-green-500/10">
-                <Heart className={`h-[18px] w-[18px] ${parentPost.isLiked ? "fill-pink-500" : ""}`} />
+                <Heart
+                  className={`h-[18px] w-[18px] ${parentPost.isLiked ? "fill-pink-500" : ""}`}
+                />
               </div>
               <span className="text-[13px]">{formatCount(parentPost.likes_count)}</span>
             </button>
@@ -188,7 +196,9 @@ export function ParentPostSection({
               aria-pressed={parentPost.isDisliked || false}
             >
               <div className="rounded-full p-2 group-hover:bg-red-500/10">
-                <ThumbsDown className={`h-[18px] w-[18px] ${parentPost.isDisliked ? "fill-red-500" : ""}`} />
+                <ThumbsDown
+                  className={`h-[18px] w-[18px] ${parentPost.isDisliked ? "fill-red-500" : ""}`}
+                />
               </div>
               <span className="text-[13px]">{formatCount(parentPost.dislikes_count)}</span>
             </button>
@@ -210,12 +220,16 @@ export function ParentPostSection({
                 type="button"
                 onClick={onBookmark}
                 className={`group rounded-full p-2 transition-colors ${
-                  parentPost.isBookmarked ? "text-[#1d9bf0]" : "text-muted-foreground hover:text-primary"
+                  parentPost.isBookmarked
+                    ? "text-[#1d9bf0]"
+                    : "text-muted-foreground hover:text-primary"
                 } hover:bg-primary/10`}
                 aria-label={parentPost.isBookmarked ? "ブックマークを解除" : "ブックマーク"}
                 aria-pressed={!!parentPost.isBookmarked}
               >
-                <Bookmark className={`h-[18px] w-[18px] ${parentPost.isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
+                <Bookmark
+                  className={`h-[18px] w-[18px] ${parentPost.isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`}
+                />
               </button>
               <div className="relative">
                 <button

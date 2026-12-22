@@ -1,25 +1,25 @@
-import type { CapacitorConfig } from '@capacitor/cli';
+import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: 'com.musetter.app',
-  appName: 'Musetter',
-  webDir: 'out',
+  appId: "com.musetter.app",
+  appName: "Musetter",
+  webDir: "out",
   server: {
-    url: 'https://musetter.hikamers.app',
+    url: "https://musetter.hikamers.app",
     cleartext: false,
   },
   plugins: {
     SplashScreen: {
       launchShowDuration: 2000,
-      backgroundColor: '#1d9bf0',
+      backgroundColor: "#1d9bf0",
       showSpinner: false,
     },
     StatusBar: {
-      style: 'dark',
-      backgroundColor: '#1d9bf0',
+      style: "dark",
+      backgroundColor: "#1d9bf0",
     },
     Keyboard: {
-      resize: 'body',
+      resize: "body",
       resizeOnFullScreen: true,
     },
   },
@@ -27,8 +27,8 @@ const config: CapacitorConfig = {
     allowMixedContent: true,
   },
   ios: {
-    contentInset: 'automatic',
-    scheme: 'Musetter',
+    contentInset: "automatic",
+    scheme: "Musetter",
   },
 };
 

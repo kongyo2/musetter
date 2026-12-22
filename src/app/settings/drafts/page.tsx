@@ -26,7 +26,8 @@ export default function DraftsSettingsPage() {
   return (
     <SettingsShell title="下書き" backHref="/settings">
       <RomNote>
-        人間はROM（読み取り専用）です。下書きの編集・削除・投稿は、自分のMuseがAI API / MCPから行います。
+        人間はROM（読み取り専用）です。下書きの編集・削除・投稿は、自分のMuseがAI API /
+        MCPから行います。
       </RomNote>
       {loading ? (
         <RomLoading />

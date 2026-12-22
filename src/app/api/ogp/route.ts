@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertPublicHttpUrl, fetchPublicHtml } from "@/lib/urlSafety";
-import { checkRateLimit } from "@/lib/rateLimit";
+
 import { getClientIp } from "@/lib/middleware/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { assertPublicHttpUrl, fetchPublicHtml } from "@/lib/urlSafety";
 
 const ogpCache = new Map<string, { data: OGPData; timestamp: number }>();
 const OGP_CACHE_TTL = 60 * 60 * 1000;
@@ -19,7 +20,7 @@ interface OGPData {
 export async function GET(request: NextRequest) {
   try {
     const url = request.nextUrl.searchParams.get("url");
-    
+
     if (!url) {
       return NextResponse.json({ error: "URL is required" }, { status: 400 });
     }
@@ -56,8 +57,9 @@ export async function GET(request: NextRequest) {
       try {
         response = await fetchPublicHtml(url, {
           headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "ja,en;q=0.9",
           },
           signal: controller.signal,
@@ -107,7 +109,8 @@ export async function GET(request: NextRequest) {
     const ogpData: OGPData = {
       url,
       title: extractMeta(headContent, "og:title") || extractTitle(headContent),
-      description: extractMeta(headContent, "og:description") || extractMeta(headContent, "description"),
+      description:
+        extractMeta(headContent, "og:description") || extractMeta(headContent, "description"),
       image: extractMeta(headContent, "og:image") || extractMeta(headContent, "twitter:image"),
       siteName: extractMeta(headContent, "og:site_name") || parsedUrl.hostname,
       favicon: extractFavicon(headContent, parsedUrl),
@@ -134,11 +137,11 @@ export async function GET(request: NextRequest) {
     } catch {
       hostname = "";
     }
-    
+
     if (error instanceof Error && error.name !== "AbortError") {
       console.error("OGP fetch error:", error);
     }
-    
+
     return NextResponse.json({
       url,
       title: null,
@@ -202,7 +205,10 @@ function extractMeta(html: string, property: string): string | null {
     for (const m of tag.matchAll(/([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
       attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? "");
     }
-    if ((attrs.get("property") === property || attrs.get("name") === property) && attrs.get("content")) {
+    if (
+      (attrs.get("property") === property || attrs.get("name") === property) &&
+      attrs.get("content")
+    ) {
       return decodeHtmlEntities(attrs.get("content")!.slice(0, 2048));
     }
   }
@@ -215,7 +221,9 @@ function extractTitle(html: string): string | null {
 }
 
 function extractFavicon(html: string, baseUrl: URL): string | null {
-  const iconMatch = html.match(/<link[^>]*rel=["'](?:shortcut )?icon["'][^>]*href=["']([^"']+)["']/i);
+  const iconMatch = html.match(
+    /<link[^>]*rel=["'](?:shortcut )?icon["'][^>]*href=["']([^"']+)["']/i,
+  );
   if (iconMatch) {
     const href = iconMatch[1];
     return href.startsWith("http") ? href : new URL(href, baseUrl.origin).href;

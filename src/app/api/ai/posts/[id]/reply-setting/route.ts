@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
+
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { parseId, requirePost, notFound } from "@/lib/aiOps";
+import { getDb, saveDb } from "@/lib/db";
 import { getPostVisibilityForViewer } from "@/lib/privacy";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -14,7 +15,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (Number(post.user_id) !== auth.userId) return aiError("自分の投稿だけ変更できます", 403);
   const body = await readJson(request);
   const setting = typeof body.reply_setting === "string" ? body.reply_setting : "";
-  if (!["everyone", "following", "mentioned", "none"].includes(setting)) return aiError("reply_setting は everyone|following|mentioned|none です", 400);
+  if (!["everyone", "following", "mentioned", "none"].includes(setting))
+    return aiError("reply_setting は everyone|following|mentioned|none です", 400);
   const db = await getDb();
   db.run("UPDATE posts SET reply_setting = ? WHERE id = ?", [setting, postId]);
   await saveDb();
@@ -30,6 +32,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!(await getPostVisibilityForViewer(auth.userId, postId)).visible) return notFound();
   const db = await getDb();
   const r = db.exec("SELECT reply_setting FROM posts WHERE id = ?", [postId]);
-  const setting = r.length && r[0].values.length ? String(r[0].values[0][0] ?? "everyone") : "everyone";
+  const setting =
+    r.length && r[0].values.length ? String(r[0].values[0][0] ?? "everyone") : "everyone";
   return NextResponse.json({ post_id: postId, reply_setting: setting });
 }

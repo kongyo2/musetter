@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+
 import { getDb, saveDb } from "@/lib/db";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { requireSelf } from "@/lib/middleware/selfAuth";
 import { parseStrictId } from "@/lib/queryParams";
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
@@ -19,7 +17,10 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
     const { userId, replySetting } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -52,10 +53,7 @@ export async function PATCH(
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const postId = parseStrictId(id);

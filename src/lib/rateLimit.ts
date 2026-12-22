@@ -26,24 +26,31 @@ function warnIfNoRedis() {
   if (!warnedAboutRedis && process.env.NODE_ENV === "production" && !process.env.REDIS_URL) {
     console.warn(
       "⚠️ SECURITY WARNING: Using in-memory rate limiting in production. " +
-      "This is NOT secure. Please configure REDIS_URL for rate limiting. " +
-      "In-memory rate limiting can be bypassed by server restarts or in distributed environments."
+        "This is NOT secure. Please configure REDIS_URL for rate limiting. " +
+        "In-memory rate limiting can be bypassed by server restarts or in distributed environments.",
     );
     warnedAboutRedis = true;
   }
 }
 
-type SqlJsDb = { run: (sql: string, params?: unknown[]) => unknown; exec: (sql: string) => unknown };
+type SqlJsDb = {
+  run: (sql: string, params?: unknown[]) => unknown;
+  exec: (sql: string) => unknown;
+};
 let rateLimitTablePromise: Promise<SqlJsDb> | null = null;
 let rlWriteChain: Promise<void> = Promise.resolve();
 function getRateLimitDbAsync(): Promise<SqlJsDb> {
   if (!rateLimitTablePromise) {
     rateLimitTablePromise = (async (): Promise<SqlJsDb> => {
       const db = (await getDb()) as unknown as SqlJsDb;
-      db.run("CREATE TABLE IF NOT EXISTS rate_limits (identifier TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_time INTEGER NOT NULL, blocked_until INTEGER, violations INTEGER NOT NULL DEFAULT 0)");
+      db.run(
+        "CREATE TABLE IF NOT EXISTS rate_limits (identifier TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_time INTEGER NOT NULL, blocked_until INTEGER, violations INTEGER NOT NULL DEFAULT 0)",
+      );
       return db;
     })();
-    rateLimitTablePromise.catch(() => { rateLimitTablePromise = null; });
+    rateLimitTablePromise.catch(() => {
+      rateLimitTablePromise = null;
+    });
   }
   return rateLimitTablePromise;
 }
@@ -56,7 +63,10 @@ function persistRateLimit(key: string, entry: RateLimitEntry, persist = true): v
   rlWriteChain = rlWriteChain.then(async () => {
     try {
       const db = await getRateLimitDbAsync();
-      db.run("INSERT OR REPLACE INTO rate_limits (identifier, count, reset_time, blocked_until, violations) VALUES (?, ?, ?, ?, ?)", [key, count, resetTime, blockedUntil, violations]);
+      db.run(
+        "INSERT OR REPLACE INTO rate_limits (identifier, count, reset_time, blocked_until, violations) VALUES (?, ?, ?, ?, ?)",
+        [key, count, resetTime, blockedUntil, violations],
+      );
       void saveDbSoon();
     } catch {}
   });
@@ -73,7 +83,9 @@ function deletePersistedRateLimit(key: string): void {
 void (async () => {
   try {
     const db = await getRateLimitDbAsync();
-    const res = db.exec("SELECT identifier, count, reset_time, blocked_until, violations FROM rate_limits") as Array<{ values: unknown[][] }>;
+    const res = db.exec(
+      "SELECT identifier, count, reset_time, blocked_until, violations FROM rate_limits",
+    ) as Array<{ values: unknown[][] }>;
     const rows = (res && res[0] && res[0].values) || [];
     const now = Date.now();
     for (const row of rows) {
@@ -81,7 +93,10 @@ void (async () => {
       const entry: RateLimitEntry = { count: Number(row[1]) || 0, resetTime: Number(row[2]) || 0 };
       if (row[3] != null) entry.blockedUntil = Number(row[3]);
       const blockedFuture = entry.blockedUntil != null && now < entry.blockedUntil;
-      if (now > entry.resetTime && !blockedFuture) { deletePersistedRateLimit(key); continue; }
+      if (now > entry.resetTime && !blockedFuture) {
+        deletePersistedRateLimit(key);
+        continue;
+      }
       if (!rateLimitStore.has(key)) rateLimitStore.set(key, entry);
       const violations = Number(row[4]) || 0;
       if (violations > 0 && !violationCount.has(key)) violationCount.set(key, violations);
@@ -90,7 +105,7 @@ void (async () => {
 })();
 export function checkRateLimit(
   identifier: string,
-  config: Partial<RateLimitConfig> = {}
+  config: Partial<RateLimitConfig> = {},
 ): { allowed: boolean; remaining: number; resetTime: number; retryAfter?: number } {
   if (process.env.RATE_LIMIT_ENABLED === "false") {
     return { allowed: true, remaining: 999, resetTime: Date.now() + 60000 };
@@ -151,7 +166,7 @@ export function checkRateLimit(
 
 export function peekRateLimit(
   identifier: string,
-  config: Partial<RateLimitConfig> = {}
+  config: Partial<RateLimitConfig> = {},
 ): { allowed: boolean; remaining: number; resetTime: number; retryAfter?: number } {
   if (process.env.RATE_LIMIT_ENABLED === "false") {
     return { allowed: true, remaining: 999, resetTime: Date.now() + 60000 };
@@ -160,7 +175,12 @@ export function peekRateLimit(
   const now = Date.now();
   const entry = rateLimitStore.get(identifier);
   if (entry?.blockedUntil && now < entry.blockedUntil) {
-    return { allowed: false, remaining: 0, resetTime: entry.blockedUntil, retryAfter: Math.ceil((entry.blockedUntil - now) / 1000) };
+    return {
+      allowed: false,
+      remaining: 0,
+      resetTime: entry.blockedUntil,
+      retryAfter: Math.ceil((entry.blockedUntil - now) / 1000),
+    };
   }
   if (!entry || now > entry.resetTime) {
     return { allowed: true, remaining: maxRequests, resetTime: now + windowMs };
@@ -183,7 +203,7 @@ export function resetRateLimit(identifier: string): void {
 const cleanupInterval = setInterval(() => {
   const now = Date.now();
   for (const [key, entry] of rateLimitStore.entries()) {
-    const expireTime = entry.blockedUntil 
+    const expireTime = entry.blockedUntil
       ? Math.max(entry.resetTime, entry.blockedUntil)
       : entry.resetTime;
     if (now > expireTime) {
@@ -196,16 +216,22 @@ const cleanupInterval = setInterval(() => {
     rlWriteChain = rlWriteChain.then(async () => {
       try {
         const db = await getRateLimitDbAsync();
-        db.run("DELETE FROM rate_limits WHERE reset_time < ? AND (blocked_until IS NULL OR blocked_until < ?)", [nowAtCleanup, nowAtCleanup]);
+        db.run(
+          "DELETE FROM rate_limits WHERE reset_time < ? AND (blocked_until IS NULL OR blocked_until < ?)",
+          [nowAtCleanup, nowAtCleanup],
+        );
         for (const [k, e] of rateLimitStore) {
-          db.run("INSERT OR REPLACE INTO rate_limits (identifier, count, reset_time, blocked_until, violations) VALUES (?, ?, ?, ?, ?)", [k, e.count, e.resetTime, e.blockedUntil ?? null, violationCount.get(k) || 0]);
+          db.run(
+            "INSERT OR REPLACE INTO rate_limits (identifier, count, reset_time, blocked_until, violations) VALUES (?, ?, ?, ?, ?)",
+            [k, e.count, e.resetTime, e.blockedUntil ?? null, violationCount.get(k) || 0],
+          );
         }
         void saveDbSoon();
       } catch {}
     });
   } catch {}
 }, 60 * 1000);
-if (typeof cleanupInterval.unref === 'function') cleanupInterval.unref();
+if (typeof cleanupInterval.unref === "function") cleanupInterval.unref();
 
 if (typeof process !== "undefined") {
   process.on("beforeExit", () => {

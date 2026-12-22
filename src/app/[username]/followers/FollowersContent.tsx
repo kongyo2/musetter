@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Search } from "lucide-react";
 import Link from "next/link";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { useRouter } from "next/navigation";
+import { useState, useEffect, useMemo } from "react";
+
 import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { authHeaders } from "@/lib/apiAuth";
 
 interface User {
@@ -30,11 +31,9 @@ export default function FollowersPage({ username }: { username: string }) {
     const query = searchQuery.toLowerCase();
     return followers.filter(
       (u) =>
-        u.username.toLowerCase().includes(query) ||
-        u.display_name.toLowerCase().includes(query)
+        u.username.toLowerCase().includes(query) || u.display_name.toLowerCase().includes(query),
     );
   }, [followers, searchQuery]);
-
 
   const fetchFollowers = async () => {
     try {
@@ -78,9 +77,7 @@ export default function FollowersPage({ username }: { username: string }) {
 
       if (res.ok) {
         setFollowers((prev) =>
-          prev.map((u) =>
-            u.id === targetUserId ? { ...u, isFollowing: !isFollowing } : u
-          )
+          prev.map((u) => (u.id === targetUserId ? { ...u, isFollowing: !isFollowing } : u)),
         );
       }
     } catch (error) {
@@ -142,9 +139,7 @@ export default function FollowersPage({ username }: { username: string }) {
         {loading ? (
           <div className="p-8 text-center text-muted-foreground">読み込み中...</div>
         ) : followers.length === 0 ? (
-          <div className="p-8 text-center text-muted-foreground">
-            フォロワーがいません
-          </div>
+          <div className="p-8 text-center text-muted-foreground">フォロワーがいません</div>
         ) : filteredFollowers.length === 0 ? (
           <div className="p-8 text-center text-muted-foreground">
             「{searchQuery}」に一致するフォロワーはいません
@@ -166,7 +161,9 @@ export default function FollowersPage({ username }: { username: string }) {
                 <div className="flex items-center justify-between gap-2">
                   <Link href={`/${user.username}`} className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold hover:underline truncate">{user.display_name}</span>
+                      <span className="font-bold hover:underline truncate">
+                        {user.display_name}
+                      </span>
                       {user.isMutual && (
                         <span className="text-xs bg-secondary text-muted-foreground px-1.5 py-0.5 rounded">
                           相互
@@ -187,9 +184,7 @@ export default function FollowersPage({ username }: { username: string }) {
                     {user.isFollowing ? "フォロー中" : "フォロー"}
                   </button>
                 </div>
-                {user.bio && (
-                  <p className="text-sm mt-1 line-clamp-2">{user.bio}</p>
-                )}
+                {user.bio && <p className="text-sm mt-1 line-clamp-2">{user.bio}</p>}
               </div>
             </div>
           ))

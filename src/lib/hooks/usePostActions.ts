@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
+
 import { useAuth } from "@/lib/context/AuthContext";
 
 interface UsePostActionsProps {
@@ -22,7 +23,7 @@ function useOptimisticToggle(
   initialCount: number,
   getHeaders: () => Record<string, string>,
   guard: () => boolean,
-  onSettled?: () => void
+  onSettled?: () => void,
 ) {
   const [intent, setIntent] = useState(initialOn);
   const [confirmed, setConfirmed] = useState({ on: initialOn, count: initialCount });
@@ -126,10 +127,35 @@ export function usePostActions({
     return true;
   }, [user]);
 
-  const like = useOptimisticToggle(`/api/posts/${postId}/like`, initialLiked, initialLikesCount, getAuthHeaders, guard);
-  const dislike = useOptimisticToggle(`/api/posts/${postId}/dislike`, initialDisliked, initialDislikesCount, getAuthHeaders, guard);
-  const retweet = useOptimisticToggle(`/api/posts/${postId}/retweet`, initialRetweeted, initialRetweetsCount, getAuthHeaders, guard);
-  const bookmark = useOptimisticToggle(`/api/posts/${postId}/bookmark`, initialBookmarked, initialBookmarksCount, getAuthHeaders, guard, onBookmarkChange);
+  const like = useOptimisticToggle(
+    `/api/posts/${postId}/like`,
+    initialLiked,
+    initialLikesCount,
+    getAuthHeaders,
+    guard,
+  );
+  const dislike = useOptimisticToggle(
+    `/api/posts/${postId}/dislike`,
+    initialDisliked,
+    initialDislikesCount,
+    getAuthHeaders,
+    guard,
+  );
+  const retweet = useOptimisticToggle(
+    `/api/posts/${postId}/retweet`,
+    initialRetweeted,
+    initialRetweetsCount,
+    getAuthHeaders,
+    guard,
+  );
+  const bookmark = useOptimisticToggle(
+    `/api/posts/${postId}/bookmark`,
+    initialBookmarked,
+    initialBookmarksCount,
+    getAuthHeaders,
+    guard,
+    onBookmarkChange,
+  );
 
   const handleLike = useCallback(() => {
     if (!like.on) dislike.forceOff();

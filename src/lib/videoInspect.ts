@@ -180,7 +180,7 @@ function stripRange(
   start: number,
   end: number,
   parent: string,
-  depth = 0
+  depth = 0,
 ): { out: Buffer; changed: boolean; covered: boolean } | null {
   if (depth > MAX_MP4_DEPTH) return null;
   const boxes = parseBoxes(buf, start, end);

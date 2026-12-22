@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -18,10 +16,10 @@ export async function GET(
     if (postId === null) {
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
-    const { getPostVisibility } = await import('@/lib/privacy');
+    const { getPostVisibility } = await import("@/lib/privacy");
     const postVisibility = await getPostVisibility(request, postId);
     if (!postVisibility.exists || !postVisibility.visible) {
-      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
     if (postId === null) {
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
@@ -45,9 +43,11 @@ export async function GET(
        WHERE l.post_id = ?
        ORDER BY l.created_at DESC, u.id DESC
        LIMIT ? OFFSET ?`,
-      [postId,
-       parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
-       parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000)]
+      [
+        postId,
+        parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
+        parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000),
+      ],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

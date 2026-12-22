@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
-import { getViewerId, isBlockedBetween, canViewUserContent, getBlockRelatedUserIds } from "@/lib/privacy";
+import {
+  getViewerId,
+  isBlockedBetween,
+  canViewUserContent,
+  getBlockRelatedUserIds,
+} from "@/lib/privacy";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const userId = parseStrictId(id);
@@ -70,10 +73,10 @@ export async function GET(
         ))`;
     const sqlParams: number[] = [userId, viewerKey, viewerKey];
     if (blockedUserIds.length > 0) {
-      query += ` AND pu.id NOT IN (${blockedUserIds.map(() => '?').join(',')})`;
+      query += ` AND pu.id NOT IN (${blockedUserIds.map(() => "?").join(",")})`;
       sqlParams.push(...blockedUserIds);
     }
-    query += ' ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?';
+    query += " ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?";
     sqlParams.push(limit, offset);
     const result = db.exec(query, sqlParams);
 

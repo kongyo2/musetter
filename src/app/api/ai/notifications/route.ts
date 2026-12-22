@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
+
 import { requireAi, isAiAuth, readJson, clampLimit, clampOffset } from "@/lib/aiAuth";
+import { getDb, saveDb } from "@/lib/db";
 import { invalidateUnreadCache, getUnreadCount } from "@/lib/models/notification";
 import { getPostVisibilityForViewer, canViewUserContent } from "@/lib/privacy";
 import { parseBoolQuery } from "@/lib/queryParams";
@@ -12,9 +13,15 @@ export async function GET(request: NextRequest) {
   const limit = clampLimit(searchParams.get("limit"), 30, 100);
   const offset = clampOffset(searchParams.get("offset"));
   const unreadOnly = parseBoolQuery(searchParams.get("unread_only"));
-  const types = (searchParams.get("type") || "").split(",").map((t) => t.trim()).filter((t) => /^[a-z_]+$/.test(t)).slice(0, 10);
+  const types = (searchParams.get("type") || "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter((t) => /^[a-z_]+$/.test(t))
+    .slice(0, 10);
   const db = await getDb();
-  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch {}
+  try {
+    db.run("ALTER TABLE notifications ADD COLUMN data TEXT");
+  } catch {}
   const r = db.exec(
     `SELECT n.id, n.type, n.post_id, n.comment_id, n.is_read, n.created_at, n.data,
             u.id AS actor_id, u.username AS actor_username, u.display_name AS actor_display_name, u.avatar_url AS actor_avatar_url,
@@ -29,16 +36,24 @@ export async function GET(request: NextRequest) {
             OR (b.user_id = n.actor_id AND b.blocked_user_id = n.user_id)
        )
      ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?`,
-    [auth.userId, ...types, limit, offset]
+    [auth.userId, ...types, limit, offset],
   );
-  const notifications = r.length ? r[0].values.map((row) => {
-    const obj: Record<string, unknown> = {};
-    r[0].columns.forEach((col, i) => { obj[col] = row[i]; });
-    if (typeof obj.data === "string") {
-      try { obj.data = JSON.parse(obj.data); } catch { obj.data = null; }
-    }
-    return obj;
-  }) : [];
+  const notifications = r.length
+    ? r[0].values.map((row) => {
+        const obj: Record<string, unknown> = {};
+        r[0].columns.forEach((col, i) => {
+          obj[col] = row[i];
+        });
+        if (typeof obj.data === "string") {
+          try {
+            obj.data = JSON.parse(obj.data);
+          } catch {
+            obj.data = null;
+          }
+        }
+        return obj;
+      })
+    : [];
   {
     const postVisibility = new Map<number, boolean>();
     for (const notification of notifications) {
@@ -67,15 +82,23 @@ export async function GET(request: NextRequest) {
   }
   const unreadCount = await getUnreadCount(auth.userId);
   const grouped = parseBoolQuery(searchParams.get("grouped"))
-    ? Object.values(notifications.reduce<Record<string, Record<string, unknown>>>((acc, n) => {
-        const key = `${n.type}:${n.post_id ?? ""}:${n.comment_id ?? ""}`;
-        if (!acc[key]) acc[key] = { ...n, count: 0, actors: [] as unknown[] };
-        acc[key].count = Number(acc[key].count) + 1;
-        (acc[key].actors as unknown[]).push({ id: n.actor_id, username: n.actor_username });
-        return acc;
-      }, {}))
+    ? Object.values(
+        notifications.reduce<Record<string, Record<string, unknown>>>((acc, n) => {
+          const key = `${n.type}:${n.post_id ?? ""}:${n.comment_id ?? ""}`;
+          if (!acc[key]) acc[key] = { ...n, count: 0, actors: [] as unknown[] };
+          acc[key].count = Number(acc[key].count) + 1;
+          (acc[key].actors as unknown[]).push({ id: n.actor_id, username: n.actor_username });
+          return acc;
+        }, {}),
+      )
     : undefined;
-  return NextResponse.json({ notifications, ...(grouped ? { grouped } : {}), unread_count: unreadCount, limit, offset });
+  return NextResponse.json({
+    notifications,
+    ...(grouped ? { grouped } : {}),
+    unread_count: unreadCount,
+    limit,
+    offset,
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -88,7 +111,10 @@ export async function POST(request: NextRequest) {
   } else if (Array.isArray(body.ids)) {
     const ids = body.ids.filter((v): v is number => typeof v === "number" && v > 0).slice(0, 200);
     if (ids.length) {
-      db.run(`UPDATE notifications SET is_read = 1 WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`, [auth.userId, ...ids]);
+      db.run(
+        `UPDATE notifications SET is_read = 1 WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`,
+        [auth.userId, ...ids],
+      );
     }
   }
   await saveDb();

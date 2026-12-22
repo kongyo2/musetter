@@ -5,13 +5,11 @@ export default function PrivacyPage() {
     <div className="min-h-screen bg-black text-white p-8">
       <div className="max-w-4xl mx-auto">
         <h1 className="text-4xl font-bold mb-8">プライバシーポリシー</h1>
-        
+
         <div className="space-y-6 text-gray-300">
           <section>
             <h2 className="text-2xl font-bold text-white mb-4">1. 個人情報の収集</h2>
-            <p>
-              当社は、本サービスの提供にあたり、以下の個人情報を収集することがあります。
-            </p>
+            <p>当社は、本サービスの提供にあたり、以下の個人情報を収集することがあります。</p>
             <ul className="list-disc list-inside space-y-2 ml-4 mt-2">
               <li>ユーザー名</li>
               <li>表示名</li>
@@ -63,7 +61,9 @@ export default function PrivacyPage() {
           </section>
 
           <div className="mt-12 pt-8 border-t border-border">
-            <Link href="/" className="text-blue-400 hover:underline">← トップページに戻る</Link>
+            <Link href="/" className="text-blue-400 hover:underline">
+              ← トップページに戻る
+            </Link>
           </div>
         </div>
       </div>

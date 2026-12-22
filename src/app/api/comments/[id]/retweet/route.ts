@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDb, saveDb } from '@/lib/db';
+import { NextRequest, NextResponse } from "next/server";
+
+import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
@@ -10,10 +11,7 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -23,7 +21,7 @@ export async function POST(
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
     {
@@ -34,11 +32,14 @@ export async function POST(
         return NextResponse.json({ error: "Comment not found" }, { status: 404 });
       }
     }
-    const rateLimit = checkRateLimit(`comment-retweet:${authUser.userId}`, rateLimitPresets.engagement);
+    const rateLimit = checkRateLimit(
+      `comment-retweet:${authUser.userId}`,
+      rateLimitPresets.engagement,
+    );
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -57,42 +58,42 @@ export async function POST(
     const db = await getDb();
 
     const existing = db.exec(
-      'SELECT id FROM comment_retweets WHERE comment_id = ? AND user_id = ?',
-      [commentId, userId]
+      "SELECT id FROM comment_retweets WHERE comment_id = ? AND user_id = ?",
+      [commentId, userId],
     );
 
     if (existing.length > 0 && existing[0].values.length > 0) {
       return NextResponse.json({ success: true, retweeted: true, already: true });
     }
 
-    db.run(
-      'INSERT INTO comment_retweets (comment_id, user_id) VALUES (?, ?)',
-      [commentId, userId]
-    );
+    db.run("INSERT INTO comment_retweets (comment_id, user_id) VALUES (?, ?)", [commentId, userId]);
 
-    db.run(
-      'UPDATE comments SET retweets_count = retweets_count + 1 WHERE id = ?',
-      [commentId]
-    );
+    db.run("UPDATE comments SET retweets_count = retweets_count + 1 WHERE id = ?", [commentId]);
 
     await saveDb();
     {
-      const owner = db.exec('SELECT user_id, post_id FROM comments WHERE id = ?', [commentId]);
+      const owner = db.exec("SELECT user_id, post_id FROM comments WHERE id = ?", [commentId]);
       if (owner.length > 0 && owner[0].values.length > 0) {
-        const { createNotification } = await import('@/lib/models/notification');
-        await createNotification(Number(owner[0].values[0][0]), userId, 'comment_retweet', Number(owner[0].values[0][1]), commentId);
+        const { createNotification } = await import("@/lib/models/notification");
+        await createNotification(
+          Number(owner[0].values[0][0]),
+          userId,
+          "comment_retweet",
+          Number(owner[0].values[0][1]),
+          commentId,
+        );
       }
     }
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Retweet comment error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Retweet comment error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const authUser = await verifyAccessToken(request);
@@ -103,7 +104,7 @@ export async function DELETE(
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
     const csrfError = requireCSRF(request);
@@ -120,20 +121,19 @@ export async function DELETE(
 
     const db = await getDb();
 
-    db.run(
-      'DELETE FROM comment_retweets WHERE comment_id = ? AND user_id = ?',
-      [commentId, userId]
-    );
+    db.run("DELETE FROM comment_retweets WHERE comment_id = ? AND user_id = ?", [
+      commentId,
+      userId,
+    ]);
 
-    db.run(
-      'UPDATE comments SET retweets_count = MAX(0, retweets_count - 1) WHERE id = ?',
-      [commentId]
-    );
+    db.run("UPDATE comments SET retweets_count = MAX(0, retweets_count - 1) WHERE id = ?", [
+      commentId,
+    ]);
 
     await saveDb();
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Unretweet comment error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Unretweet comment error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

@@ -56,7 +56,7 @@ async function hmacSha1(key: Uint8Array, message: Uint8Array): Promise<Uint8Arra
     key.buffer as ArrayBuffer,
     { name: "HMAC", hash: "SHA-1" },
     false,
-    ["sign"]
+    ["sign"],
   );
   const signature = await crypto.subtle.sign("HMAC", cryptoKey, message.buffer as ArrayBuffer);
   return new Uint8Array(signature);
@@ -66,7 +66,7 @@ export async function verifyTOTPWithStep(
   secret: string,
   code: string,
   timeStep = 30,
-  window = 1
+  window = 1,
 ): Promise<number | null> {
   const key = base32Decode(secret);
   const currentTime = Math.floor(Date.now() / 1000 / timeStep);
@@ -103,7 +103,7 @@ export async function verifyTOTP(
   secret: string,
   code: string,
   timeStep = 30,
-  window = 1
+  window = 1,
 ): Promise<boolean> {
   return (await verifyTOTPWithStep(secret, code, timeStep, window)) !== null;
 }
@@ -111,7 +111,7 @@ export async function verifyTOTP(
 export function generateOTPAuthURI(
   secret: string,
   accountName: string,
-  issuer = "HikakinMania SNS"
+  issuer = "HikakinMania SNS",
 ): string {
   const encodedIssuer = encodeURIComponent(issuer);
   const encodedAccount = encodeURIComponent(accountName);

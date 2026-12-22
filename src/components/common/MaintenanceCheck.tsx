@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 const EXCLUDED_PATHS = ["/maintenance", "/admin", "/api"];
 
@@ -10,7 +10,7 @@ export default function MaintenanceCheck({ children }: { children: React.ReactNo
   const router = useRouter();
 
   useEffect(() => {
-    if (EXCLUDED_PATHS.some(p => pathname.startsWith(p))) return;
+    if (EXCLUDED_PATHS.some((p) => pathname.startsWith(p))) return;
 
     let cancelled = false;
 
@@ -22,8 +22,7 @@ export default function MaintenanceCheck({ children }: { children: React.ReactNo
         if (!cancelled && data?.maintenance) {
           router.replace("/maintenance");
         }
-      } catch {
-      }
+      } catch {}
     };
 
     checkMaintenance();

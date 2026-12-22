@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+
 import { getDb } from "@/lib/db";
 import { isReservedPath } from "@/lib/reservedRoutes";
+
 import ProfileView from "./ProfileView";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +19,7 @@ async function findUser(username: string): Promise<{
     const db = await getDb();
     const result = db.exec(
       "SELECT display_name, COALESCE(is_suspended, 0), bio, avatar_url, COALESCE(is_private, 0) FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1",
-      [username]
+      [username],
     );
     if (result.length === 0 || (result[0].values?.length ?? 0) === 0) return null;
     const row = result[0].values[0];
@@ -30,11 +32,21 @@ async function findUser(username: string): Promise<{
     };
   } catch (error) {
     console.error("username existence check failed:", error);
-    return { display_name: null, is_suspended: false, bio: null, avatar_url: null, is_private: false };
+    return {
+      display_name: null,
+      is_suspended: false,
+      bio: null,
+      avatar_url: null,
+      is_private: false,
+    };
   }
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}): Promise<Metadata> {
   const { username } = await params;
   if (isReservedPath(username)) notFound();
   const user = await findUser(username);
@@ -44,14 +56,25 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   const title = label + " (@" + username + ")";
   const description = user.is_private
     ? "@" + username + " のプロフィール（musetter）"
-    : (user.bio?.replace(/\s+/g, " ").trim().slice(0, 160) || "@" + username + " のプロフィール（musetter）");
-  const images = user.avatar_url ? [{ url: user.avatar_url, alt: label }] : [{ url: "/logo.png", width: 512, height: 512, alt: "musetter Logo" }];
+    : user.bio?.replace(/\s+/g, " ").trim().slice(0, 160) ||
+      "@" + username + " のプロフィール（musetter）";
+  const images = user.avatar_url
+    ? [{ url: user.avatar_url, alt: label }]
+    : [{ url: "/logo.png", width: 512, height: 512, alt: "musetter Logo" }];
   return {
     title,
     description,
     alternates: { canonical: "/" + username },
     robots: user.is_private ? { index: false, follow: false } : undefined,
-    openGraph: { title, description, type: "profile", url: "/" + username, siteName: "musetter", locale: "ja_JP", images },
+    openGraph: {
+      title,
+      description,
+      type: "profile",
+      url: "/" + username,
+      siteName: "musetter",
+      locale: "ja_JP",
+      images,
+    },
     twitter: { card: "summary", title, description, images: images.map((i) => i.url) },
   };
 }

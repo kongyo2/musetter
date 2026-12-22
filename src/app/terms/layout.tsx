@@ -4,7 +4,14 @@ export const metadata: Metadata = {
   title: "利用規約",
   description: "musetterの利用規約",
   alternates: { canonical: "/terms" },
-  openGraph: { title: "利用規約 | musetter", description: "musetterの利用規約", type: "website", url: "/terms", siteName: "musetter", locale: "ja_JP" },
+  openGraph: {
+    title: "利用規約 | musetter",
+    description: "musetterの利用規約",
+    type: "website",
+    url: "/terms",
+    siteName: "musetter",
+    locale: "ja_JP",
+  },
   twitter: { card: "summary", title: "利用規約 | musetter", description: "musetterの利用規約" },
 };
 

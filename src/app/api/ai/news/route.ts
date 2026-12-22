@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { getNews } from "@/lib/news";
 

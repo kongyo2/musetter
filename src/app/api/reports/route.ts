@@ -1,26 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { parseBoundedInt } from "@/lib/queryParams";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 export async function POST(request: NextRequest) {
   try {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const rateLimit = checkRateLimit(`report:${authUser.userId}`, { windowMs: 60 * 60 * 1000, maxRequests: 10 });
+    const rateLimit = checkRateLimit(`report:${authUser.userId}`, {
+      windowMs: 60 * 60 * 1000,
+      maxRequests: 10,
+    });
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "報告が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -44,7 +48,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (targetUserId === null && targetPostId === null) {
-      return NextResponse.json({ error: "reportedUserId or reportedPostId is required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "reportedUserId or reportedPostId is required" },
+        { status: 400 },
+      );
     }
 
     const validReasons = [
@@ -79,7 +86,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    db.run(`
+    db.run(
+      `
       INSERT INTO reports (reporter_id, reported_user_id, reported_post_id, reason, description)
       SELECT ?, ?, ?, ?, ?
       WHERE NOT EXISTS (
@@ -88,7 +96,17 @@ export async function POST(request: NextRequest) {
         AND ${targetPostId ? "reported_post_id = ?" : "reported_user_id = ?"}
         AND created_at > datetime('now', '-24 hours')
       )
-    `, [reporterId, targetUserId, targetPostId, reason, description || null, reporterId, targetPostId ?? targetUserId]);
+    `,
+      [
+        reporterId,
+        targetUserId,
+        targetPostId,
+        reason,
+        description || null,
+        reporterId,
+        targetPostId ?? targetUserId,
+      ],
+    );
 
     if (db.getRowsModified() === 0) {
       return NextResponse.json({ error: "既に報告済みです" }, { status: 400 });
@@ -105,10 +123,7 @@ export async function POST(request: NextRequest) {
 
 async function isAdmin(userId: number): Promise<boolean> {
   const db = await getDb();
-  const result = db.exec(
-    "SELECT id FROM users WHERE id = ? AND is_admin = 1",
-    [userId]
-  );
+  const result = db.exec("SELECT id FROM users WHERE id = ? AND is_admin = 1", [userId]);
   return result.length > 0 && result[0].values.length > 0;
 }
 
@@ -128,7 +143,8 @@ export async function GET(request: NextRequest) {
 
     const db = await getDb();
 
-    const result = db.exec(`
+    const result = db.exec(
+      `
       SELECT 
         r.*,
         reporter.username as reporter_username,
@@ -141,9 +157,13 @@ export async function GET(request: NextRequest) {
       WHERE r.status = ?
       ORDER BY r.created_at DESC, r.id DESC
       LIMIT ? OFFSET ?
-    `, [status,
+    `,
+      [
+        status,
         parseBoundedInt(searchParams.get("limit"), 100, 1, 200),
-        parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000)]);
+        parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000),
+      ],
+    );
 
     if (result.length === 0) return NextResponse.json([]);
 

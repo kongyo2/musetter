@@ -1,18 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb } from "@/lib/db";
-import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
-import { getClientIp, verifyAccessToken, requireCSRF , isUserSuspended } from "@/lib/middleware/auth";
-import { logAudit } from "@/lib/audit";
-import {
-  getUserByAccountNumberForAuth,
-  getUserByIdForAuth,
-  getUserByLoginKeyHash,
-  getUserByUsernameForAuth,
-} from "@/lib/models/user";
 import bcrypt from "bcryptjs";
+import { NextRequest, NextResponse } from "next/server";
+
+import { logAudit } from "@/lib/audit";
 import { addPepper, isPepperConfigured } from "@/lib/crypto";
-import { issueLoginResponse } from "@/lib/loginSession";
+import { getDb, saveDb } from "@/lib/db";
 import {
   buildLoginKeyFile,
   extractLegacyCredentials,
@@ -21,9 +12,23 @@ import {
   loginKeyFileName,
   normalizeLoginKey,
 } from "@/lib/loginKey";
+import { issueLoginResponse } from "@/lib/loginSession";
+import {
+  getClientIp,
+  verifyAccessToken,
+  requireCSRF,
+  isUserSuspended,
+} from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import {
+  getUserByAccountNumberForAuth,
+  getUserByIdForAuth,
+  getUserByLoginKeyHash,
+  getUserByUsernameForAuth,
+} from "@/lib/models/user";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
-const DUMMY_PASSWORD_HASH =
-  "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
+const DUMMY_PASSWORD_HASH = "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
 
 export async function POST(request: NextRequest) {
   const ipAddress = getClientIp(request);
@@ -34,17 +39,13 @@ export async function POST(request: NextRequest) {
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "ログイン試行回数が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
-    const body = await readJsonSafe(request).catch(() => ({} as Record<string, unknown>));
+    const body = await readJsonSafe(request).catch(() => ({}) as Record<string, unknown>);
     const raw =
-      typeof body.key === "string"
-        ? body.key
-        : typeof body.text === "string"
-          ? body.text
-          : "";
+      typeof body.key === "string" ? body.key : typeof body.text === "string" ? body.text : "";
 
     const key = normalizeLoginKey(raw);
 
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
             error:
               "このファイルにはログイン情報が入っていません。Musetter でダウンロードした .txt（musetter-login-key-… / musetter-account-…）を選んでください。",
           },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
 
       const passphraseOk = await verifyPassphrase(
         legacy.passphrase,
-        legacyUser ? legacyUser.password : DUMMY_PASSWORD_HASH
+        legacyUser ? legacyUser.password : DUMMY_PASSWORD_HASH,
       );
 
       if (!legacyUser || !passphraseOk) {
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
           legacyUser
             ? `login-key-uid:${legacyUser.id}`
             : `login-key-id:${legacy.accountNumber.replace(/^@/, "").toLowerCase()}`,
-          { windowMs: 15 * 60 * 1000, maxRequests: 10 }
+          { windowMs: 15 * 60 * 1000, maxRequests: 10 },
         );
         await logAudit("USER_LOGIN_FAILED", {
           userId: legacyUser?.id,
@@ -91,8 +92,11 @@ export async function POST(request: NextRequest) {
         });
         if (!legacyAccountLimit.allowed) {
           return NextResponse.json(
-            { error: "このアカウントへのログイン試行が多すぎます。15分ほど待ってから再試行してください。" },
-            { status: 429 }
+            {
+              error:
+                "このアカウントへのログイン試行が多すぎます。15分ほど待ってから再試行してください。",
+            },
+            { status: 429 },
           );
         }
         return NextResponse.json(
@@ -100,7 +104,7 @@ export async function POST(request: NextRequest) {
             error:
               "ファイル内のアカウント番号とパスフレーズが一致しません。控えファイルが古い場合は、アカウント番号とパスフレーズを直接入力してログインしてください。",
           },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
@@ -113,26 +117,32 @@ export async function POST(request: NextRequest) {
         });
         return NextResponse.json(
           { error: "このアカウントは停止されています。管理者にお問い合わせください。" },
-          { status: 403 }
+          { status: 403 },
         );
       }
       const tfaUser = legacyUser;
-    if (Number((tfaUser as { totp_enabled?: number | string | null }).totp_enabled) === 1) {
-      const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
-      const { verifySecondFactor } = await import("@/lib/twoFactor");
-      if (!code) {
-        return NextResponse.json({ error: "2段階認証コードを入力してください", requires2FA: true }, { status: 401 });
+      if (Number((tfaUser as { totp_enabled?: number | string | null }).totp_enabled) === 1) {
+        const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
+        const { verifySecondFactor } = await import("@/lib/twoFactor");
+        if (!code) {
+          return NextResponse.json(
+            { error: "2段階認証コードを入力してください", requires2FA: true },
+            { status: 401 },
+          );
+        }
+        if (!(await verifySecondFactor(tfaUser.id, code))) {
+          await logAudit("USER_LOGIN_FAILED", {
+            userId: tfaUser.id,
+            ipAddress,
+            userAgent,
+            details: "Login failed: invalid 2FA code (login key)",
+          });
+          return NextResponse.json(
+            { error: "2段階認証コードが正しくありません", requires2FA: true },
+            { status: 401 },
+          );
+        }
       }
-      if (!(await verifySecondFactor(tfaUser.id, code))) {
-        await logAudit("USER_LOGIN_FAILED", {
-          userId: tfaUser.id,
-          ipAddress,
-          userAgent,
-          details: "Login failed: invalid 2FA code (login key)",
-        });
-        return NextResponse.json({ error: "2段階認証コードが正しくありません", requires2FA: true }, { status: 401 });
-      }
-    }
 
       let issuedKey = "";
       try {
@@ -140,7 +150,7 @@ export async function POST(request: NextRequest) {
         const db = await getDb();
         db.run(
           "UPDATE users SET login_key_hash = ?, login_key_issued_at = CURRENT_TIMESTAMP WHERE id = ?",
-          [hashLoginKey(issuedKey), legacyUser.id]
+          [hashLoginKey(issuedKey), legacyUser.id],
         );
         await saveDb();
       } catch (e) {
@@ -178,7 +188,7 @@ export async function POST(request: NextRequest) {
           error:
             "このログインキーは使えません（未発行か、有効期限切れ、または再発行で無効になっています）。アカウント番号とパスフレーズでログインしてから 設定 → セキュリティ で発行し直してください。",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -191,7 +201,7 @@ export async function POST(request: NextRequest) {
       });
       return NextResponse.json(
         { error: "このアカウントは停止されています。管理者にお問い合わせください。" },
-        { status: 403 }
+        { status: 403 },
       );
     }
     const tfaUser = user;
@@ -199,7 +209,10 @@ export async function POST(request: NextRequest) {
       const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
       const { verifySecondFactor } = await import("@/lib/twoFactor");
       if (!code) {
-        return NextResponse.json({ error: "2段階認証コードを入力してください", requires2FA: true }, { status: 401 });
+        return NextResponse.json(
+          { error: "2段階認証コードを入力してください", requires2FA: true },
+          { status: 401 },
+        );
       }
       if (!(await verifySecondFactor(tfaUser.id, code))) {
         await logAudit("USER_LOGIN_FAILED", {
@@ -208,7 +221,10 @@ export async function POST(request: NextRequest) {
           userAgent,
           details: "Login failed: invalid 2FA code (login key)",
         });
-        return NextResponse.json({ error: "2段階認証コードが正しくありません", requires2FA: true }, { status: 401 });
+        return NextResponse.json(
+          { error: "2段階認証コードが正しくありません", requires2FA: true },
+          { status: 401 },
+        );
       }
     }
 
@@ -248,7 +264,7 @@ export async function PUT(request: NextRequest) {
     if (!issueLimit.allowed) {
       return NextResponse.json(
         { error: "試行回数が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -262,13 +278,13 @@ export async function PUT(request: NextRequest) {
       if (!password) {
         return NextResponse.json(
           { error: "ログインキーの発行には現在のパスフレーズが必要です", requiresPassword: true },
-          { status: 400 }
+          { status: 400 },
         );
       }
       if (!(await verifyPassphrase(password, issueUser.password))) {
         return NextResponse.json(
           { error: "パスフレーズが正しくありません", requiresPassword: true },
-          { status: 400 }
+          { status: 400 },
         );
       }
     }
@@ -285,10 +301,10 @@ export async function PUT(request: NextRequest) {
     const accountNumber = row[2] ? String(row[2]) : "";
 
     const key = generateLoginKey();
-    db.run("UPDATE users SET login_key_hash = ?, login_key_issued_at = CURRENT_TIMESTAMP WHERE id = ?", [
-      hashLoginKey(key),
-      authUser.userId,
-    ]);
+    db.run(
+      "UPDATE users SET login_key_hash = ?, login_key_issued_at = CURRENT_TIMESTAMP WHERE id = ?",
+      [hashLoginKey(key), authUser.userId],
+    );
     await saveDb();
 
     await logAudit("USER_LOGIN", {
@@ -307,7 +323,7 @@ export async function PUT(request: NextRequest) {
     console.error("Login key issue error:", error);
     return NextResponse.json(
       { error: "ログインキーの発行中にエラーが発生しました" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
+import { acquireKeyedLock } from "@/lib/locks";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getMaxPostLength } from "@/lib/settings";
 import { parseStrictId } from "@/lib/queryParams";
-import { acquireKeyedLock } from "@/lib/locks";
+import { getMaxPostLength } from "@/lib/settings";
 import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 
 const MAX_DRAFTS_PER_USER = 100;
@@ -25,10 +26,9 @@ export async function GET(request: NextRequest) {
     }
 
     const db = await getDb();
-    const result = db.exec(
-      "SELECT * FROM drafts WHERE user_id = ? ORDER BY updated_at DESC",
-      [parsedUserId]
-    );
+    const result = db.exec("SELECT * FROM drafts WHERE user_id = ? ORDER BY updated_at DESC", [
+      parsedUserId,
+    ]);
 
     if (result.length === 0) return NextResponse.json([]);
 
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     if (trimmedContent.length > maxDraftLength) {
       return NextResponse.json(
         { error: `本文は${maxDraftLength}文字以内で入力してください` },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -97,24 +97,24 @@ export async function POST(request: NextRequest) {
     try {
       const db = await getDb();
 
-      const countResult = db.exec(
-        "SELECT COUNT(*) FROM drafts WHERE user_id = ?",
-        [authUser.userId]
-      );
+      const countResult = db.exec("SELECT COUNT(*) FROM drafts WHERE user_id = ?", [
+        authUser.userId,
+      ]);
       const draftCount = Number(countResult[0]?.values[0]?.[0] ?? 0);
       const { draftLimit } = await import("@/lib/models/shop");
       const maxDrafts = draftLimit(db, authUser.userId) || MAX_DRAFTS_PER_USER;
       if (draftCount >= maxDrafts) {
         return NextResponse.json(
           { error: `下書きは${maxDrafts}件まで保存できます。不要な下書きを削除してください。` },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
-      db.run(
-        "INSERT INTO drafts (user_id, content, image_url) VALUES (?, ?, ?)",
-        [authUser.userId, trimmedContent, safeDraftImage]
-      );
+      db.run("INSERT INTO drafts (user_id, content, image_url) VALUES (?, ?, ?)", [
+        authUser.userId,
+        trimmedContent,
+        safeDraftImage,
+      ]);
 
       const result = db.exec("SELECT last_insert_rowid() as id");
       const draftId = result[0]?.values[0]?.[0] as number;
@@ -136,7 +136,7 @@ export async function DELETE(request: NextRequest) {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -154,19 +154,16 @@ export async function DELETE(request: NextRequest) {
 
     const db = await getDb();
 
-    const draftRows = db.exec(
-      "SELECT image_url FROM drafts WHERE id = ? AND user_id = ?",
-      [draftId, userId]
-    );
+    const draftRows = db.exec("SELECT image_url FROM drafts WHERE id = ? AND user_id = ?", [
+      draftId,
+      userId,
+    ]);
     const draftImageUrl =
       draftRows.length > 0 && draftRows[0].values.length > 0 && draftRows[0].values[0][0]
         ? String(draftRows[0].values[0][0])
         : null;
 
-    db.run(
-      "DELETE FROM drafts WHERE id = ? AND user_id = ?",
-      [draftId, userId]
-    );
+    db.run("DELETE FROM drafts WHERE id = ? AND user_id = ?", [draftId, userId]);
 
     await saveDb();
 

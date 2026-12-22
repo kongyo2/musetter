@@ -1,17 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import bcrypt from "bcryptjs";
-import { getDb } from "@/lib/db";
+import { NextRequest, NextResponse } from "next/server";
+
 import { addPepper, isPepperConfigured } from "@/lib/crypto";
+import { getDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getUserOwnEmail } from "@/lib/models/user";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -24,17 +25,14 @@ export async function POST(request: NextRequest) {
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "試行回数が多すぎます。しばらく待ってから再試行してください" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
     const { password } = await readJsonSafe(request);
 
     if (typeof password !== "string" || !password) {
-      return NextResponse.json(
-        { error: "パスワードが必要です" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "パスワードが必要です" }, { status: 400 });
     }
 
     const userId = authUser.userId;
@@ -42,14 +40,11 @@ export async function POST(request: NextRequest) {
     const db = await getDb();
     const result = db.exec(
       "SELECT id, username, password, created_at, account_number FROM users WHERE id = ?",
-      [userId]
+      [userId],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
-      return NextResponse.json(
-        { error: "ユーザーが見つかりません" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
     }
 
     const row = result[0].values[0];
@@ -64,10 +59,7 @@ export async function POST(request: NextRequest) {
     let isPasswordValid = false;
 
     if (isPepperConfigured()) {
-      isPasswordValid = await bcrypt.compare(
-        addPepper(password),
-        user.password
-      );
+      isPasswordValid = await bcrypt.compare(addPepper(password), user.password);
     }
 
     if (!isPasswordValid) {
@@ -75,10 +67,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isPasswordValid) {
-      return NextResponse.json(
-        { error: "パスワードが正しくありません" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "パスワードが正しくありません" }, { status: 401 });
     }
 
     const ownEmail = await getUserOwnEmail(userId);
@@ -94,9 +83,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Password verification error:", error);
-    return NextResponse.json(
-      { error: "エラーが発生しました" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "エラーが発生しました" }, { status: 500 });
   }
 }

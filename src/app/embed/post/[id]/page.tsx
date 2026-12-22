@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
+
 import { getDb } from "@/lib/db";
+
 import Content from "./EmbedPostContent";
 
 export const dynamic = "force-dynamic";

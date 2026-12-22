@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDbSoon } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 import { isBlockedBetween } from "@/lib/privacy";
+import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -42,17 +40,17 @@ export async function POST(
       `SELECT id FROM profile_views 
        WHERE profile_user_id = ? AND viewer_user_id = ? 
        AND viewed_at > datetime('now', '-1 hour')`,
-      [profileUserId, authUser.userId]
+      [profileUserId, authUser.userId],
     );
 
     if (recentView.length > 0 && recentView[0].values.length > 0) {
       return NextResponse.json({ success: true });
     }
 
-    db.run(
-      "INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)",
-      [profileUserId, authUser.userId]
-    );
+    db.run("INSERT INTO profile_views (profile_user_id, viewer_user_id) VALUES (?, ?)", [
+      profileUserId,
+      authUser.userId,
+    ]);
 
     void saveDbSoon();
 
@@ -63,10 +61,7 @@ export async function POST(
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -83,9 +78,8 @@ export async function GET(
       return NextResponse.json({ error: "権限がありません" }, { status: 403 });
     }
 
-
     const db = await getDb();
-    
+
     const result = db.exec(
       `SELECT u.id, u.username, u.display_name, u.avatar_url, u.is_verified,
               MAX(pv.viewed_at) as last_viewed_at,
@@ -101,9 +95,13 @@ export async function GET(
        GROUP BY pv.viewer_user_id
        ORDER BY last_viewed_at DESC, pv.viewer_user_id DESC
        LIMIT ? OFFSET ?`,
-      [profileUserId, authUser.userId, authUser.userId,
-       parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
-       parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000)]
+      [
+        profileUserId,
+        authUser.userId,
+        authUser.userId,
+        parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
+        parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000),
+      ],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

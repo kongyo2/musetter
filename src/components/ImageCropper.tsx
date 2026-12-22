@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
-import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from "react-image-crop";
-import "react-image-crop/dist/ReactCrop.css";
 import { X, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
+import { useState, useRef, useCallback } from "react";
+
+import "react-image-crop/dist/ReactCrop.css";
+import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from "react-image-crop";
 
 interface ImageCropperProps {
   imageSrc: string;
@@ -17,11 +18,17 @@ function centerAspectCrop(mediaWidth: number, mediaHeight: number, aspect: numbe
   return centerCrop(
     makeAspectCrop({ unit: "%", width: 90 }, aspect, mediaWidth, mediaHeight),
     mediaWidth,
-    mediaHeight
+    mediaHeight,
   );
 }
 
-export function ImageCropper({ imageSrc, aspectRatio, onCropComplete, onCancel, title }: ImageCropperProps) {
+export function ImageCropper({
+  imageSrc,
+  aspectRatio,
+  onCropComplete,
+  onCancel,
+  title,
+}: ImageCropperProps) {
   const [crop, setCrop] = useState<Crop>();
   const [completedCrop, setCompletedCrop] = useState<PixelCrop>();
   const [scale, setScale] = useState(1);
@@ -33,7 +40,7 @@ export function ImageCropper({ imageSrc, aspectRatio, onCropComplete, onCancel, 
       const { width, height } = e.currentTarget;
       setCrop(centerAspectCrop(width, height, aspectRatio));
     },
-    [aspectRatio]
+    [aspectRatio],
   );
 
   const getCroppedImg = useCallback(async (): Promise<Blob | null> => {

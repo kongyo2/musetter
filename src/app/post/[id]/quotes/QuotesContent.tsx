@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Settings2, Check } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef } from "react";
+
 import { PostCard } from "@/components/feed/PostCard";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { cn } from "@/lib/utils";
 import { parseDbDate } from "@/lib/utils/date";
 
@@ -24,7 +25,8 @@ interface Post {
   display_name: string;
   avatar_url: string | null;
   content: string;
-  image_url: string | null; image_alt?: string | null;
+  image_url: string | null;
+  image_alt?: string | null;
   quoted_post?: QuotedPost | null;
   created_at: string;
   likes_count: number;
@@ -59,10 +61,10 @@ export default function QuotesPage({ id }: { id: string }) {
       setLoading(true);
       try {
         const userId = localStorage.getItem("userId");
-        
+
         if (activeTab === "quotes") {
-          const url = userId 
-            ? `/api/posts/${id}/quotes?userId=${userId}&sort=${sortBy}` 
+          const url = userId
+            ? `/api/posts/${id}/quotes?userId=${userId}&sort=${sortBy}`
             : `/api/posts/${id}/quotes?sort=${sortBy}`;
           const res = await fetch(url);
           if (res.ok) {
@@ -132,9 +134,7 @@ export default function QuotesPage({ id }: { id: string }) {
               </button>
 
               {showSortMenu && (
-                <div 
-                  className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu"
-                >
+                <div className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu">
                   <div className="px-4 py-2 text-sm font-bold text-muted-foreground">
                     エンゲージメントを並べ替え
                   </div>
@@ -172,7 +172,12 @@ export default function QuotesPage({ id }: { id: string }) {
               className="flex h-14 flex-1 items-center justify-center hover:bg-secondary/50 transition-colors"
             >
               <div className="relative flex h-full items-center">
-                <span className={cn("font-bold", activeTab === "quotes" ? "text-foreground" : "text-muted-foreground")}>
+                <span
+                  className={cn(
+                    "font-bold",
+                    activeTab === "quotes" ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
                   引用
                 </span>
                 {activeTab === "quotes" && (
@@ -186,7 +191,12 @@ export default function QuotesPage({ id }: { id: string }) {
               className="flex h-14 flex-1 items-center justify-center hover:bg-secondary/50 transition-colors"
             >
               <div className="relative flex h-full items-center">
-                <span className={cn("font-bold", activeTab === "reposts" ? "text-foreground" : "text-muted-foreground")}>
+                <span
+                  className={cn(
+                    "font-bold",
+                    activeTab === "reposts" ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
                   リポスト
                 </span>
                 {activeTab === "reposts" && (
@@ -216,7 +226,8 @@ export default function QuotesPage({ id }: { id: string }) {
                   username={post.display_name}
                   handle={post.username}
                   content={post.content}
-                  imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined}
+                  imageUrl={post.image_url || undefined}
+                  imageAlt={post.image_alt || undefined}
                   quotedPost={post.quoted_post}
                   timestamp={parseDbDate(post.created_at)}
                   likes={post.likes_count}
@@ -231,38 +242,38 @@ export default function QuotesPage({ id }: { id: string }) {
                 />
               ))
             )
+          ) : repostUsers.length === 0 ? (
+            <div className="p-8">
+              <h2 className="text-2xl font-bold text-foreground mb-2">
+                まだリポストされていません
+              </h2>
+              <p className="text-muted-foreground">
+                このポストをリポストしたすべてのユーザーのリストがここに表示されます。
+              </p>
+            </div>
           ) : (
-            repostUsers.length === 0 ? (
-              <div className="p-8">
-                <h2 className="text-2xl font-bold text-foreground mb-2">まだリポストされていません</h2>
-                <p className="text-muted-foreground">
-                  このポストをリポストしたすべてのユーザーのリストがここに表示されます。
-                </p>
-              </div>
-            ) : (
-              repostUsers.map((user) => (
-                <div
-                  key={user.id}
-                  className="flex items-start gap-3 px-4 py-3 border-b border-border hover:bg-secondary/50 transition-colors cursor-pointer"
-                  onClick={() => router.push(`/${user.username}`)}
-                >
-                  <img
-                    src={user.avatar_url || "/default-avatar-v3.png"}
-                    alt={user.display_name}
-                    className="h-10 w-10 rounded-full object-cover"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1">
-                      <span className="font-bold text-foreground truncate">{user.display_name}</span>
-                    </div>
-                    <p className="text-muted-foreground text-sm">@{user.username}</p>
-                    {user.bio && (
-                      <p className="text-foreground text-sm mt-1 line-clamp-2">{user.bio}</p>
-                    )}
+            repostUsers.map((user) => (
+              <div
+                key={user.id}
+                className="flex items-start gap-3 px-4 py-3 border-b border-border hover:bg-secondary/50 transition-colors cursor-pointer"
+                onClick={() => router.push(`/${user.username}`)}
+              >
+                <img
+                  src={user.avatar_url || "/default-avatar-v3.png"}
+                  alt={user.display_name}
+                  className="h-10 w-10 rounded-full object-cover"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1">
+                    <span className="font-bold text-foreground truncate">{user.display_name}</span>
                   </div>
+                  <p className="text-muted-foreground text-sm">@{user.username}</p>
+                  {user.bio && (
+                    <p className="text-foreground text-sm mt-1 line-clamp-2">{user.bio}</p>
+                  )}
                 </div>
-              ))
-            )
+              </div>
+            ))
           )}
         </div>
       </main>

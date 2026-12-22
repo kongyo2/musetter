@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { ArrowLeft, Loader2, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Lock } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import { useEffect, useState, type ReactNode } from "react";
+
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { MobileNav } from "@/components/layout/MobileNav";
-import { parseDbDate } from "@/lib/utils/date";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { useI18n } from "@/lib/context/I18nContext";
+import { parseDbDate } from "@/lib/utils/date";
 
 export function RomShell({
   title,
@@ -21,7 +22,7 @@ export function RomShell({
   subtitle?: string;
   backHref?: string;
   children: ReactNode;
-} ) {
+}) {
   const router = useRouter();
   const { t } = useI18n();
   return (
@@ -46,7 +47,9 @@ export function RomShell({
               {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
             </div>
           </div>
-          {subtitle && <p className="md:hidden px-4 py-2 text-sm text-muted-foreground">{subtitle}</p>}
+          {subtitle && (
+            <p className="md:hidden px-4 py-2 text-sm text-muted-foreground">{subtitle}</p>
+          )}
         </div>
         {children}
       </main>
@@ -117,10 +120,10 @@ export function RomLoginPrompt({ what }: { what?: string }) {
   return (
     <div className="p-8 text-center">
       <Lock className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
-      <p className="mb-2 font-bold">{t("rom.loginRequired", { what: what ?? t("rom.thisPage") })}</p>
-      <p className="mb-6 text-sm text-muted-foreground">
-        {t("rom.loginNote")}
+      <p className="mb-2 font-bold">
+        {t("rom.loginRequired", { what: what ?? t("rom.thisPage") })}
       </p>
+      <p className="mb-6 text-sm text-muted-foreground">{t("rom.loginNote")}</p>
       <Link
         href="/login"
         className="inline-block rounded-full bg-primary px-6 py-2.5 font-bold text-primary-foreground hover:bg-primary/90"
@@ -172,7 +175,9 @@ export function RomUserRow({ user, sub }: { user: RomUser; sub?: string }) {
       <div className="min-w-0 flex-1">
         <p className="truncate font-bold">{user.display_name}</p>
         <p className="truncate text-sm text-muted-foreground">@{user.username}</p>
-        {user.bio && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{user.bio}</p>}
+        {user.bio && (
+          <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{user.bio}</p>
+        )}
         {sub && <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>}
       </div>
     </Link>
@@ -218,7 +223,7 @@ export function SettingsShell({
   backHref?: string;
   backAlways?: boolean;
   children: ReactNode;
-} ) {
+}) {
   const router = useRouter();
   const { t } = useI18n();
   return (

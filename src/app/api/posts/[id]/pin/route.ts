@@ -1,24 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
-import { requireSelf } from "@/lib/middleware/selfAuth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { parseStrictId } from "@/lib/queryParams";
-import { requireCSRF } from "@/lib/middleware/auth";
-import { pinLimit } from "@/lib/models/shop";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+import { getDb, saveDb } from "@/lib/db";
+import { requireCSRF } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { requireSelf } from "@/lib/middleware/selfAuth";
+import { pinLimit } from "@/lib/models/shop";
+import { parseStrictId } from "@/lib/queryParams";
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    { const csrfError = requireCSRF(request); if (csrfError) return csrfError; }
+    {
+      const csrfError = requireCSRF(request);
+      if (csrfError) return csrfError;
+    }
     const { id } = await params;
     const postId = parseStrictId(id);
     if (postId === null) {
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
     const { userId } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -38,7 +42,7 @@ export async function POST(
     const limit = pinLimit(db, Number(userId));
     const pinned = db.exec(
       "SELECT id FROM posts WHERE user_id = ? AND is_pinned = 1 AND id != ? ORDER BY id ASC",
-      [Number(userId), postId]
+      [Number(userId), postId],
     );
     const pinnedIds = pinned.length ? pinned[0].values.map((r: unknown[]) => Number(r[0])) : [];
     const unpinnedPostIds = pinnedIds.slice(0, Math.max(0, pinnedIds.length - (limit - 1)));
@@ -50,7 +54,12 @@ export async function POST(
 
     await saveDb();
 
-    return NextResponse.json({ success: true, pinned: true, pin_limit: pinLimit(db, Number(userId)), unpinned_post_ids: unpinnedPostIds });
+    return NextResponse.json({
+      success: true,
+      pinned: true,
+      pin_limit: pinLimit(db, Number(userId)),
+      unpinned_post_ids: unpinnedPostIds,
+    });
   } catch (error) {
     console.error("Pin error:", error);
     return NextResponse.json({ error: "Failed to pin post" }, { status: 500 });
@@ -59,17 +68,23 @@ export async function POST(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    { const csrfError = requireCSRF(request); if (csrfError) return csrfError; }
+    {
+      const csrfError = requireCSRF(request);
+      if (csrfError) return csrfError;
+    }
     const { id } = await params;
     const postId = parseStrictId(id);
     if (postId === null) {
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
     const { userId } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });

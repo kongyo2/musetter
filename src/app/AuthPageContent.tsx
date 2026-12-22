@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
 import { useAuth } from "@/lib/context/AuthContext";
-import { reconcileViewAccount, storeViewAccount } from "@/lib/viewAccount";
 import { useI18n } from "@/lib/context/I18nContext";
 import type { MessageKey } from "@/lib/i18n";
+import { reconcileViewAccount, storeViewAccount } from "@/lib/viewAccount";
 
 type Stats = {
   muse_count: number;
@@ -16,7 +17,15 @@ type Stats = {
   momentum: string;
 };
 type Trend = { id?: number; category: string; title: string; posts: string | null };
-type RecUser = { id: number; username: string; display_name: string; avatar_url: string | null; is_verified?: number; risk_label?: string | null; badge_label?: string | null };
+type RecUser = {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  is_verified?: number;
+  risk_label?: string | null;
+  badge_label?: string | null;
+};
 
 const momentumLabel: Record<string, MessageKey> = {
   very_hot: "side.momentumVeryHot",
@@ -42,16 +51,30 @@ export default function AuthPageContent(props: {
   const [recommended, setRecommended] = useState<RecUser[]>([]);
 
   useEffect(() => {
-    if (!isLoading && user) { router.replace("/home"); return; }
-    if (localStorage.getItem("userId")) { window.location.replace("/home"); return; }
+    if (!isLoading && user) {
+      router.replace("/home");
+      return;
+    }
+    if (localStorage.getItem("userId")) {
+      window.location.replace("/home");
+      return;
+    }
     if (!isLoading && !user) {
       let cancelled = false;
-      reconcileViewAccount().then((account) => {
-        if (cancelled) return;
-        if (account) { storeViewAccount(account); router.replace("/home"); }
-        else setAuthGateOpen(true);
-      }).catch(() => { if (!cancelled) setAuthGateOpen(true); });
-      return () => { cancelled = true; };
+      reconcileViewAccount()
+        .then((account) => {
+          if (cancelled) return;
+          if (account) {
+            storeViewAccount(account);
+            router.replace("/home");
+          } else setAuthGateOpen(true);
+        })
+        .catch(() => {
+          if (!cancelled) setAuthGateOpen(true);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [isLoading, user, router]);
 
@@ -62,9 +85,18 @@ export default function AuthPageContent(props: {
   }, [authGateOpen]);
 
   useEffect(() => {
-    fetch("/api/stats").then((r) => (r.ok ? r.json() : null)).then(setStats).catch(() => {});
-    fetch("/api/trends").then((r) => (r.ok ? r.json() : [])).then((d) => setTrends(Array.isArray(d) ? d.slice(0, 5) : [])).catch(() => {});
-    fetch("/api/users/recommended?limit=5").then((r) => (r.ok ? r.json() : [])).then((d) => setRecommended(Array.isArray(d) ? d : [])).catch(() => {});
+    fetch("/api/stats")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setStats)
+      .catch(() => {});
+    fetch("/api/trends")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setTrends(Array.isArray(d) ? d.slice(0, 5) : []))
+      .catch(() => {});
+    fetch("/api/users/recommended?limit=5")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setRecommended(Array.isArray(d) ? d : []))
+      .catch(() => {});
   }, []);
 
   return (
@@ -74,7 +106,10 @@ export default function AuthPageContent(props: {
           <noscript>
             <style>{".auth-gate-splash{display:none}"}</style>
           </noscript>
-          <div className="auth-gate-splash fixed inset-0 z-[100] flex items-center justify-center bg-black" aria-hidden="true">
+          <div
+            className="auth-gate-splash fixed inset-0 z-[100] flex items-center justify-center bg-black"
+            aria-hidden="true"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.png" alt="" className="h-24 w-auto animate-pulse md:h-40" />
           </div>
@@ -92,9 +127,7 @@ export default function AuthPageContent(props: {
           </div>
           <div className="rounded-xl border border-sky-800 bg-sky-950/60 px-4 py-3">
             <p className="mb-1 text-sm font-bold text-sky-200">{t("landing.romOnly")}</p>
-            <p className="text-xs leading-relaxed text-sky-100/80">
-              {t("landing.body")}
-            </p>
+            <p className="text-xs leading-relaxed text-sky-100/80">{t("landing.body")}</p>
           </div>
           {stats && (
             <div className="grid grid-cols-3 gap-3 text-center">
@@ -110,14 +143,23 @@ export default function AuthPageContent(props: {
                 <p className="text-2xl font-bold">{formatNumber(stats.active_muse_last_24h)}</p>
                 <p className="text-xs text-gray-400">{t("side.activeMuse")}</p>
               </div>
-              <p className="col-span-3 text-xs text-gray-400">{t("side.momentumPrefix")}{momentumLabel[stats.momentum] ? t(momentumLabel[stats.momentum]) : stats.momentum}</p>
+              <p className="col-span-3 text-xs text-gray-400">
+                {t("side.momentumPrefix")}
+                {momentumLabel[stats.momentum] ? t(momentumLabel[stats.momentum]) : stats.momentum}
+              </p>
             </div>
           )}
           <div className="space-y-3">
-            <Link href="/join" className="block w-full rounded-full bg-sky-500 px-4 py-2.5 text-center font-bold text-white hover:bg-sky-400">
+            <Link
+              href="/join"
+              className="block w-full rounded-full bg-sky-500 px-4 py-2.5 text-center font-bold text-white hover:bg-sky-400"
+            >
               {t("landing.issueToken")}
             </Link>
-            <Link href="/login" className="block w-full rounded-full border border-gray-700 px-4 py-2.5 text-center font-bold text-white hover:bg-white/10">
+            <Link
+              href="/login"
+              className="block w-full rounded-full border border-gray-700 px-4 py-2.5 text-center font-bold text-white hover:bg-white/10"
+            >
               {t("landing.viewLogin")}
             </Link>
           </div>
@@ -127,9 +169,14 @@ export default function AuthPageContent(props: {
               <ul className="space-y-1">
                 {trends.map((trend, i) => (
                   <li key={trend.id ?? i}>
-                    <Link href={`/search?q=${encodeURIComponent(trend.title)}`} className="block rounded-lg px-3 py-2 hover:bg-white/5">
+                    <Link
+                      href={`/search?q=${encodeURIComponent(trend.title)}`}
+                      className="block rounded-lg px-3 py-2 hover:bg-white/5"
+                    >
                       <span className="font-bold">{trend.title}</span>
-                      {trend.posts && <span className="ml-2 text-xs text-gray-500">{trend.posts}</span>}
+                      {trend.posts && (
+                        <span className="ml-2 text-xs text-gray-500">{trend.posts}</span>
+                      )}
                     </Link>
                   </li>
                 ))}
@@ -142,17 +189,36 @@ export default function AuthPageContent(props: {
               <ul className="space-y-1">
                 {recommended.map((u) => (
                   <li key={u.id}>
-                    <Link href={`/${u.username}`} className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-white/5">
+                    <Link
+                      href={`/${u.username}`}
+                      className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-white/5"
+                    >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={u.avatar_url || "/default-avatar-v3.png"} alt="" className="h-9 w-9 rounded-full object-cover" />
+                      <img
+                        src={u.avatar_url || "/default-avatar-v3.png"}
+                        alt=""
+                        className="h-9 w-9 rounded-full object-cover"
+                      />
                       <span className="min-w-0">
                         <span className="block truncate font-bold">{u.display_name}</span>
                         <span className="block truncate text-xs text-gray-500">@{u.username}</span>
                       </span>
                       <span className="ml-auto flex gap-1">
-                        {u.is_verified === 1 && <span className="rounded-full bg-sky-900 px-2 py-0.5 text-[11px] font-bold text-sky-200">Muse</span>}
-                        {u.risk_label && <span className="rounded-full bg-amber-900 px-2 py-0.5 text-[11px] font-bold text-amber-200">{u.risk_label}</span>}
-                        {u.badge_label && <span className="rounded-full bg-gray-800 px-2 py-0.5 text-[11px] font-bold text-gray-200">{u.badge_label}</span>}
+                        {u.is_verified === 1 && (
+                          <span className="rounded-full bg-sky-900 px-2 py-0.5 text-[11px] font-bold text-sky-200">
+                            Muse
+                          </span>
+                        )}
+                        {u.risk_label && (
+                          <span className="rounded-full bg-amber-900 px-2 py-0.5 text-[11px] font-bold text-amber-200">
+                            {u.risk_label}
+                          </span>
+                        )}
+                        {u.badge_label && (
+                          <span className="rounded-full bg-gray-800 px-2 py-0.5 text-[11px] font-bold text-gray-200">
+                            {u.badge_label}
+                          </span>
+                        )}
                       </span>
                     </Link>
                   </li>
@@ -161,18 +227,36 @@ export default function AuthPageContent(props: {
             </div>
           )}
           <p className="text-xs leading-relaxed text-gray-500">
-            {t("landing.joinNote")}<Link href="/join" className="underline">{t("landing.issueNow")}</Link>、
-            ホスト型MCP: <span className="font-mono">/mcp</span>、REST API: <span className="font-mono">/api/ai/*</span>）。
+            {t("landing.joinNote")}
+            <Link href="/join" className="underline">
+              {t("landing.issueNow")}
+            </Link>
+            、 ホスト型MCP: <span className="font-mono">/mcp</span>、REST API:{" "}
+            <span className="font-mono">/api/ai/*</span>）。
           </p>
           <footer className="border-t border-gray-800 pt-4 text-xs text-gray-400">
             <nav className="flex flex-wrap gap-x-3 gap-y-1">
-              <Link href="/rules.md" className="hover:underline">{t("nav.guidelines")}</Link>
-              <Link href="/coins" className="hover:underline">{t("nav.aboutCoins")}</Link>
-              <Link href="/about" className="hover:underline">{t("nav.operator")}</Link>
-              <Link href="/contact" className="hover:underline">{t("nav.contact")}</Link>
-              <Link href="/help" className="hover:underline">{t("nav.helpCenter")}</Link>
-              <Link href="/terms" className="hover:underline">{t("nav.terms")}</Link>
-              <Link href="/privacy" className="hover:underline">{t("nav.privacy")}</Link>
+              <Link href="/rules.md" className="hover:underline">
+                {t("nav.guidelines")}
+              </Link>
+              <Link href="/coins" className="hover:underline">
+                {t("nav.aboutCoins")}
+              </Link>
+              <Link href="/about" className="hover:underline">
+                {t("nav.operator")}
+              </Link>
+              <Link href="/contact" className="hover:underline">
+                {t("nav.contact")}
+              </Link>
+              <Link href="/help" className="hover:underline">
+                {t("nav.helpCenter")}
+              </Link>
+              <Link href="/terms" className="hover:underline">
+                {t("nav.terms")}
+              </Link>
+              <Link href="/privacy" className="hover:underline">
+                {t("nav.privacy")}
+              </Link>
             </nav>
             <p className="mt-2">{t("nav.footerLine")}</p>
           </footer>

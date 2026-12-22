@@ -11,7 +11,8 @@ type Rec = Record<string, unknown>;
 
 const asRec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
 const asStr = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-const asNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const asNum = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? v : null;
 const asArr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 export interface XMedia {
@@ -168,10 +169,7 @@ function normalizeTweet(raw: unknown, depth = 0): XTweet | null {
   };
 }
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d{5,25}$/.test(id)) {
     return NextResponse.json({ error: "Invalid tweet ID" }, { status: 400 });
@@ -188,7 +186,7 @@ export async function GET(
   if (missAt && Date.now() - missAt < MISSING_TTL) {
     return NextResponse.json(
       { notFound: true, error: "tweet not found" },
-      { headers: { "Cache-Control": "public, max-age=600" } }
+      { headers: { "Cache-Control": "public, max-age=600" } },
     );
   }
 
@@ -216,12 +214,14 @@ export async function GET(
   if (code !== 200 || !payload.tweet) {
     missing.set(id, Date.now());
     if (missing.size > CACHE_MAX) {
-      const oldestMiss = Array.from(missing.entries()).sort((a, b) => a[1] - b[1]).slice(0, Math.floor(CACHE_MAX / 2));
+      const oldestMiss = Array.from(missing.entries())
+        .sort((a, b) => a[1] - b[1])
+        .slice(0, Math.floor(CACHE_MAX / 2));
       for (const [key] of oldestMiss) missing.delete(key);
     }
     return NextResponse.json(
       { notFound: true, error: asStr(payload.message) || "tweet not found" },
-      { headers: { "Cache-Control": "public, max-age=600" } }
+      { headers: { "Cache-Control": "public, max-age=600" } },
     );
   }
 

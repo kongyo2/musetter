@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { parseStrictId } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const userId = parseStrictId(id);
@@ -19,7 +17,7 @@ export async function GET(
       `SELECT verification_type, verified_at, expires_at 
        FROM user_verifications 
        WHERE user_id = ? AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))`,
-      [userId]
+      [userId],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

@@ -1,13 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getSiteBaseUrl } from '@/lib/siteUrl';
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import crypto from "crypto";
+
+import { NextRequest, NextResponse } from "next/server";
+
+import { hashEmail } from "@/lib/crypto";
 import { getDb, saveDb } from "@/lib/db";
 import { sendVerificationEmail, isMailConfigured } from "@/lib/email";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { hashEmail } from "@/lib/crypto";
-import { hashOpaqueToken } from "@/lib/tokenHash";
 import { getClientIp } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { getSiteBaseUrl } from "@/lib/siteUrl";
+import { hashOpaqueToken } from "@/lib/tokenHash";
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,10 +17,7 @@ export async function POST(request: NextRequest) {
     const { email } = body;
 
     if (!email || typeof email !== "string") {
-      return NextResponse.json(
-        { error: "メールアドレスを入力してください" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "メールアドレスを入力してください" }, { status: 400 });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -30,7 +29,7 @@ export async function POST(request: NextRequest) {
     if (!ipRateLimit.allowed) {
       return NextResponse.json(
         { error: "再送信の上限に達しました。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -41,7 +40,7 @@ export async function POST(request: NextRequest) {
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "再送信の上限に達しました。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -49,7 +48,7 @@ export async function POST(request: NextRequest) {
 
     const result = db.exec(
       "SELECT id, username, email_verified FROM users WHERE email_hash = ? OR LOWER(email) = LOWER(?)",
-      [hashEmail(normalizedEmail), normalizedEmail]
+      [hashEmail(normalizedEmail), normalizedEmail],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
@@ -72,17 +71,21 @@ export async function POST(request: NextRequest) {
 
     const verificationToken = crypto.randomBytes(32).toString("hex");
 
-    db.run("UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?", [
-      hashOpaqueToken(verificationToken),
-      user.id,
-    ]);
+    db.run(
+      "UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?",
+      [hashOpaqueToken(verificationToken), user.id],
+    );
     await saveDb();
 
     const baseUrl = getSiteBaseUrl(request);
     const verificationUrl = `${baseUrl}/api/auth/verify?token=${verificationToken}`;
 
     if (isMailConfigured()) {
-      const emailResult = await sendVerificationEmail(normalizedEmail, verificationUrl, user.username);
+      const emailResult = await sendVerificationEmail(
+        normalizedEmail,
+        verificationUrl,
+        user.username,
+      );
       if (!emailResult.success) {
         console.error("Failed to send verification email:", emailResult.error);
       }
@@ -97,9 +100,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Resend verification error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

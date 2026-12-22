@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { requireSelf } from "@/lib/middleware/selfAuth";
-import { toDbFormat } from "@/lib/utils/date";
 import { parseBoundedInt } from "@/lib/queryParams";
+import { toDbFormat } from "@/lib/utils/date";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
     const period = searchParams.get("period") || "28d";
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -25,50 +29,47 @@ export async function GET(request: NextRequest) {
 
     const postsResult = db.exec(
       `SELECT COUNT(*) FROM posts WHERE user_id = ? AND created_at >= ?`,
-      [userIdNum, startDateStr]
+      [userIdNum, startDateStr],
     );
-    const totalPosts = postsResult[0]?.values[0]?.[0] as number || 0;
+    const totalPosts = (postsResult[0]?.values[0]?.[0] as number) || 0;
 
     const impressionsResult = db.exec(
       `SELECT COALESCE(SUM(views_count), 0) FROM posts WHERE user_id = ? AND created_at >= ?`,
-      [userIdNum, startDateStr]
+      [userIdNum, startDateStr],
     );
-    const totalImpressions = impressionsResult[0]?.values[0]?.[0] as number || 0;
+    const totalImpressions = (impressionsResult[0]?.values[0]?.[0] as number) || 0;
 
     const likesResult = db.exec(
       `SELECT COALESCE(SUM(likes_count), 0) FROM posts WHERE user_id = ? AND created_at >= ?`,
-      [userIdNum, startDateStr]
+      [userIdNum, startDateStr],
     );
-    const totalLikes = likesResult[0]?.values[0]?.[0] as number || 0;
+    const totalLikes = (likesResult[0]?.values[0]?.[0] as number) || 0;
 
     const retweetsResult = db.exec(
       `SELECT COALESCE(SUM(retweets_count), 0) FROM posts WHERE user_id = ? AND created_at >= ?`,
-      [userIdNum, startDateStr]
+      [userIdNum, startDateStr],
     );
-    const totalRetweets = retweetsResult[0]?.values[0]?.[0] as number || 0;
+    const totalRetweets = (retweetsResult[0]?.values[0]?.[0] as number) || 0;
 
     const repliesResult = db.exec(
       `SELECT COALESCE(SUM(comments_count), 0) FROM posts WHERE user_id = ? AND created_at >= ?`,
-      [userIdNum, startDateStr]
+      [userIdNum, startDateStr],
     );
-    const totalReplies = repliesResult[0]?.values[0]?.[0] as number || 0;
+    const totalReplies = (repliesResult[0]?.values[0]?.[0] as number) || 0;
 
-    const followersResult = db.exec(
-      `SELECT COUNT(*) FROM follows WHERE following_id = ?`,
-      [userIdNum]
-    );
-    const totalFollowers = followersResult[0]?.values[0]?.[0] as number || 0;
+    const followersResult = db.exec(`SELECT COUNT(*) FROM follows WHERE following_id = ?`, [
+      userIdNum,
+    ]);
+    const totalFollowers = (followersResult[0]?.values[0]?.[0] as number) || 0;
 
-    const followingResult = db.exec(
-      `SELECT COUNT(*) FROM follows WHERE follower_id = ?`,
-      [userIdNum]
-    );
-    const totalFollowing = followingResult[0]?.values[0]?.[0] as number || 0;
+    const followingResult = db.exec(`SELECT COUNT(*) FROM follows WHERE follower_id = ?`, [
+      userIdNum,
+    ]);
+    const totalFollowing = (followingResult[0]?.values[0]?.[0] as number) || 0;
 
     const totalEngagements = totalLikes + totalRetweets + totalReplies;
-    const engagementRate = totalImpressions > 0
-      ? ((totalEngagements / totalImpressions) * 100).toFixed(2) + "%"
-      : "0%";
+    const engagementRate =
+      totalImpressions > 0 ? ((totalEngagements / totalImpressions) * 100).toFixed(2) + "%" : "0%";
 
     const topPostsResult = db.exec(
       `SELECT id, content, views_count, likes_count, retweets_count, comments_count
@@ -76,21 +77,30 @@ export async function GET(request: NextRequest) {
        WHERE user_id = ? AND created_at >= ?
        ORDER BY (likes_count + retweets_count + comments_count) DESC, id DESC
        LIMIT ? OFFSET ?`,
-      [userIdNum, startDateStr,
-       parseBoundedInt(searchParams.get("top_limit") ?? searchParams.get("limit"), 5, 1, 50),
-       parseBoundedInt(searchParams.get("top_offset") ?? searchParams.get("offset"), 0, 0, 1000000)]
+      [
+        userIdNum,
+        startDateStr,
+        parseBoundedInt(searchParams.get("top_limit") ?? searchParams.get("limit"), 5, 1, 50),
+        parseBoundedInt(
+          searchParams.get("top_offset") ?? searchParams.get("offset"),
+          0,
+          0,
+          1000000,
+        ),
+      ],
     );
 
-    const topPosts = topPostsResult.length > 0
-      ? topPostsResult[0].values.map((row) => ({
-          id: row[0] as number,
-          content: row[1] as string,
-          impressions: row[2] as number,
-          likes: row[3] as number,
-          retweets: row[4] as number,
-          replies: row[5] as number,
-        }))
-      : [];
+    const topPosts =
+      topPostsResult.length > 0
+        ? topPostsResult[0].values.map((row) => ({
+            id: row[0] as number,
+            content: row[1] as string,
+            impressions: row[2] as number,
+            likes: row[3] as number,
+            retweets: row[4] as number,
+            replies: row[5] as number,
+          }))
+        : [];
 
     const dailyStatsResult = db.exec(
       `SELECT DATE(created_at) as date, 
@@ -101,18 +111,22 @@ export async function GET(request: NextRequest) {
        GROUP BY DATE(created_at)
        ORDER BY date DESC
        LIMIT ? OFFSET ?`,
-      [userIdNum, startDateStr,
-       parseBoundedInt(searchParams.get("daily_limit"), 30, 1, 366),
-       parseBoundedInt(searchParams.get("daily_offset"), 0, 0, 1000000)]
+      [
+        userIdNum,
+        startDateStr,
+        parseBoundedInt(searchParams.get("daily_limit"), 30, 1, 366),
+        parseBoundedInt(searchParams.get("daily_offset"), 0, 0, 1000000),
+      ],
     );
 
-    const dailyStats = dailyStatsResult.length > 0
-      ? dailyStatsResult[0].values.map((row) => ({
-          date: row[0] as string,
-          impressions: row[1] as number || 0,
-          engagements: row[2] as number || 0,
-        }))
-      : [];
+    const dailyStats =
+      dailyStatsResult.length > 0
+        ? dailyStatsResult[0].values.map((row) => ({
+            date: row[0] as string,
+            impressions: (row[1] as number) || 0,
+            engagements: (row[2] as number) || 0,
+          }))
+        : [];
 
     return NextResponse.json({
       totalPosts,

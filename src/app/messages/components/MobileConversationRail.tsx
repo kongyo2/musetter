@@ -1,10 +1,25 @@
 "use client";
 
 import { ChevronLeft } from "lucide-react";
+
 import { useI18n } from "@/lib/context/I18nContext";
 
-interface Participant { id: number; username: string; display_name: string; avatar_url: string | null; }
-interface Conversation { id: number; updated_at: string; last_message: string | null; last_message_at: string | null; unread_count: number; is_group?: number | boolean; group_name?: string | null; participants: Participant[]; }
+interface Participant {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+}
+interface Conversation {
+  id: number;
+  updated_at: string;
+  last_message: string | null;
+  last_message_at: string | null;
+  unread_count: number;
+  is_group?: number | boolean;
+  group_name?: string | null;
+  participants: Participant[];
+}
 
 interface MobileConversationRailProps {
   conversations: Conversation[];
@@ -13,7 +28,12 @@ interface MobileConversationRailProps {
   onShowList: () => void;
 }
 
-export function MobileConversationRail({ conversations, selectedId, onSelect, onShowList }: MobileConversationRailProps) {
+export function MobileConversationRail({
+  conversations,
+  selectedId,
+  onSelect,
+  onShowList,
+}: MobileConversationRailProps) {
   const { t } = useI18n();
   return (
     <div className="flex w-[60px] flex-shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-border py-2 md:hidden">
@@ -28,7 +48,9 @@ export function MobileConversationRail({ conversations, selectedId, onSelect, on
       {conversations.map((conv) => {
         const participant = conv.participants[0];
         const isGroup = !!conv.is_group || conv.participants.length > 1;
-        const name = isGroup ? (conv.group_name || t("common.group")) : (participant?.display_name || t("messages.deletedUser"));
+        const name = isGroup
+          ? conv.group_name || t("common.group")
+          : participant?.display_name || t("messages.deletedUser");
         const selected = selectedId === conv.id;
         return (
           <button

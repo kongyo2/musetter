@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
@@ -10,10 +11,7 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -41,7 +39,7 @@ export async function POST(
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -54,21 +52,23 @@ export async function POST(
     }
     const db = await getDb();
 
-    const existing = db.exec(
-      "SELECT id FROM dislikes WHERE user_id = ? AND post_id = ?",
-      [userId, postId]
-    );
+    const existing = db.exec("SELECT id FROM dislikes WHERE user_id = ? AND post_id = ?", [
+      userId,
+      postId,
+    ]);
     if (existing.length > 0 && existing[0].values.length > 0) {
       return NextResponse.json({ success: true, disliked: true, already: true });
     }
 
-    const likeExists = db.exec(
-      "SELECT id FROM likes WHERE user_id = ? AND post_id = ?",
-      [userId, postId]
-    );
+    const likeExists = db.exec("SELECT id FROM likes WHERE user_id = ? AND post_id = ?", [
+      userId,
+      postId,
+    ]);
     if (likeExists.length > 0 && likeExists[0].values.length > 0) {
       db.run("DELETE FROM likes WHERE user_id = ? AND post_id = ?", [userId, postId]);
-      db.run("UPDATE posts SET likes_count = likes_count - 1 WHERE id = ? AND likes_count > 0", [postId]);
+      db.run("UPDATE posts SET likes_count = likes_count - 1 WHERE id = ? AND likes_count > 0", [
+        postId,
+      ]);
     }
 
     db.run("INSERT INTO dislikes (user_id, post_id) VALUES (?, ?)", [userId, postId]);
@@ -84,7 +84,7 @@ export async function POST(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const csrfError = requireCSRF(request);
@@ -104,16 +104,19 @@ export async function DELETE(
     const userId = authUser.userId;
     const db = await getDb();
 
-    const existing = db.exec(
-      "SELECT id FROM dislikes WHERE user_id = ? AND post_id = ?",
-      [userId, postId]
-    );
+    const existing = db.exec("SELECT id FROM dislikes WHERE user_id = ? AND post_id = ?", [
+      userId,
+      postId,
+    ]);
     if (existing.length === 0 || existing[0].values.length === 0) {
       return NextResponse.json({ success: true, disliked: false, already: true });
     }
 
     db.run("DELETE FROM dislikes WHERE user_id = ? AND post_id = ?", [userId, postId]);
-    db.run("UPDATE posts SET dislikes_count = dislikes_count - 1 WHERE id = ? AND dislikes_count > 0", [postId]);
+    db.run(
+      "UPDATE posts SET dislikes_count = dislikes_count - 1 WHERE id = ? AND dislikes_count > 0",
+      [postId],
+    );
 
     await saveDb();
     return NextResponse.json({ success: true, disliked: false });
@@ -123,10 +126,7 @@ export async function DELETE(
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const postId = validateId(id);
@@ -141,10 +141,10 @@ export async function GET(
     }
 
     const db = await getDb();
-    const result = db.exec(
-      "SELECT id FROM dislikes WHERE user_id = ? AND post_id = ?",
-      [userId, postId]
-    );
+    const result = db.exec("SELECT id FROM dislikes WHERE user_id = ? AND post_id = ?", [
+      userId,
+      postId,
+    ]);
     const disliked = result.length > 0 && result[0].values.length > 0;
 
     return NextResponse.json({ disliked });

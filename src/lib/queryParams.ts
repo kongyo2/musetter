@@ -2,7 +2,7 @@ export function parseBoundedInt(
   raw: string | null | undefined,
   fallback: number,
   min: number,
-  max: number
+  max: number,
 ): number {
   if (raw === null || raw === undefined || raw.trim() === "") return fallback;
   if (!/^-?[0-9]+$/.test(raw)) return fallback;

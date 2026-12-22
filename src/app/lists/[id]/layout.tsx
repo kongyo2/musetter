@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+
 import { getDb } from "@/lib/db";
 import { getViewerIdFromCookies, canViewUserContent } from "@/lib/privacy";
 
@@ -20,9 +21,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
        FROM lists l
        JOIN users u ON l.user_id = u.id
        WHERE l.id = ?`,
-      [listId]
+      [listId],
     );
-    if (result.length === 0 || result[0].values.length === 0) return { title: "リストが見つかりません" };
+    if (result.length === 0 || result[0].values.length === 0)
+      return { title: "リストが見つかりません" };
 
     const row = result[0].values[0];
     const name = typeof row[0] === "string" ? row[0] : "リスト";
@@ -44,7 +46,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: description || `${displayName}さんのリスト`,
       robots: isPrivate ? { index: false, follow: false } : undefined,
       alternates: { canonical: `/lists/${listId}` },
-      openGraph: { title: name, description, type: "website", url: `/lists/${listId}`, siteName: "Musetter", locale: "ja_JP" },
+      openGraph: {
+        title: name,
+        description,
+        type: "website",
+        url: `/lists/${listId}`,
+        siteName: "Musetter",
+        locale: "ja_JP",
+      },
       twitter: { card: "summary", title: name, description },
     };
   } catch (error) {

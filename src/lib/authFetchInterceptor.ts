@@ -17,7 +17,8 @@ function delay(ms: number): Promise<void> {
 }
 
 async function requestRefresh(): Promise<RefreshResult> {
-  const doFetch = originalFetch ?? (typeof window !== "undefined" ? window.fetch.bind(window) : null);
+  const doFetch =
+    originalFetch ?? (typeof window !== "undefined" ? window.fetch.bind(window) : null);
   if (!doFetch) return { ok: false };
   try {
     const res = await doFetch("/api/auth/refresh", {
@@ -29,8 +30,7 @@ async function requestRefresh(): Promise<RefreshResult> {
     if (!data?.accessToken) return { ok: false, status: res.status };
     try {
       localStorage.setItem("accessToken", data.accessToken);
-    } catch {
-    }
+    } catch {}
     window.dispatchEvent(new CustomEvent(AUTH_TOKEN_REFRESHED_EVENT, { detail: data.accessToken }));
     return { ok: true, accessToken: data.accessToken, status: res.status };
   } catch {
@@ -62,15 +62,12 @@ export function installAuthFetchInterceptor(): void {
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
 
     const response = await originalFetch!(input, init);
 
-    const isAuthEndpoint = /\/api\/auth\/(refresh|login|login-key|signin|logout|signup|verify-password)/.test(url);
+    const isAuthEndpoint =
+      /\/api\/auth\/(refresh|login|login-key|signin|logout|signup|verify-password)/.test(url);
     if (response.status !== 401 || !url.includes("/api/") || isAuthEndpoint) {
       return response;
     }

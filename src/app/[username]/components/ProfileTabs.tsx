@@ -26,7 +26,9 @@ export function ProfileTabs({ activeTab, setActiveTab }: ProfileTabsProps) {
           onClick={() => setActiveTab(tab.id)}
           className="flex-1 py-4 text-center hover:bg-secondary/50 transition-colors relative"
         >
-          <span className={activeTab === tab.id ? "font-bold text-foreground" : "text-muted-foreground"}>
+          <span
+            className={activeTab === tab.id ? "font-bold text-foreground" : "text-muted-foreground"}
+          >
             {t(tab.labelKey)}
           </span>
           {activeTab === tab.id && (

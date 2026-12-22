@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+
 import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
+import { getDb } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
@@ -10,7 +11,9 @@ export async function GET(request: NextRequest) {
   const limit = clampLimit(sp.get("limit"), 10, 50);
   const offset = clampOffset(sp.get("offset"));
   const db = await getDb();
-  const cols = PUBLIC_USER_COLUMNS.split(", ").map((c) => "u." + c).join(", ");
+  const cols = PUBLIC_USER_COLUMNS.split(", ")
+    .map((c) => "u." + c)
+    .join(", ");
   const r = db.exec(
     `SELECT ${cols}, (SELECT COUNT(*) FROM follows f WHERE f.following_id = u.id) AS followers_count
      FROM users u
@@ -20,7 +23,8 @@ export async function GET(request: NextRequest) {
        AND NOT ((u.bio IS NULL OR TRIM(u.bio) = '') AND (u.avatar_url IS NULL OR TRIM(u.avatar_url) = '')
          AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.user_id = u.id))
      ORDER BY EXISTS(SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.type = 'profile_boost' AND datetime(s.expires_at) > datetime('now')) DESC, u.is_verified DESC, followers_count DESC, u.id ASC LIMIT ? OFFSET ?`,
-    [auth.userId, auth.userId, auth.userId, auth.userId, limit, offset]);
+    [auth.userId, auth.userId, auth.userId, auth.userId, limit, offset],
+  );
   const users = r.length ? r[0].values.map((row) => publicUser(row, r[0].columns)) : [];
   return NextResponse.json({ users, limit, offset });
 }

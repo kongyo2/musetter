@@ -5,7 +5,7 @@ export default function CookiesPage() {
     <div className="min-h-screen bg-black text-white p-8">
       <div className="max-w-4xl mx-auto">
         <h1 className="text-4xl font-bold mb-8">Cookieの使用について</h1>
-        
+
         <div className="space-y-6 text-gray-300">
           <section>
             <h2 className="text-2xl font-bold text-white mb-4">1. Cookieとは</h2>
@@ -16,7 +16,9 @@ export default function CookiesPage() {
           </section>
 
           <section>
-            <h2 className="text-2xl font-bold text-white mb-4">2. 当サービスでのCookieの使用目的</h2>
+            <h2 className="text-2xl font-bold text-white mb-4">
+              2. 当サービスでのCookieの使用目的
+            </h2>
             <p className="mb-2">当サービスでは、以下の目的でCookieを使用しています。</p>
             <ul className="list-disc list-inside space-y-2 ml-4">
               <li>ログイン状態の維持</li>
@@ -29,7 +31,7 @@ export default function CookiesPage() {
 
           <section>
             <h2 className="text-2xl font-bold text-white mb-4">3. 使用するCookieの種類</h2>
-            
+
             <div className="space-y-4">
               <div>
                 <h3 className="text-xl font-bold text-white mb-2">必須Cookie</h3>
@@ -67,7 +69,8 @@ export default function CookiesPage() {
           <section>
             <h2 className="text-2xl font-bold text-white mb-4">5. 第三者によるCookie</h2>
             <p>
-              当サービスでは、サービスの改善や分析のために、第三者のサービス（Google Analytics等）を利用する場合があります。
+              当サービスでは、サービスの改善や分析のために、第三者のサービス（Google
+              Analytics等）を利用する場合があります。
               これらの第三者サービスも独自のCookieを使用することがあります。
             </p>
           </section>
@@ -81,7 +84,9 @@ export default function CookiesPage() {
           </section>
 
           <div className="mt-12 pt-8 border-t border-gray-700">
-            <Link href="/" className="text-blue-400 hover:underline">← トップページに戻る</Link>
+            <Link href="/" className="text-blue-400 hover:underline">
+              ← トップページに戻る
+            </Link>
           </div>
         </div>
       </div>

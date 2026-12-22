@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDb, saveDb } from '@/lib/db';
+import { NextRequest, NextResponse } from "next/server";
+
+import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 
 function validateId(id: string): number | null {
@@ -9,15 +10,12 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
     {
@@ -28,7 +26,7 @@ export async function GET(
         return NextResponse.json({ error: "Comment not found" }, { status: 404 });
       }
     }
-    const { getViewerId } = await import('@/lib/privacy');
+    const { getViewerId } = await import("@/lib/privacy");
     const userId = await getViewerId(request);
     if (!userId) {
       return NextResponse.json({ bookmarked: false });
@@ -36,21 +34,18 @@ export async function GET(
 
     const db = await getDb();
     const result = db.exec(
-      'SELECT id FROM comment_bookmarks WHERE comment_id = ? AND user_id = ?',
-      [commentId, userId]
+      "SELECT id FROM comment_bookmarks WHERE comment_id = ? AND user_id = ?",
+      [commentId, userId],
     );
 
     return NextResponse.json({ bookmarked: result.length > 0 && result[0].values.length > 0 });
   } catch (error) {
-    console.error('Get comment bookmark error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Get comment bookmark error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -60,7 +55,7 @@ export async function POST(
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
     const csrfError = requireCSRF(request);
@@ -78,8 +73,8 @@ export async function POST(
     const db = await getDb();
 
     const existing = db.exec(
-      'SELECT id FROM comment_bookmarks WHERE comment_id = ? AND user_id = ?',
-      [commentId, userId]
+      "SELECT id FROM comment_bookmarks WHERE comment_id = ? AND user_id = ?",
+      [commentId, userId],
     );
 
     if (existing.length > 0 && existing[0].values.length > 0) {
@@ -87,28 +82,28 @@ export async function POST(
     }
 
     {
-      const chk = db.exec('SELECT 1 FROM comments WHERE id = ? LIMIT 1', [commentId]);
+      const chk = db.exec("SELECT 1 FROM comments WHERE id = ? LIMIT 1", [commentId]);
       if (chk.length === 0 || chk[0].values.length === 0) {
-        return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+        return NextResponse.json({ error: "Comment not found" }, { status: 404 });
       }
     }
 
-    db.run(
-      'INSERT INTO comment_bookmarks (comment_id, user_id) VALUES (?, ?)',
-      [commentId, userId]
-    );
+    db.run("INSERT INTO comment_bookmarks (comment_id, user_id) VALUES (?, ?)", [
+      commentId,
+      userId,
+    ]);
 
     await saveDb();
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Bookmark comment error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Bookmark comment error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const authUser = await verifyAccessToken(request);
@@ -119,7 +114,7 @@ export async function DELETE(
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
     const csrfError = requireCSRF(request);
@@ -136,15 +131,15 @@ export async function DELETE(
 
     const db = await getDb();
 
-    db.run(
-      'DELETE FROM comment_bookmarks WHERE comment_id = ? AND user_id = ?',
-      [commentId, userId]
-    );
+    db.run("DELETE FROM comment_bookmarks WHERE comment_id = ? AND user_id = ?", [
+      commentId,
+      userId,
+    ]);
 
     await saveDb();
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Unbookmark comment error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Unbookmark comment error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

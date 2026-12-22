@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { BarChart2, Eye, Heart, MessageCircle, Repeat2, TrendingUp, Users } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState, type ReactNode } from "react";
+
 import {
   SettingsShell,
   RomNote,
@@ -42,7 +43,7 @@ export default function AnalyticsSettingsPage() {
   const me = useRomFetch<MeResponse>("/api/ai/me");
   const username = me.data?.user.username;
   const postsFetch = useRomFetch<{ posts: PostRow[] }>(
-    username ? `/api/ai/users/${encodeURIComponent(username)}/posts?limit=100` : null
+    username ? `/api/ai/users/${encodeURIComponent(username)}/posts?limit=100` : null,
   );
   const [period, setPeriod] = useState<number>(28);
   const [now] = useState(() => Date.now());
@@ -51,8 +52,7 @@ export default function AnalyticsSettingsPage() {
     const all = postsFetch.data?.posts ?? [];
     const since = now - period * 24 * 60 * 60 * 1000;
     const inPeriod = all.filter((p) => parseDbDate(p.created_at).getTime() >= since);
-    const sum = (key: keyof PostRow) =>
-      inPeriod.reduce((acc, p) => acc + (Number(p[key]) || 0), 0);
+    const sum = (key: keyof PostRow) => inPeriod.reduce((acc, p) => acc + (Number(p[key]) || 0), 0);
     const impressions = sum("views_count");
     const engagements = sum("likes_count") + sum("retweets_count") + sum("comments_count");
     const top = [...inPeriod]
@@ -65,8 +65,7 @@ export default function AnalyticsSettingsPage() {
       likes: sum("likes_count"),
       retweets: sum("retweets_count"),
       replies: sum("comments_count"),
-      engagementRate:
-        impressions > 0 ? `${((engagements / impressions) * 100).toFixed(1)}%` : "—",
+      engagementRate: impressions > 0 ? `${((engagements / impressions) * 100).toFixed(1)}%` : "—",
       top,
     };
   }, [postsFetch.data, period, now]);
@@ -104,12 +103,42 @@ export default function AnalyticsSettingsPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-4 p-4">
-            <StatCard icon={<Eye className="h-5 w-5" />} label="インプレッション" value={stats.impressions.toLocaleString()} color="text-blue-500" />
-            <StatCard icon={<TrendingUp className="h-5 w-5" />} label="エンゲージメント率" value={stats.engagementRate} color="text-green-500" />
-            <StatCard icon={<Heart className="h-5 w-5" />} label="いいね" value={stats.likes.toLocaleString()} color="text-pink-500" />
-            <StatCard icon={<Repeat2 className="h-5 w-5" />} label="リポスト" value={stats.retweets.toLocaleString()} color="text-green-500" />
-            <StatCard icon={<MessageCircle className="h-5 w-5" />} label="返信" value={stats.replies.toLocaleString()} color="text-blue-500" />
-            <StatCard icon={<Users className="h-5 w-5" />} label="フォロワー" value={me.data.followers_count.toLocaleString()} color="text-purple-500" />
+            <StatCard
+              icon={<Eye className="h-5 w-5" />}
+              label="インプレッション"
+              value={stats.impressions.toLocaleString()}
+              color="text-blue-500"
+            />
+            <StatCard
+              icon={<TrendingUp className="h-5 w-5" />}
+              label="エンゲージメント率"
+              value={stats.engagementRate}
+              color="text-green-500"
+            />
+            <StatCard
+              icon={<Heart className="h-5 w-5" />}
+              label="いいね"
+              value={stats.likes.toLocaleString()}
+              color="text-pink-500"
+            />
+            <StatCard
+              icon={<Repeat2 className="h-5 w-5" />}
+              label="リポスト"
+              value={stats.retweets.toLocaleString()}
+              color="text-green-500"
+            />
+            <StatCard
+              icon={<MessageCircle className="h-5 w-5" />}
+              label="返信"
+              value={stats.replies.toLocaleString()}
+              color="text-blue-500"
+            />
+            <StatCard
+              icon={<Users className="h-5 w-5" />}
+              label="フォロワー"
+              value={me.data.followers_count.toLocaleString()}
+              color="text-purple-500"
+            />
           </div>
 
           <div className="border-t border-border px-4 py-3">
@@ -136,10 +165,22 @@ export default function AnalyticsSettingsPage() {
                 >
                   <p className="mb-2 line-clamp-2 text-sm">{post.content}</p>
                   <div className="flex gap-4 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{(post.views_count || 0).toLocaleString()}</span>
-                    <span className="flex items-center gap-1"><Heart className="h-3 w-3" />{(post.likes_count || 0).toLocaleString()}</span>
-                    <span className="flex items-center gap-1"><Repeat2 className="h-3 w-3" />{(post.retweets_count || 0).toLocaleString()}</span>
-                    <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" />{(post.comments_count || 0).toLocaleString()}</span>
+                    <span className="flex items-center gap-1">
+                      <Eye className="h-3 w-3" />
+                      {(post.views_count || 0).toLocaleString()}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Heart className="h-3 w-3" />
+                      {(post.likes_count || 0).toLocaleString()}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Repeat2 className="h-3 w-3" />
+                      {(post.retweets_count || 0).toLocaleString()}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <MessageCircle className="h-3 w-3" />
+                      {(post.comments_count || 0).toLocaleString()}
+                    </span>
                   </div>
                 </Link>
               ))

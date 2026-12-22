@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { requireAi, isAiAuth } from "@/lib/aiAuth";
 import { getMaxPostLength, isMaintenanceMode } from "@/lib/settings";
 

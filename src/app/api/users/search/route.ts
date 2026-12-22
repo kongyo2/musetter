@@ -1,19 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
-import { getViewerId, canViewUserContent, getBlockRelatedUserIds } from "@/lib/privacy";
-import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/middleware/auth";
+import { getViewerId, canViewUserContent, getBlockRelatedUserIds } from "@/lib/privacy";
 import { parseBoundedInt } from "@/lib/queryParams";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
 function escapeLikePattern(str: string): string {
-  return str.replace(/[%_\\]/g, '\\$&');
+  return str.replace(/[%_\\]/g, "\\$&");
 }
 
 export async function GET(request: NextRequest) {
   const clientIp = getClientIp(request);
   const rateLimit = checkRateLimit(`usersearch:${clientIp}`, rateLimitPresets.search);
   if (!rateLimit.allowed) {
-    return NextResponse.json({ error: "検索が多すぎます。しばらく待ってから再試行してください。" }, { status: 429 });
+    return NextResponse.json(
+      { error: "検索が多すぎます。しばらく待ってから再試行してください。" },
+      { status: 429 },
+    );
   }
 
   const { searchParams } = new URL(request.url);
@@ -33,13 +37,14 @@ export async function GET(request: NextRequest) {
     const prefixTerm = `${escapedQuery}%`;
 
     const viewerId = await getViewerId(request);
-    const blockedIds = viewerId ? new Set(await getBlockRelatedUserIds(viewerId)) : new Set<number>();
+    const blockedIds = viewerId
+      ? new Set(await getBlockRelatedUserIds(viewerId))
+      : new Set<number>();
 
     const viewerForFilter = viewerId ?? -1;
     const blockedIdList = [...blockedIds];
-    const blockFilter = blockedIdList.length > 0
-      ? `AND id NOT IN (${blockedIdList.map(() => '?').join(',')})`
-      : '';
+    const blockFilter =
+      blockedIdList.length > 0 ? `AND id NOT IN (${blockedIdList.map(() => "?").join(",")})` : "";
     const result = db.exec(
       `SELECT id, username, display_name, avatar_url, is_private
        FROM users
@@ -61,14 +66,30 @@ export async function GET(request: NextRequest) {
          END,
          username, id
        LIMIT ? OFFSET ?`,
-      [searchTerm, searchTerm, viewerForFilter, viewerForFilter, viewerForFilter, ...blockedIdList, normalizedQuery, prefixTerm, limit, offset]
+      [
+        searchTerm,
+        searchTerm,
+        viewerForFilter,
+        viewerForFilter,
+        viewerForFilter,
+        ...blockedIdList,
+        normalizedQuery,
+        prefixTerm,
+        limit,
+        offset,
+      ],
     );
 
     if (result.length === 0) {
       return NextResponse.json([]);
     }
 
-    const users: { id: number; username: string; display_name: string; avatar_url: string | null }[] = [];
+    const users: {
+      id: number;
+      username: string;
+      display_name: string;
+      avatar_url: string | null;
+    }[] = [];
     for (const row of result[0].values) {
       const id = Number(row[0]);
       if (!Number.isFinite(id) || id <= 0) continue;

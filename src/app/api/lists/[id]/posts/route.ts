@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { getViewerId, getBlockRelatedUserIds, canViewUserContent } from "@/lib/privacy";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const listId = parseStrictId(id);
@@ -18,7 +16,9 @@ export async function GET(
 
     const db = await getDb();
 
-    const listExists = db.exec("SELECT user_id, is_private FROM lists WHERE id = ? LIMIT 1", [listId]);
+    const listExists = db.exec("SELECT user_id, is_private FROM lists WHERE id = ? LIMIT 1", [
+      listId,
+    ]);
     if (listExists.length === 0 || listExists[0].values.length === 0) {
       return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
@@ -35,10 +35,7 @@ export async function GET(
       return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
 
-    const membersResult = db.exec(
-      "SELECT user_id FROM list_members WHERE list_id = ?",
-      [listId]
-    );
+    const membersResult = db.exec("SELECT user_id FROM list_members WHERE list_id = ?", [listId]);
 
     if (membersResult.length === 0 || membersResult[0].values.length === 0) {
       return NextResponse.json([]);
@@ -63,7 +60,8 @@ export async function GET(
       }
     }
 
-    const postsResult = db.exec(`
+    const postsResult = db.exec(
+      `
       SELECT 
         p.id, p.user_id, p.content, p.image_url, p.image_alt, p.created_at,
         p.likes_count, p.comments_count, p.views_count, p.retweets_count,
@@ -73,9 +71,13 @@ export async function GET(
       WHERE ${conditions.join(" AND ")}
       ORDER BY p.created_at DESC, p.id DESC
       LIMIT ? OFFSET ?
-    `, [...queryParams,
+    `,
+      [
+        ...queryParams,
         parseBoundedInt(searchParams.get("limit"), 50, 1, 100),
-        parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000)]);
+        parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000),
+      ],
+    );
 
     if (postsResult.length === 0) {
       return NextResponse.json([]);
@@ -104,30 +106,34 @@ export async function GET(
 
       const likesResult = db.exec(
         `SELECT post_id FROM likes WHERE user_id = ? AND post_id IN (${postPlaceholders})`,
-        [userIdNum, ...postIds]
+        [userIdNum, ...postIds],
       );
       const likedIds = new Set(
-        likesResult.length > 0 ? likesResult[0].values.map((v) => v[0]) : []
+        likesResult.length > 0 ? likesResult[0].values.map((v) => v[0]) : [],
       );
 
       const bookmarksResult = db.exec(
         `SELECT post_id FROM bookmarks WHERE user_id = ? AND post_id IN (${postPlaceholders})`,
-        [userIdNum, ...postIds]
+        [userIdNum, ...postIds],
       );
       const bookmarkedIds = new Set(
-        bookmarksResult.length > 0 ? bookmarksResult[0].values.map((v) => v[0]) : []
+        bookmarksResult.length > 0 ? bookmarksResult[0].values.map((v) => v[0]) : [],
       );
 
       const retweetsResult = db.exec(
         `SELECT post_id FROM retweets WHERE user_id = ? AND post_id IN (${postPlaceholders})`,
-        [userIdNum, ...postIds]
+        [userIdNum, ...postIds],
       );
       const retweetedIds = new Set(
-        retweetsResult.length > 0 ? retweetsResult[0].values.map((v) => v[0]) : []
+        retweetsResult.length > 0 ? retweetsResult[0].values.map((v) => v[0]) : [],
       );
 
       posts.forEach((post) => {
-        const p = post as typeof post & { isLiked?: boolean; isBookmarked?: boolean; isRetweeted?: boolean };
+        const p = post as typeof post & {
+          isLiked?: boolean;
+          isBookmarked?: boolean;
+          isRetweeted?: boolean;
+        };
         p.isLiked = likedIds.has(post.id);
         p.isBookmarked = bookmarkedIds.has(post.id);
         p.isRetweeted = retweetedIds.has(post.id);

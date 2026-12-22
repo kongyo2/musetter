@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb } from "@/lib/db";
 import webpush from "web-push";
+
+import { getDb, saveDb } from "@/lib/db";
 import { requireAdmin } from "@/lib/middleware/adminAuth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { isAllowedPushEndpoint } from "@/lib/pushEndpoint";
 
 const VAPID_PUBLIC_KEY =
@@ -49,24 +50,18 @@ export async function POST(request: NextRequest) {
     const { userId, payload } = body as { userId: number; payload: PushPayload };
 
     if (!userId || !payload) {
-      return NextResponse.json(
-        { error: "userId and payload are required" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "userId and payload are required" }, { status: 400 });
     }
 
     if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
-      return NextResponse.json(
-        { error: "Push notifications are not configured" },
-        { status: 501 }
-      );
+      return NextResponse.json({ error: "Push notifications are not configured" }, { status: 501 });
     }
 
     const db = await getDb();
 
     const subscriptionsResult = db.exec(
       "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
-      [userId]
+      [userId],
     );
 
     if (subscriptionsResult.length === 0 || subscriptionsResult[0].values.length === 0) {
@@ -98,7 +93,7 @@ export async function POST(request: NextRequest) {
             url: notificationUrl,
             icon: payload.icon || "/logo.png",
             actions: payload.actions || [],
-          })
+          }),
         );
         sentCount++;
       } catch (error: unknown) {
@@ -127,9 +122,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Send push notification error:", error);
-    return NextResponse.json(
-      { error: "Failed to send push notification" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to send push notification" }, { status: 500 });
   }
 }

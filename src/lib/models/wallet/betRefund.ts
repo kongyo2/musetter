@@ -5,13 +5,13 @@ export function refundActiveBetsSync(
   whereSql: string,
   params: (number | string)[],
   excludeUserId?: number,
-  reason = "投稿削除に伴うベット返金"
+  reason = "投稿削除に伴うベット返金",
 ): number {
   let rows: unknown[][] = [];
   try {
     const r = db.exec(
       `SELECT id, user_id, post_id, amount FROM bets WHERE status IN ('active', 'settling') AND (${whereSql})`,
-      params as never[]
+      params as never[],
     );
     rows = r.length ? r[0].values : [];
   } catch {
@@ -26,21 +26,25 @@ export function refundActiveBetsSync(
     if (!Number.isInteger(betId) || !Number.isInteger(bettorId) || amount <= 0) continue;
     const claimed = db.exec(
       "UPDATE bets SET status = 'refunded', payout = ?, settled_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('active', 'settling') RETURNING id",
-      [amount, betId]
+      [amount, betId],
     );
     if (!claimed.length || !claimed[0].values.length) continue;
     if (excludeUserId !== undefined && bettorId === excludeUserId) continue;
     try {
-      db.run("INSERT OR IGNORE INTO wallets (user_id, balance, total_earned, total_spent) VALUES (?, 0, 0, 0)", [bettorId]);
+      db.run(
+        "INSERT OR IGNORE INTO wallets (user_id, balance, total_earned, total_spent) VALUES (?, 0, 0, 0)",
+        [bettorId],
+      );
       db.run(
         "UPDATE wallets SET balance = balance + ?, total_spent = total_spent - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
-        [amount, amount, bettorId]
+        [amount, amount, bettorId],
       );
       const bal = db.exec("SELECT balance FROM wallets WHERE user_id = ?", [bettorId]);
-      const balanceAfter = bal.length && bal[0].values.length ? Number(bal[0].values[0][0]) : amount;
+      const balanceAfter =
+        bal.length && bal[0].values.length ? Number(bal[0].values[0][0]) : amount;
       db.run(
         "INSERT INTO transactions (user_id, type, amount, balance_after, description, related_post_id) VALUES (?, 'bet_refund', ?, ?, ?, ?)",
-        [bettorId, amount, balanceAfter, `${reason}: ${amount}MSC bet#${betId}`, postId]
+        [bettorId, amount, balanceAfter, `${reason}: ${amount}MSC bet#${betId}`, postId],
       );
       refunded++;
     } catch (e) {

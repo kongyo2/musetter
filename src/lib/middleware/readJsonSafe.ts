@@ -4,8 +4,9 @@ export const MAX_JSON_BODY_BYTES = 1 * 1024 * 1024;
 
 export async function readJsonSafe(
   request: NextRequest,
-  maxBytes: number = MAX_JSON_BODY_BYTES
-): Promise<Record<string, any>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  maxBytes: number = MAX_JSON_BODY_BYTES,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<Record<string, any>> {
   try {
     const declared = Number(request.headers.get("content-length") ?? "0");
     if (Number.isFinite(declared) && declared > maxBytes) {
@@ -34,8 +35,7 @@ export async function readJsonSafe(
       if (tooLarge) {
         try {
           await reader.cancel();
-        } catch {
-        }
+        } catch {}
         return {};
       }
       text = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");

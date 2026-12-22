@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
 import { createReadStream } from "fs";
 import { stat } from "fs/promises";
 import path from "path";
 import { Readable } from "stream";
+
+import { NextRequest, NextResponse } from "next/server";
 
 const MIME: Record<string, string> = {
   jpg: "image/jpeg",
@@ -29,7 +30,7 @@ function notFound() {
 
 function parseRange(
   header: string,
-  size: number
+  size: number,
 ): { start: number; end: number } | "invalid" | null {
   const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (!match || (!match[1] && !match[2])) return null;
@@ -51,7 +52,7 @@ function parseRange(
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ path: string[] }> }
+  { params }: { params: Promise<{ path: string[] }> },
 ) {
   const { path: segments } = await params;
   if (!segments || segments.length === 0) return notFound();

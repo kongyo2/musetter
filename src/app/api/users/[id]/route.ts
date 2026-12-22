@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+
 import { getDb, saveDb } from "@/lib/db";
-import { deleteUploadIfUnused } from '@/lib/uploadCleanup';
-import { isValidDisplayName, isValidUrl, isValidUsername, sanitizeContent } from "@/lib/sanitize";
-import { isReservedPath } from "@/lib/reservedRoutes";
-import { verifyAccessToken } from "@/lib/middleware/auth";
-import { checkRateLimit } from "@/lib/rateLimit";
 import { purgeUserData } from "@/lib/dbCleanup";
-import { collectUserUploadUrls, purgeUserUploads } from "@/lib/uploadCleanup";
 import { acquireKeyedLock } from "@/lib/locks";
+import { verifyAccessToken } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { rewardProfileComplete } from "@/lib/models/rewards";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { isReservedPath } from "@/lib/reservedRoutes";
+import { isValidDisplayName, isValidUrl, isValidUsername, sanitizeContent } from "@/lib/sanitize";
+import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
+import { collectUserUploadUrls, purgeUserUploads } from "@/lib/uploadCleanup";
 
 const userCache = new Map<number, { data: Record<string, unknown>; timestamp: number }>();
 const USER_CACHE_TTL = 10 * 1000;
@@ -21,15 +22,12 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -48,24 +46,39 @@ export async function PATCH(
     const body = await readJsonSafe(request);
     const { display_name, bio, avatar_url, header_url, location, website, birth_date } = body;
 
-    const textFields: Record<string, unknown> = { display_name, bio, avatar_url, header_url, location, website, birth_date };
+    const textFields: Record<string, unknown> = {
+      display_name,
+      bio,
+      avatar_url,
+      header_url,
+      location,
+      website,
+      birth_date,
+    };
     for (const [fieldName, fieldValue] of Object.entries(textFields)) {
       if (fieldValue !== undefined && fieldValue !== null && typeof fieldValue !== "string") {
-        return NextResponse.json({ error: `${fieldName} は文字列で指定してください` }, { status: 400 });
+        return NextResponse.json(
+          { error: `${fieldName} は文字列で指定してください` },
+          { status: 400 },
+        );
       }
     }
 
     const db = await getDb();
 
-    const userCheck = db.exec("SELECT id, avatar_url, header_url, username FROM users WHERE id = ?", [userId]);
+    const userCheck = db.exec(
+      "SELECT id, avatar_url, header_url, username FROM users WHERE id = ?",
+      [userId],
+    );
     if (userCheck.length === 0 || userCheck[0].values.length === 0) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     const currentUsername = userCheck[0].values[0][3] as string;
-    const requestedUsername = body.username !== undefined && typeof body.username === "string"
-      ? body.username.toLowerCase()
-      : null;
+    const requestedUsername =
+      body.username !== undefined && typeof body.username === "string"
+        ? body.username.toLowerCase()
+        : null;
 
     const updates: string[] = [];
     const values: (string | number | null)[] = [];
@@ -73,18 +86,24 @@ export async function PATCH(
     if (body.username !== undefined) {
       const newUsername = body.username;
       if (!isValidUsername(newUsername)) {
-        return NextResponse.json({ error: "ユーザー名は1〜20文字の英数字とアンダースコアのみ使用できます" }, { status: 400 });
+        return NextResponse.json(
+          { error: "ユーザー名は1〜20文字の英数字とアンダースコアのみ使用できます" },
+          { status: 400 },
+        );
       }
       if (isReservedPath(newUsername)) {
         return NextResponse.json({ error: "このユーザー名は使用できません" }, { status: 400 });
       }
       const normalizedUsername = newUsername.toLowerCase();
-      const existingUser = db.exec(
-        "SELECT id FROM users WHERE LOWER(username) = ? AND id != ?",
-        [normalizedUsername, userId]
-      );
+      const existingUser = db.exec("SELECT id FROM users WHERE LOWER(username) = ? AND id != ?", [
+        normalizedUsername,
+        userId,
+      ]);
       if (existingUser.length > 0 && existingUser[0].values.length > 0) {
-        return NextResponse.json({ error: "このユーザー名は既に使用されています" }, { status: 400 });
+        return NextResponse.json(
+          { error: "このユーザー名は既に使用されています" },
+          { status: 400 },
+        );
       }
       updates.push("username = ?");
       values.push(normalizedUsername);
@@ -99,7 +118,7 @@ export async function PATCH(
     }
 
     if (bio !== undefined) {
-      const { bioLimit } = await import('@/lib/models/shop');
+      const { bioLimit } = await import("@/lib/models/shop");
       const maxBio = bioLimit(db, userId);
       const sanitizedBio = bio ? sanitizeContent(bio) : null;
       if (sanitizedBio && sanitizedBio.length > maxBio) {
@@ -173,7 +192,10 @@ export async function PATCH(
 
     if (body.is_private !== undefined) {
       if (typeof body.is_private !== "boolean") {
-        return NextResponse.json({ error: "is_private は真偽値で指定してください" }, { status: 400 });
+        return NextResponse.json(
+          { error: "is_private は真偽値で指定してください" },
+          { status: 400 },
+        );
       }
       updates.push("is_private = ?");
       values.push(body.is_private ? 1 : 0);
@@ -192,17 +214,17 @@ export async function PATCH(
       const flagValue = body[flagKey];
       if (flagValue === undefined) continue;
       if (typeof flagValue !== "boolean" && flagValue !== 0 && flagValue !== 1) {
-        return NextResponse.json({ error: flagKey + " は真偽値で指定してください" }, { status: 400 });
+        return NextResponse.json(
+          { error: flagKey + " は真偽値で指定してください" },
+          { status: 400 },
+        );
       }
       updates.push(flagKey + " = ?");
       values.push(flagValue ? 1 : 0);
     }
 
     if (updates.length === 0) {
-      return NextResponse.json(
-        { error: "No fields to update" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
 
     values.push(userId);
@@ -213,26 +235,36 @@ export async function PATCH(
         releaseHandleMarketLock = await acquireKeyedLock("handle-market");
 
         const currentRow = db.exec("SELECT username FROM users WHERE id = ?", [userId]);
-        const liveUsername = currentRow.length > 0 && currentRow[0].values.length > 0
-          ? currentRow[0].values[0][0] as string
-          : currentUsername;
+        const liveUsername =
+          currentRow.length > 0 && currentRow[0].values.length > 0
+            ? (currentRow[0].values[0][0] as string)
+            : currentUsername;
         const changed = requestedUsername !== liveUsername;
 
         if (changed) {
-          const duplicate = db.exec(
-            "SELECT id FROM users WHERE LOWER(username) = ? AND id != ?",
-            [requestedUsername, userId]
-          );
+          const duplicate = db.exec("SELECT id FROM users WHERE LOWER(username) = ? AND id != ?", [
+            requestedUsername,
+            userId,
+          ]);
           if (duplicate.length > 0 && duplicate[0].values.length > 0) {
-            return NextResponse.json({ error: "このユーザー名は既に使用されています" }, { status: 400 });
+            return NextResponse.json(
+              { error: "このユーザー名は既に使用されています" },
+              { status: 400 },
+            );
           }
 
           const activeListing = db.exec(
             "SELECT id FROM handle_listings WHERE seller_id = ? AND status IN ('active', 'processing') LIMIT 1",
-            [userId]
+            [userId],
           );
           if (activeListing.length > 0 && activeListing[0].values.length > 0) {
-            return NextResponse.json({ error: "出品中または購入処理中のハンドルがあるため、ユーザー名を変更できません。先に出品を取り消してください" }, { status: 409 });
+            return NextResponse.json(
+              {
+                error:
+                  "出品中または購入処理中のハンドルがあるため、ユーザー名を変更できません。先に出品を取り消してください",
+              },
+              { status: 409 },
+            );
           }
         }
       }
@@ -241,7 +273,10 @@ export async function PATCH(
       await saveDb();
     } catch (updateError) {
       if (String(updateError).includes("UNIQUE constraint failed: users.username")) {
-        return NextResponse.json({ error: "このユーザー名は既に使用されています" }, { status: 400 });
+        return NextResponse.json(
+          { error: "このユーザー名は既に使用されています" },
+          { status: 400 },
+        );
       }
       throw updateError;
     } finally {
@@ -259,13 +294,13 @@ export async function PATCH(
 
     userCache.delete(userId);
     if (body.is_private !== undefined) {
-      const { invalidateTrendsCache } = await import('@/lib/trendsCache');
+      const { invalidateTrendsCache } = await import("@/lib/trendsCache");
       invalidateTrendsCache();
     }
 
     const result = db.exec(
       "SELECT id, username, display_name, bio, avatar_url, header_url, location, website, birth_date, created_at FROM users WHERE id = ?",
-      [userId]
+      [userId],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
@@ -282,17 +317,11 @@ export async function PATCH(
     return NextResponse.json({ success: true, user });
   } catch (error) {
     console.error("Update user error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const userId = validateId(id);
@@ -322,7 +351,7 @@ export async function GET(
       const db = await getDb();
       const r = db.exec(
         "SELECT account_number, dm_setting, show_read_receipts, filter_low_quality, totp_enabled FROM users WHERE id = ?",
-        [userId]
+        [userId],
       );
       if (r.length === 0 || r[0].values.length === 0) return data;
       const row = r[0].values[0];
@@ -345,7 +374,7 @@ export async function GET(
     const db = await getDb();
     const result = db.exec(
       "SELECT id, username, display_name, bio, avatar_url, header_url, location, website, is_private, is_verified, created_at FROM users WHERE id = ?",
-      [userId]
+      [userId],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
@@ -359,24 +388,25 @@ export async function GET(
       user[col] = row[idx];
     });
 
-    const followingResult = db.exec(
-      "SELECT COUNT(*) as count FROM follows WHERE follower_id = ?",
-      [userId]
-    );
+    const followingResult = db.exec("SELECT COUNT(*) as count FROM follows WHERE follower_id = ?", [
+      userId,
+    ]);
     const followersResult = db.exec(
       "SELECT COUNT(*) as count FROM follows WHERE following_id = ?",
-      [userId]
+      [userId],
     );
-    
-    user.following_count = followingResult.length > 0 && followingResult[0].values.length > 0 
-      ? followingResult[0].values[0][0] 
-      : 0;
-    user.followers_count = followersResult.length > 0 && followersResult[0].values.length > 0 
-      ? followersResult[0].values[0][0] 
-      : 0;
+
+    user.following_count =
+      followingResult.length > 0 && followingResult[0].values.length > 0
+        ? followingResult[0].values[0][0]
+        : 0;
+    user.followers_count =
+      followersResult.length > 0 && followersResult[0].values.length > 0
+        ? followersResult[0].values[0][0]
+        : 0;
 
     userCache.set(userId, { data: user, timestamp: now });
-    
+
     if (userCache.size > 100) {
       const entries = Array.from(userCache.entries());
       entries.sort((a, b) => a[1].timestamp - b[1].timestamp);
@@ -386,25 +416,23 @@ export async function GET(
     return NextResponse.json(await withOwnerFields(user));
   } catch (error) {
     console.error("Get user error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
 import bcrypt from "bcryptjs";
+
 import { addPepper, isPepperConfigured } from "@/lib/crypto";
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -427,7 +455,7 @@ export async function DELETE(
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "試行回数が多すぎます。しばらく待ってから再試行してください" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -446,7 +474,7 @@ export async function DELETE(
     }
 
     const storedPassword = result[0].values[0][1] as string;
-    
+
     let isValid = false;
     if (isPepperConfigured()) {
       isValid = await bcrypt.compare(addPepper(password), storedPassword);
@@ -454,7 +482,7 @@ export async function DELETE(
     if (!isValid) {
       isValid = await bcrypt.compare(password, storedPassword);
     }
-    
+
     if (!isValid) {
       return NextResponse.json({ error: "パスワードが正しくありません" }, { status: 400 });
     }

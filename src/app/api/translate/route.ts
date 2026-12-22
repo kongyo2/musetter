@@ -1,10 +1,12 @@
 import { createHash } from "crypto";
+
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+
 import { getDb, saveDbSoon } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { isLocale, type Locale } from "@/lib/i18n";
 import { detectTextLanguage } from "@/lib/detectLanguage";
+import { isLocale, type Locale } from "@/lib/i18n";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { translateText } from "@/lib/translateProvider";
 
 const MAX_TEXT_LENGTH = 2000;
@@ -14,7 +16,10 @@ function clientIp(request: NextRequest): string {
   if (cf) return cf.trim();
   const fwd = request.headers.get("x-forwarded-for");
   if (fwd) {
-    const parts = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+    const parts = fwd
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     if (parts.length) return parts[parts.length - 1];
   }
   return request.headers.get("x-real-ip") || "unknown";
@@ -29,7 +34,9 @@ function ensureTable(): Promise<void> {
         "CREATE TABLE IF NOT EXISTS translations (text_hash TEXT NOT NULL, target TEXT NOT NULL, source TEXT, translated TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (text_hash, target))",
       );
     })();
-    tableReady.catch(() => { tableReady = null; });
+    tableReady.catch(() => {
+      tableReady = null;
+    });
   }
   return tableReady;
 }

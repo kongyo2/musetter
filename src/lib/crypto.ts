@@ -5,22 +5,16 @@ const PASSWORD_PEPPER = process.env.PASSWORD_PEPPER || "";
 
 if (process.env.NODE_ENV === "production") {
   if (!ENCRYPTION_KEY || ENCRYPTION_KEY.length < 32) {
-    throw new Error(
-      "ENCRYPTION_KEY must be set in production environment (min 32 characters)"
-    );
+    throw new Error("ENCRYPTION_KEY must be set in production environment (min 32 characters)");
   }
   if (!PASSWORD_PEPPER || PASSWORD_PEPPER.length < 16) {
-    throw new Error(
-      "PASSWORD_PEPPER must be set in production environment (min 16 characters)"
-    );
+    throw new Error("PASSWORD_PEPPER must be set in production environment (min 16 characters)");
   }
 }
 
 function getEncryptionKey(): Buffer {
   if (!ENCRYPTION_KEY || ENCRYPTION_KEY.length < 32) {
-    throw new Error(
-      "ENCRYPTION_KEY must be set in environment variables (min 32 characters)"
-    );
+    throw new Error("ENCRYPTION_KEY must be set in environment variables (min 32 characters)");
   }
   const salt = process.env.ENCRYPTION_SALT || "default-salt-change-in-production";
   return crypto.scryptSync(ENCRYPTION_KEY, salt, 32);

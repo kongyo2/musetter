@@ -1,22 +1,23 @@
-import { acquireKeyedLock } from '@/lib/locks';
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
-import { requireSelf } from "@/lib/middleware/selfAuth";
+import { acquireKeyedLock } from "@/lib/locks";
 import { requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { parseStrictId } from "@/lib/queryParams";
+import { requireSelf } from "@/lib/middleware/selfAuth";
 import { canViewUserContent } from "@/lib/privacy";
+import { parseStrictId } from "@/lib/queryParams";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     const { id } = await params;
     const { userId } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -36,37 +37,34 @@ export async function POST(
     if (Number(listRow[2]) === 1 && Number(listRow[1]) !== Number(userId)) {
       return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
-    if (Number(listRow[1]) !== Number(userId) && !(await canViewUserContent(Number(userId), Number(listRow[1])))) {
+    if (
+      Number(listRow[1]) !== Number(userId) &&
+      !(await canViewUserContent(Number(userId), Number(listRow[1])))
+    ) {
       return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
 
-    const releasePinLock = await acquireKeyedLock('list-pin:' + userId);
+    const releasePinLock = await acquireKeyedLock("list-pin:" + userId);
     try {
-    const existing = db.exec(
-      "SELECT id FROM list_pins WHERE list_id = ? AND user_id = ?",
-      [listId, userId]
-    );
+      const existing = db.exec("SELECT id FROM list_pins WHERE list_id = ? AND user_id = ?", [
+        listId,
+        userId,
+      ]);
 
-    if (existing.length > 0 && existing[0].values.length > 0) {
-      return NextResponse.json({ error: "Already pinned" }, { status: 400 });
-    }
+      if (existing.length > 0 && existing[0].values.length > 0) {
+        return NextResponse.json({ error: "Already pinned" }, { status: 400 });
+      }
 
-    const pinCount = db.exec(
-      "SELECT COUNT(*) FROM list_pins WHERE user_id = ?",
-      [userId]
-    );
-    if (pinCount.length > 0 && (pinCount[0].values[0][0] as number) >= 5) {
-      return NextResponse.json({ error: "Maximum 5 lists can be pinned" }, { status: 400 });
-    }
+      const pinCount = db.exec("SELECT COUNT(*) FROM list_pins WHERE user_id = ?", [userId]);
+      if (pinCount.length > 0 && (pinCount[0].values[0][0] as number) >= 5) {
+        return NextResponse.json({ error: "Maximum 5 lists can be pinned" }, { status: 400 });
+      }
 
-    db.run(
-      "INSERT INTO list_pins (list_id, user_id) VALUES (?, ?)",
-      [listId, userId]
-    );
+      db.run("INSERT INTO list_pins (list_id, user_id) VALUES (?, ?)", [listId, userId]);
 
-    await saveDb();
+      await saveDb();
 
-    return NextResponse.json({ message: "List pinned" });
+      return NextResponse.json({ message: "List pinned" });
     } finally {
       releasePinLock();
     }
@@ -78,14 +76,17 @@ export async function POST(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     const { id } = await params;
     const { userId } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -97,10 +98,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
 
-    db.run(
-      "DELETE FROM list_pins WHERE list_id = ? AND user_id = ?",
-      [listId, userId]
-    );
+    db.run("DELETE FROM list_pins WHERE list_id = ? AND user_id = ?", [listId, userId]);
 
     await saveDb();
 
@@ -111,15 +109,15 @@ export async function DELETE(
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ pinned: false });
@@ -131,10 +129,10 @@ export async function GET(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
 
-    const result = db.exec(
-      "SELECT id FROM list_pins WHERE list_id = ? AND user_id = ?",
-      [listId, parseInt(userId)]
-    );
+    const result = db.exec("SELECT id FROM list_pins WHERE list_id = ? AND user_id = ?", [
+      listId,
+      parseInt(userId),
+    ]);
 
     return NextResponse.json({
       pinned: result.length > 0 && result[0].values.length > 0,

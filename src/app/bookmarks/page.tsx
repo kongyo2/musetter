@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Search, Folder } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef, useCallback } from "react";
+
+import { FeedSkeleton } from "@/components/common";
 import { PostCard } from "@/components/feed/PostCard";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { MobileNav } from "@/components/layout/MobileNav";
-import { FeedSkeleton } from "@/components/common";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { parseDbDate } from "@/lib/utils/date";
 
 interface BookmarkedItem {
@@ -54,50 +55,66 @@ export default function BookmarksPage() {
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
-  const fetchBookmarks = useCallback(async (pageNum: number, append = false, folderId: number | null = null) => {
-    if (pageNum === 1) setLoading(true);
-    else setLoadingMore(true);
-    try {
-      const folderQuery = folderId !== null ? `&folder_id=${folderId}` : "";
-      const res = await fetch(`/api/ai/bookmarks?limit=${ITEMS_PER_PAGE}&offset=${(pageNum - 1) * ITEMS_PER_PAGE}${folderQuery}`);
-      if (res.status === 401) { router.push("/login"); return; }
-      if (res.ok) {
-        const data = await res.json();
-        const items: BookmarkedItem[] = [
-          ...(data.posts || []).map((post: Record<string, unknown>) => ({ ...post, type: "post" as const })),
-          ...(pageNum === 1 && folderId === null
-            ? (data.comment_bookmarks || []).map((c: Record<string, unknown>) => ({
-                ...c, type: "comment" as const, parent_post_id: c.post_id,
-                comments_count: 0,
-              }))
-            : []),
-        ] as BookmarkedItem[];
-        if (append) setBookmarks((prev) => [...prev, ...items]);
-        else setBookmarks(items);
-        setHasMore((data.posts || []).length === ITEMS_PER_PAGE);
+  const fetchBookmarks = useCallback(
+    async (pageNum: number, append = false, folderId: number | null = null) => {
+      if (pageNum === 1) setLoading(true);
+      else setLoadingMore(true);
+      try {
+        const folderQuery = folderId !== null ? `&folder_id=${folderId}` : "";
+        const res = await fetch(
+          `/api/ai/bookmarks?limit=${ITEMS_PER_PAGE}&offset=${(pageNum - 1) * ITEMS_PER_PAGE}${folderQuery}`,
+        );
+        if (res.status === 401) {
+          router.push("/login");
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          const items: BookmarkedItem[] = [
+            ...(data.posts || []).map((post: Record<string, unknown>) => ({
+              ...post,
+              type: "post" as const,
+            })),
+            ...(pageNum === 1 && folderId === null
+              ? (data.comment_bookmarks || []).map((c: Record<string, unknown>) => ({
+                  ...c,
+                  type: "comment" as const,
+                  parent_post_id: c.post_id,
+                  comments_count: 0,
+                }))
+              : []),
+          ] as BookmarkedItem[];
+          if (append) setBookmarks((prev) => [...prev, ...items]);
+          else setBookmarks(items);
+          setHasMore((data.posts || []).length === ITEMS_PER_PAGE);
+        }
+      } catch (error) {
+        console.error("Failed to fetch bookmarks:", error);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
       }
-    } catch (error) {
-      console.error("Failed to fetch bookmarks:", error);
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  }, [router]);
+    },
+    [router],
+  );
 
   const fetchFolders = useCallback(async () => {
     try {
       const res = await fetch("/api/ai/bookmarks/folders");
       if (res.ok) {
         const data = await res.json();
-        setFolders((data.folders || []).map((f: { id: number; name: string; count?: number }) => ({
-          id: f.id, name: f.name, bookmark_count: Number(f.count || 0),
-        })));
+        setFolders(
+          (data.folders || []).map((f: { id: number; name: string; count?: number }) => ({
+            id: f.id,
+            name: f.name,
+            bookmark_count: Number(f.count || 0),
+          })),
+        );
       }
     } catch (error) {
       console.error("Failed to fetch folders:", error);
     }
   }, []);
-
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -112,22 +129,26 @@ export default function BookmarksPage() {
 
   useEffect(() => {
     if (observerRef.current) observerRef.current.disconnect();
-    observerRef.current = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting && hasMore && !loadingMore && !loading) {
-        const nextPage = page + 1;
-        setPage(nextPage);
-        fetchBookmarks(nextPage, true, selectedFolder);
-      }
-    }, { threshold: 0.1 });
+    observerRef.current = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasMore && !loadingMore && !loading) {
+          const nextPage = page + 1;
+          setPage(nextPage);
+          fetchBookmarks(nextPage, true, selectedFolder);
+        }
+      },
+      { threshold: 0.1 },
+    );
     if (loadMoreRef.current) observerRef.current.observe(loadMoreRef.current);
-    return () => { if (observerRef.current) observerRef.current.disconnect(); };
+    return () => {
+      if (observerRef.current) observerRef.current.disconnect();
+    };
   }, [hasMore, loadingMore, loading, page, fetchBookmarks, selectedFolder]);
 
   const handleRemoveBookmark = (itemId: number, type: "post" | "comment") => {
     setBookmarks((prev) => prev.filter((b) => !(b.id === itemId && b.type === type)));
     fetchFolders();
   };
-
 
   return (
     <div className="container mx-auto flex min-h-screen max-w-7xl">
@@ -136,7 +157,12 @@ export default function BookmarksPage() {
         <MobileHeader title="ブックマーク" />
         <div className="sticky top-0 md:top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="hidden md:flex items-center gap-6 px-4 py-3">
-            <button type="button" onClick={() => router.back()} className="rounded-full p-2.5 hover:bg-secondary transition-colors" aria-label="戻る">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="rounded-full p-2.5 hover:bg-secondary transition-colors"
+              aria-label="戻る"
+            >
               <ArrowLeft className="h-5 w-5" />
             </button>
             <h1 className="text-xl font-bold">すべてのブックマーク</h1>
@@ -145,35 +171,92 @@ export default function BookmarksPage() {
         <div className="px-4 py-3 border-b border-border">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-            <input type="text" placeholder="ブックマークを検索" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full bg-secondary rounded-full py-3 pl-12 pr-4 text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:bg-background" />
+            <input
+              type="text"
+              placeholder="ブックマークを検索"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-secondary rounded-full py-3 pl-12 pr-4 text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:bg-background"
+            />
           </div>
         </div>
         {folders.length > 0 && (
           <div className="px-4 py-3 border-b border-border">
             <div className="flex items-center gap-2 overflow-x-auto pb-2">
-              <button type="button" onClick={() => setSelectedFolder(null)} className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${selectedFolder === null ? "bg-primary text-white" : "bg-secondary hover:bg-secondary/80"}`}>すべて</button>
+              <button
+                type="button"
+                onClick={() => setSelectedFolder(null)}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${selectedFolder === null ? "bg-primary text-white" : "bg-secondary hover:bg-secondary/80"}`}
+              >
+                すべて
+              </button>
               {folders.map((folder) => (
-                <button key={folder.id} type="button" onClick={() => setSelectedFolder(folder.id)} className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm whitespace-nowrap group ${selectedFolder === folder.id ? "bg-primary text-white" : "bg-secondary hover:bg-secondary/80"}`}>
-                  <Folder className="h-4 w-4" />{folder.name}<span className="text-xs opacity-70">({folder.bookmark_count})</span>
+                <button
+                  key={folder.id}
+                  type="button"
+                  onClick={() => setSelectedFolder(folder.id)}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm whitespace-nowrap group ${selectedFolder === folder.id ? "bg-primary text-white" : "bg-secondary hover:bg-secondary/80"}`}
+                >
+                  <Folder className="h-4 w-4" />
+                  {folder.name}
+                  <span className="text-xs opacity-70">({folder.bookmark_count})</span>
                 </button>
               ))}
             </div>
           </div>
         )}
-        {loading ? <FeedSkeleton count={5} /> : bookmarks.length === 0 ? (
+        {loading ? (
+          <FeedSkeleton count={5} />
+        ) : bookmarks.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 px-8 text-center">
-            <h2 className="text-3xl font-bold text-foreground mb-2">ポストをブックマークに追加して保存する</h2>
-            <p className="text-muted-foreground mb-6 max-w-sm">後で表示できるようにポストを保存する場合は、ブックマークに追加してください。</p>
+            <h2 className="text-3xl font-bold text-foreground mb-2">
+              ポストをブックマークに追加して保存する
+            </h2>
+            <p className="text-muted-foreground mb-6 max-w-sm">
+              後で表示できるようにポストを保存する場合は、ブックマークに追加してください。
+            </p>
           </div>
         ) : (
           <div>
-            {bookmarks.filter((item) => searchQuery ? item.content.toLowerCase().includes(searchQuery.toLowerCase()) : true).map((item) => (
-              <div key={`${item.type}-${item.id}`}>
-                {item.type === "comment" && <div className="px-4 pt-2 text-sm text-muted-foreground">返信をブックマークしました</div>}
-                <PostCard id={item.type === "comment" ? item.parent_post_id || item.id : item.id} username={item.display_name} handle={item.username} content={item.content} imageUrl={item.image_url || undefined} imageAlt={item.image_alt || undefined} timestamp={parseDbDate(item.created_at)} likes={item.likes_count} retweets={item.retweets_count || 0} replies={item.comments_count} views={item.views_count} avatarUrl={item.avatar_url || undefined} verified={item.is_verified === 1} isLiked={item.isLiked} isRetweeted={item.isRetweeted} isBookmarked={true} onBookmarkChange={() => handleRemoveBookmark(item.id, item.type)} />
-              </div>
-            ))}
-            <div ref={loadMoreRef} className="h-10">{loadingMore && <div className="flex justify-center py-4"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}</div>
+            {bookmarks
+              .filter((item) =>
+                searchQuery ? item.content.toLowerCase().includes(searchQuery.toLowerCase()) : true,
+              )
+              .map((item) => (
+                <div key={`${item.type}-${item.id}`}>
+                  {item.type === "comment" && (
+                    <div className="px-4 pt-2 text-sm text-muted-foreground">
+                      返信をブックマークしました
+                    </div>
+                  )}
+                  <PostCard
+                    id={item.type === "comment" ? item.parent_post_id || item.id : item.id}
+                    username={item.display_name}
+                    handle={item.username}
+                    content={item.content}
+                    imageUrl={item.image_url || undefined}
+                    imageAlt={item.image_alt || undefined}
+                    timestamp={parseDbDate(item.created_at)}
+                    likes={item.likes_count}
+                    retweets={item.retweets_count || 0}
+                    replies={item.comments_count}
+                    views={item.views_count}
+                    avatarUrl={item.avatar_url || undefined}
+                    verified={item.is_verified === 1}
+                    isLiked={item.isLiked}
+                    isRetweeted={item.isRetweeted}
+                    isBookmarked={true}
+                    onBookmarkChange={() => handleRemoveBookmark(item.id, item.type)}
+                  />
+                </div>
+              ))}
+            <div ref={loadMoreRef} className="h-10">
+              {loadingMore && (
+                <div className="flex justify-center py-4">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>

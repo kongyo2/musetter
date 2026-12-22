@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+
 import { MobileDrawer } from "./MobileDrawer";
 
 interface MobileHeaderProps {
@@ -22,7 +23,7 @@ export function MobileHeader({ title, showLogo = false, children }: MobileHeader
       const userId = localStorage.getItem("userId");
       if (userId) {
         fetch(`/api/users/${userId}`)
-          .then((r) => r.ok ? r.json() : null)
+          .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
             if (data?.avatar_url) {
               setAvatarUrl(data.avatar_url);
@@ -58,9 +59,7 @@ export function MobileHeader({ title, showLogo = false, children }: MobileHeader
           ) : null}
         </div>
 
-        <div className="w-10 flex items-center justify-end">
-          {children}
-        </div>
+        <div className="w-10 flex items-center justify-end">{children}</div>
       </header>
 
       <MobileDrawer isOpen={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />

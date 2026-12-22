@@ -1,7 +1,12 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
-import { installAuthFetchInterceptor, refreshSessionTokens, AUTH_TOKEN_REFRESHED_EVENT } from "@/lib/authFetchInterceptor";
+
+import {
+  installAuthFetchInterceptor,
+  refreshSessionTokens,
+  AUTH_TOKEN_REFRESHED_EVENT,
+} from "@/lib/authFetchInterceptor";
 import { detachDevicePushSubscription } from "@/lib/pushClient";
 import { clearSavedAccounts, reconcileViewAccount } from "@/lib/viewAccount";
 
@@ -44,8 +49,7 @@ async function clearClientCaches(): Promise<void> {
   try {
     const names = await caches.keys();
     await Promise.all(names.map((name) => caches.delete(name)));
-  } catch {
-  }
+  } catch {}
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -103,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUser = useCallback(async () => {
     const userId = localStorage.getItem("userId");
     const storedToken = localStorage.getItem("accessToken");
-    
+
     if (!userId) {
       setUser(null);
       setIsLoading(false);
@@ -123,20 +127,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setIsLoading(false);
 
-    reconcileViewAccount().then((account) => {
-      if (account === null && !localStorage.getItem("accessToken")) {
-        setUser(null);
-        setAccessToken(null);
-      } else if (account && account.userId !== userId) {
-        setUser({ id: parseInt(account.userId), username: account.username, displayName: account.displayName, avatarUrl: null });
-      }
-    }).catch(() => {});
+    reconcileViewAccount()
+      .then((account) => {
+        if (account === null && !localStorage.getItem("accessToken")) {
+          setUser(null);
+          setAccessToken(null);
+        } else if (account && account.userId !== userId) {
+          setUser({
+            id: parseInt(account.userId),
+            username: account.username,
+            displayName: account.displayName,
+            avatarUrl: null,
+          });
+        }
+      })
+      .catch(() => {});
 
     const csrfToken = document.cookie
       .split("; ")
       .find((row) => row.startsWith("csrfToken="))
       ?.split("=")[1];
-    
+
     if (storedToken && !isTokenExpired(storedToken) && csrfToken) {
       setAccessToken(storedToken);
     } else if (storedToken || csrfToken) {
@@ -170,8 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
           setAccessToken(null);
         }
-      } catch {
-      }
+      } catch {}
     }, 100);
   }, [refreshAccessToken]);
 
@@ -183,37 +193,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!accessToken) return;
 
-    const interval = setInterval(async () => {
-      if (accessToken && isTokenExpired(accessToken)) {
-        await refreshAccessToken();
-      }
-    }, 14 * 60 * 1000);
+    const interval = setInterval(
+      async () => {
+        if (accessToken && isTokenExpired(accessToken)) {
+          await refreshAccessToken();
+        }
+      },
+      14 * 60 * 1000,
+    );
 
     return () => clearInterval(interval);
   }, [accessToken, refreshAccessToken]);
 
-  const login = useCallback((userId: number, username: string, displayName: string, token?: string) => {
-    localStorage.setItem("userId", userId.toString());
-    localStorage.setItem("username", username);
-    localStorage.setItem("displayName", displayName);
-    if (token) {
-      localStorage.setItem("accessToken", token);
-      setAccessToken(token);
-    }
-    setUser({ id: userId, username, displayName, avatarUrl: null });
-    
-    clearSavedAccounts();
-    
-    const csrfToken = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("csrfToken="))
-      ?.split("=")[1];
-    if (!csrfToken) {
-      refreshAccessToken().catch(() => {});
-    }
-    
-    refreshUser();
-  }, [refreshUser, refreshAccessToken]);
+  const login = useCallback(
+    (userId: number, username: string, displayName: string, token?: string) => {
+      localStorage.setItem("userId", userId.toString());
+      localStorage.setItem("username", username);
+      localStorage.setItem("displayName", displayName);
+      if (token) {
+        localStorage.setItem("accessToken", token);
+        setAccessToken(token);
+      }
+      setUser({ id: userId, username, displayName, avatarUrl: null });
+
+      clearSavedAccounts();
+
+      const csrfToken = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith("csrfToken="))
+        ?.split("=")[1];
+      if (!csrfToken) {
+        refreshAccessToken().catch(() => {});
+      }
+
+      refreshUser();
+    },
+    [refreshUser, refreshAccessToken],
+  );
 
   const buildLogoutHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {};
@@ -235,8 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         credentials: "include",
         headers: buildLogoutHeaders(),
       });
-    } catch {
-    }
+    } catch {}
     await clearClientCaches();
     localStorage.removeItem("userId");
     localStorage.removeItem("username");
@@ -255,8 +270,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         credentials: "include",
         headers: buildLogoutHeaders(),
       });
-    } catch {
-    }
+    } catch {}
     await clearClientCaches();
     localStorage.removeItem("userId");
     localStorage.removeItem("username");
@@ -273,12 +287,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const getAuthHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {};
-    
+
     const token = accessToken || localStorage.getItem("accessToken");
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
-    
+
     const csrfToken = document.cookie
       .split("; ")
       .find((row) => row.startsWith("csrfToken="))
@@ -286,7 +300,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (csrfToken) {
       headers["X-CSRF-Token"] = csrfToken;
     }
-    
+
     return headers;
   }, [accessToken]);
 

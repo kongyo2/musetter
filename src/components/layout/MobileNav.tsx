@@ -1,9 +1,10 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import Link from "next/link";
 import { Home, Search, Bell, Mail, User } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+
 import { useI18n } from "@/lib/context/I18nContext";
 
 export function MobileNav() {
@@ -54,9 +55,15 @@ export function MobileNav() {
             }`}
           >
             <div className="relative">
-              <item.icon className={`h-6 w-6 ${isActive(item.href) ? "stroke-[2.5]" : ""}`} aria-hidden="true" />
+              <item.icon
+                className={`h-6 w-6 ${isActive(item.href) ? "stroke-[2.5]" : ""}`}
+                aria-hidden="true"
+              />
               {"badge" in item && !!item.badge && item.badge > 0 && (
-                <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] font-bold text-white flex items-center justify-center" aria-label={`${item.badge}件の未読`}>
+                <span
+                  className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] font-bold text-white flex items-center justify-center"
+                  aria-label={`${item.badge}件の未読`}
+                >
                   {item.badge > 9 ? "9+" : item.badge}
                 </span>
               )}

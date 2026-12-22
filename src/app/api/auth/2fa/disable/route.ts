@@ -1,21 +1,22 @@
-import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { verifyToken } from "@/lib/jwt";
-import { getSessionByToken } from "@/lib/session";
-import { parseDbDate } from "@/lib/utils/date";
-import { verifySecondFactor } from "@/lib/twoFactor";
-import { getDb, saveDb } from "@/lib/db";
-import { logAudit } from "@/lib/audit";
-import { checkRateLimit } from "@/lib/rateLimit";
 import bcrypt from "bcryptjs";
+import { NextRequest, NextResponse } from "next/server";
+
+import { logAudit } from "@/lib/audit";
+import { getDb, saveDb } from "@/lib/db";
+import { verifyToken } from "@/lib/jwt";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getUserByIdForAuth } from "@/lib/models/user";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { getSessionByToken } from "@/lib/session";
+import { verifySecondFactor } from "@/lib/twoFactor";
+import { parseDbDate } from "@/lib/utils/date";
 
 export async function POST(request: NextRequest) {
   try {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const refreshToken = request.cookies.get("refreshToken")?.value;
     if (!refreshToken) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -27,25 +28,29 @@ export async function POST(request: NextRequest) {
     }
 
     const session = await getSessionByToken(refreshToken);
-    if (!session || Number(session.user_id) !== Number(payload.userId) || parseDbDate(session.expires_at) < new Date()) {
+    if (
+      !session ||
+      Number(session.user_id) !== Number(payload.userId) ||
+      parseDbDate(session.expires_at) < new Date()
+    ) {
       return NextResponse.json({ error: "セッションが期限切れです" }, { status: 401 });
     }
 
-    const rateLimit = checkRateLimit(`2fa-disable:${payload.userId}`, { windowMs: 60 * 60 * 1000, maxRequests: 3 });
+    const rateLimit = checkRateLimit(`2fa-disable:${payload.userId}`, {
+      windowMs: 60 * 60 * 1000,
+      maxRequests: 3,
+    });
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "試行回数が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
     const { password, code } = await readJsonSafe(request);
-    
+
     if (!password) {
-      return NextResponse.json(
-        { error: "パスワードを入力してください" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "パスワードを入力してください" }, { status: 400 });
     }
 
     const user = await getUserByIdForAuth(payload.userId);
@@ -55,27 +60,23 @@ export async function POST(request: NextRequest) {
 
     const { addPepper, isPepperConfigured } = await import("@/lib/crypto");
     let isPasswordValid = false;
-    
+
     if (isPepperConfigured()) {
       isPasswordValid = await bcrypt.compare(addPepper(password), user.password);
     }
     if (!isPasswordValid) {
       isPasswordValid = await bcrypt.compare(password, user.password);
     }
-    
+
     if (!isPasswordValid) {
-      return NextResponse.json(
-        { error: "パスワードが正しくありません" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "パスワードが正しくありません" }, { status: 400 });
     }
 
     const db = await getDb();
 
-    const userResult = db.exec(
-      "SELECT totp_secret, totp_enabled FROM users WHERE id = ?",
-      [payload.userId]
-    );
+    const userResult = db.exec("SELECT totp_secret, totp_enabled FROM users WHERE id = ?", [
+      payload.userId,
+    ]);
 
     if (userResult.length === 0 || userResult[0].values.length === 0) {
       return NextResponse.json({ error: "ユーザーが見つかりません" }, { status: 404 });
@@ -84,25 +85,19 @@ export async function POST(request: NextRequest) {
     const totpEnabled = userResult[0].values[0][1] as number;
 
     if (!totpEnabled) {
-      return NextResponse.json(
-        { error: "2要素認証は有効ではありません" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "2要素認証は有効ではありません" }, { status: 400 });
     }
 
     if (!code || typeof code !== "string" || !code.trim()) {
       return NextResponse.json(
         { error: "認証コードまたはバックアップコードを入力してください" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     const isValid = await verifySecondFactor(payload.userId, code);
     if (!isValid) {
-      return NextResponse.json(
-        { error: "コードが正しくありません" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "コードが正しくありません" }, { status: 400 });
     }
 
     db.run(
@@ -114,7 +109,7 @@ export async function POST(request: NextRequest) {
         login_key_hash = NULL,
         login_key_issued_at = NULL
       WHERE id = ?`,
-      [payload.userId]
+      [payload.userId],
     );
     await saveDb();
 
@@ -130,9 +125,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("2FA disable error:", error);
-    return NextResponse.json(
-      { error: "2FAの無効化に失敗しました" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "2FAの無効化に失敗しました" }, { status: 500 });
   }
 }

@@ -1,22 +1,21 @@
-import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb } from "@/lib/db";
-import { verifyAccessToken, requireCSRF, getClientIp } from "@/lib/middleware/auth";
-import { attachEmailToUser } from "@/lib/models/user";
-import { isValidEmail } from "@/lib/sanitize";
-import { addPepper, isPepperConfigured, hashEmail } from "@/lib/crypto";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { sendVerificationEmail, isMailConfigured } from "@/lib/email";
-import { getSiteBaseUrl } from "@/lib/siteUrl";
-import { logAudit } from "@/lib/audit";
-import bcrypt from "bcryptjs";
 import crypto from "crypto";
+
+import bcrypt from "bcryptjs";
+import { NextRequest, NextResponse } from "next/server";
+
+import { logAudit } from "@/lib/audit";
+import { addPepper, isPepperConfigured, hashEmail } from "@/lib/crypto";
+import { getDb, saveDb } from "@/lib/db";
+import { sendVerificationEmail, isMailConfigured } from "@/lib/email";
+import { verifyAccessToken, requireCSRF, getClientIp } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { attachEmailToUser } from "@/lib/models/user";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { isValidEmail } from "@/lib/sanitize";
+import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -32,7 +31,10 @@ export async function POST(
       return NextResponse.json({ error: "不正なユーザーIDです" }, { status: 400 });
     }
     if (authUser.userId !== userId) {
-      return NextResponse.json({ error: "他のユーザーとして操作することはできません" }, { status: 403 });
+      return NextResponse.json(
+        { error: "他のユーザーとして操作することはできません" },
+        { status: 403 },
+      );
     }
 
     const rateLimit = checkRateLimit(`email-attach:${userId}`, {
@@ -42,7 +44,7 @@ export async function POST(
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "変更の上限に達しました。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -55,7 +57,10 @@ export async function POST(
     }
     const email = rawEmail.trim().toLowerCase();
     if (!isValidEmail(email)) {
-      return NextResponse.json({ error: "メールアドレスの形式が正しくありません" }, { status: 400 });
+      return NextResponse.json(
+        { error: "メールアドレスの形式が正しくありません" },
+        { status: 400 },
+      );
     }
 
     const db = await getDb();
@@ -88,8 +93,11 @@ export async function POST(
     });
     if (!mailRateLimit.allowed) {
       return NextResponse.json(
-        { error: "このメールアドレスへの送信回数が上限に達しました。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        {
+          error:
+            "このメールアドレスへの送信回数が上限に達しました。しばらく待ってから再試行してください。",
+        },
+        { status: 429 },
       );
     }
 
@@ -103,7 +111,10 @@ export async function POST(
     }
 
     const verificationToken = crypto.randomBytes(32).toString("hex");
-    db.run("UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?", [hashOpaqueToken(verificationToken), userId]);
+    db.run(
+      "UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?",
+      [hashOpaqueToken(verificationToken), userId],
+    );
     await saveDb();
 
     const baseUrl = getSiteBaseUrl(request);

@@ -1,24 +1,26 @@
-import fs from 'fs';
-import path from 'path';
+import fs from "fs";
+import path from "path";
 
-const PENDING_RESTORE_MARKER = path.join(process.cwd(), 'data', 'backups', '.pending-restore');
+const PENDING_RESTORE_MARKER = path.join(process.cwd(), "data", "backups", ".pending-restore");
 
 export function getPendingRestoreFileName(): string | null {
   try {
-    const v = fs.readFileSync(PENDING_RESTORE_MARKER, 'utf8').trim();
-    return /^[A-Za-z0-9._-]+$/.test(v) && v.endsWith('.db') ? v : null;
+    const v = fs.readFileSync(PENDING_RESTORE_MARKER, "utf8").trim();
+    return /^[A-Za-z0-9._-]+$/.test(v) && v.endsWith(".db") ? v : null;
   } catch {
     return null;
   }
 }
 
 export function clearPendingRestore(): void {
-  try { fs.unlinkSync(PENDING_RESTORE_MARKER); } catch {}
+  try {
+    fs.unlinkSync(PENDING_RESTORE_MARKER);
+  } catch {}
 }
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const BACKUP_DIR = path.join(DATA_DIR, 'backups');
-const DB_FILE = path.join(DATA_DIR, 'app.db');
+const DATA_DIR = path.join(process.cwd(), "data");
+const BACKUP_DIR = path.join(DATA_DIR, "backups");
+const DB_FILE = path.join(DATA_DIR, "app.db");
 const MAX_BACKUPS = 10;
 
 function ensureBackupDir() {
@@ -29,17 +31,18 @@ function ensureBackupDir() {
 
 function getBackupFileName(): string {
   const now = new Date();
-  const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const timestamp = now.toISOString().replace(/[:.]/g, "-").slice(0, 19);
   return `app_${timestamp}.db`;
 }
 
 function cleanOldBackups() {
-  const files = fs.readdirSync(BACKUP_DIR)
-    .filter(f => f.startsWith('app_') && f.endsWith('.db'))
-    .map(f => ({
+  const files = fs
+    .readdirSync(BACKUP_DIR)
+    .filter((f) => f.startsWith("app_") && f.endsWith(".db"))
+    .map((f) => ({
       name: f,
       path: path.join(BACKUP_DIR, f),
-      time: fs.statSync(path.join(BACKUP_DIR, f)).mtime.getTime()
+      time: fs.statSync(path.join(BACKUP_DIR, f)).mtime.getTime(),
     }))
     .sort((a, b) => b.time - a.time);
 
@@ -55,22 +58,22 @@ function cleanOldBackups() {
 export function createBackup(): { success: boolean; fileName?: string; error?: string } {
   try {
     if (!fs.existsSync(DB_FILE)) {
-      return { success: false, error: 'Database file not found' };
+      return { success: false, error: "Database file not found" };
     }
 
     ensureBackupDir();
-    
+
     const backupFileName = getBackupFileName();
     const backupPath = path.join(BACKUP_DIR, backupFileName);
-    
+
     fs.copyFileSync(DB_FILE, backupPath);
     console.log(`[Backup] Created: ${backupFileName}`);
-    
+
     cleanOldBackups();
-    
+
     return { success: true, fileName: backupFileName };
   } catch (error) {
-    console.error('[Backup] Error:', error);
+    console.error("[Backup] Error:", error);
     return { success: false, error: String(error) };
   }
 }

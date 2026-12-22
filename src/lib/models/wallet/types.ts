@@ -28,7 +28,7 @@ export interface Bet {
   amount: number;
   target_likes: number;
   multiplier: number;
-  status: 'active' | 'won' | 'lost' | 'expired';
+  status: "active" | "won" | "lost" | "expired";
   payout: number;
   expires_at: string;
   settled_at: string | null;

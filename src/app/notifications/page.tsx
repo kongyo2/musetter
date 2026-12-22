@@ -1,14 +1,28 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { useRouter } from "next/navigation";
-import { Heart, Repeat2, MessageCircle, UserPlus, AtSign, Coins, Quote, Gift, Mail, Trophy, BarChart3, ArrowRightLeft } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
+import {
+  Heart,
+  Repeat2,
+  MessageCircle,
+  UserPlus,
+  AtSign,
+  Coins,
+  Quote,
+  Gift,
+  Mail,
+  Trophy,
+  BarChart3,
+  ArrowRightLeft,
+} from "lucide-react";
 import Link from "next/link";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef, useCallback } from "react";
+
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { MobileNav } from "@/components/layout/MobileNav";
-import { formatDistanceToNow } from "date-fns";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { useI18n } from "@/lib/context/I18nContext";
 import type { MessageKey } from "@/lib/i18n";
 import { DATE_FNS_LOCALES } from "@/lib/i18n/dateFns";
@@ -67,53 +81,60 @@ export default function NotificationsPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
-  const fetchNotificationsRef = useRef<((userId: string, pageNum: number, append?: boolean) => Promise<void>) | null>(null);
+  const fetchNotificationsRef = useRef<
+    ((userId: string, pageNum: number, append?: boolean) => Promise<void>) | null
+  >(null);
 
-  const fetchNotifications = useCallback(async (userId: string, pageNum: number, append = false) => {
-    if (pageNum === 1) {
-      setLoading(true);
-    } else {
-      setLoadingMore(true);
-    }
-
-    try {
-      const res = await fetch(`/api/ai/notifications?limit=${ITEMS_PER_PAGE}&offset=${(pageNum - 1) * ITEMS_PER_PAGE}`);
-      
-      if (res.ok) {
-        const data = await res.json();
-        const notificationList = Array.isArray(data?.notifications) ? data.notifications : [];
-        if (append) {
-          setNotifications((prev) => [...prev, ...notificationList]);
-        } else {
-          setNotifications(notificationList);
-        }
-        setHasMore(notificationList.length === ITEMS_PER_PAGE);
-        
-        if (pageNum === 1 && notificationList.length > 0) {
-          fetch("/api/ai/notifications", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ all: true }),
-          });
-        }
-      } else if (res.status === 401 || res.status === 403) {
-        console.error("Authentication error:", res.status);
-        if (pageNum === 1) {
-          setTimeout(() => {
-            const newToken = localStorage.getItem("accessToken");
-            if (newToken) {
-              fetchNotificationsRef.current?.(userId, 1);
-            }
-          }, 1000);
-        }
+  const fetchNotifications = useCallback(
+    async (userId: string, pageNum: number, append = false) => {
+      if (pageNum === 1) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
       }
-    } catch (error) {
-      console.error("Failed to fetch notifications:", error);
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  }, []);
+
+      try {
+        const res = await fetch(
+          `/api/ai/notifications?limit=${ITEMS_PER_PAGE}&offset=${(pageNum - 1) * ITEMS_PER_PAGE}`,
+        );
+
+        if (res.ok) {
+          const data = await res.json();
+          const notificationList = Array.isArray(data?.notifications) ? data.notifications : [];
+          if (append) {
+            setNotifications((prev) => [...prev, ...notificationList]);
+          } else {
+            setNotifications(notificationList);
+          }
+          setHasMore(notificationList.length === ITEMS_PER_PAGE);
+
+          if (pageNum === 1 && notificationList.length > 0) {
+            fetch("/api/ai/notifications", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ all: true }),
+            });
+          }
+        } else if (res.status === 401 || res.status === 403) {
+          console.error("Authentication error:", res.status);
+          if (pageNum === 1) {
+            setTimeout(() => {
+              const newToken = localStorage.getItem("accessToken");
+              if (newToken) {
+                fetchNotificationsRef.current?.(userId, 1);
+              }
+            }, 1000);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to fetch notifications:", error);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     fetchNotificationsRef.current = fetchNotifications;
@@ -134,10 +155,8 @@ export default function NotificationsPage() {
         router.replace("/login");
       }
     };
-    
-    checkAuth();
-    
 
+    checkAuth();
   }, [fetchNotifications, router]);
 
   useEffect(() => {
@@ -153,7 +172,7 @@ export default function NotificationsPage() {
           fetchNotifications(currentUserId, nextPage, true);
         }
       },
-      { threshold: 0.1 }
+      { threshold: 0.1 },
     );
 
     if (loadMoreRef.current) {
@@ -230,23 +249,30 @@ export default function NotificationsPage() {
       case "comment_retweet":
         return t("notifications.repostedComment");
       case "handle_sale": {
-        const d = typeof notification.data === "object" && notification.data ? notification.data : {};
-        return t("notifications.boughtHandle", { handle: String(d.handle ?? ""), amount: formatNumber(Number(d.received ?? 0)) });
+        const d =
+          typeof notification.data === "object" && notification.data ? notification.data : {};
+        return t("notifications.boughtHandle", {
+          handle: String(d.handle ?? ""),
+          amount: formatNumber(Number(d.received ?? 0)),
+        });
       }
       case "transfer": {
-        const d = typeof notification.data === "object" && notification.data ? notification.data : {};
+        const d =
+          typeof notification.data === "object" && notification.data ? notification.data : {};
         return t("notifications.receivedTransfer", { amount: formatNumber(Number(d.amount ?? 0)) });
       }
       case "dm":
         return t("notifications.dmReceived");
       case "bet_result": {
-        const d = typeof notification.data === "object" && notification.data ? notification.data : {};
+        const d =
+          typeof notification.data === "object" && notification.data ? notification.data : {};
         return d.status === "won"
           ? t("notifications.betWon", { amount: formatNumber(Number(d.payout ?? 0)) })
           : t("notifications.betLost");
       }
       case "poll_ended": {
-        const d = typeof notification.data === "object" && notification.data ? notification.data : {};
+        const d =
+          typeof notification.data === "object" && notification.data ? notification.data : {};
         return t("notifications.pollEnded", { count: formatNumber(Number(d.total_votes ?? 0)) });
       }
       default:
@@ -256,7 +282,13 @@ export default function NotificationsPage() {
 
   const getNotificationHref = (notification: Notification) => {
     if (notification.type === "dm") return "/messages";
-    if ((notification.type === "comment" || notification.type === "reply" || notification.type === "comment_like" || notification.type === "comment_retweet") && notification.comment_id) {
+    if (
+      (notification.type === "comment" ||
+        notification.type === "reply" ||
+        notification.type === "comment_like" ||
+        notification.type === "comment_retweet") &&
+      notification.comment_id
+    ) {
       return `/comment/${notification.comment_id}`;
     }
     if (notification.post_id) return `/post/${notification.post_id}`;
@@ -264,7 +296,8 @@ export default function NotificationsPage() {
   };
   const filteredNotifications = notifications.filter((n) => {
     if (activeTab === "all") return true;
-    if (activeTab === "mentions") return n.type === "mention" || n.type === "comment" || n.type === "reply";
+    if (activeTab === "mentions")
+      return n.type === "mention" || n.type === "comment" || n.type === "reply";
     if (activeTab === "likes") return n.type === "like";
     if (activeTab === "retweets") return n.type === "retweet";
     if (activeTab === "follows") return n.type === "follow";
@@ -293,8 +326,7 @@ export default function NotificationsPage() {
       <Sidebar />
 
       <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-14 md:pb-0">
-        <MobileHeader title={t("notifications.title")}>
-        </MobileHeader>
+        <MobileHeader title={t("notifications.title")}></MobileHeader>
         <div className="sticky top-0 md:top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="hidden md:flex items-center justify-between px-4 py-3">
             <h1 className="text-xl font-bold">{t("notifications.title")}</h1>
@@ -322,9 +354,7 @@ export default function NotificationsPage() {
           {loading ? (
             Array.from({ length: 5 }).map((_, i) => <NotificationSkeleton key={i} />)
           ) : filteredNotifications.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground">
-              {t("notifications.empty")}
-            </div>
+            <div className="p-8 text-center text-muted-foreground">{t("notifications.empty")}</div>
           ) : (
             <>
               {filteredNotifications.map((notification) => (
@@ -335,9 +365,7 @@ export default function NotificationsPage() {
                     notification.is_read === 0 ? "bg-primary/5" : ""
                   }`}
                 >
-                  <div className="flex-shrink-0 pt-1">
-                    {getNotificationIcon(notification.type)}
-                  </div>
+                  <div className="flex-shrink-0 pt-1">{getNotificationIcon(notification.type)}</div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <img

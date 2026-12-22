@@ -1,40 +1,45 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
+
+import { getDb, saveDb } from "@/lib/db";
+import { acquireKeyedLock } from "@/lib/locks";
+import { requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb } from '@/lib/db';
-import { requireSelf } from '@/lib/middleware/selfAuth';
-import { requireCSRF } from '@/lib/middleware/auth';
-import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
-import { checkRateLimit } from '@/lib/rateLimit';
-import { acquireKeyedLock } from '@/lib/locks';
-import { listLimit } from '@/lib/models/shop';
+import { requireSelf } from "@/lib/middleware/selfAuth";
+import { listLimit } from "@/lib/models/shop";
+import { getViewerId, getBlockRelatedUserIds } from "@/lib/privacy";
 import { parseBoundedInt } from "@/lib/queryParams";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const rawUserId = searchParams.get('userId');
-    const parsedUserId = rawUserId !== null && /^[0-9]+$/.test(rawUserId) ? parseInt(rawUserId, 10) : NaN;
+    const rawUserId = searchParams.get("userId");
+    const parsedUserId =
+      rawUserId !== null && /^[0-9]+$/.test(rawUserId) ? parseInt(rawUserId, 10) : NaN;
     const userId = Number.isInteger(parsedUserId) && parsedUserId > 0 ? String(parsedUserId) : null;
-    const type = searchParams.get('type') || 'own';
+    const type = searchParams.get("type") || "own";
 
     const db = await getDb();
 
-    if (type === 'discover') {
+    if (type === "discover") {
       const viewerId = await getViewerId(request);
       const blockedUserIds = viewerId ? await getBlockRelatedUserIds(viewerId) : [];
-      const conditions = ['l.is_private = 0', 'COALESCE(u.is_suspended, 0) = 0'];
+      const conditions = ["l.is_private = 0", "COALESCE(u.is_suspended, 0) = 0"];
       const params: number[] = [];
       if (userId) {
-        conditions.push('l.user_id != ?');
+        conditions.push("l.user_id != ?");
         params.push(parseInt(userId));
       }
-      conditions.push('(COALESCE(u.is_private, 0) = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id))');
+      conditions.push(
+        "(COALESCE(u.is_private, 0) = 0 OR u.id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = u.id))",
+      );
       params.push(viewerId ?? -1, viewerId ?? -1);
       if (blockedUserIds.length > 0) {
-        conditions.push(`l.user_id NOT IN (${blockedUserIds.map(() => '?').join(',')})`);
+        conditions.push(`l.user_id NOT IN (${blockedUserIds.map(() => "?").join(",")})`);
         params.push(...blockedUserIds);
       }
-      const result = db.exec(`
+      const result = db.exec(
+        `
         SELECT 
           l.id, l.name, l.description, l.is_private, l.user_id, l.created_at,
           u.username, u.display_name, u.avatar_url,
@@ -42,12 +47,16 @@ export async function GET(request: NextRequest) {
           (SELECT COUNT(*) FROM list_followers WHERE list_id = l.id) as follower_count
         FROM lists l
         JOIN users u ON l.user_id = u.id
-        WHERE ${conditions.join(' AND ')}
+        WHERE ${conditions.join(" AND ")}
         ORDER BY follower_count DESC, l.created_at DESC, l.id DESC
         LIMIT ? OFFSET ?
-      `, [...params,
-          parseBoundedInt(searchParams.get('limit'), 10, 1, 100),
-          parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000)]);
+      `,
+        [
+          ...params,
+          parseBoundedInt(searchParams.get("limit"), 10, 1, 100),
+          parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000),
+        ],
+      );
 
       if (result.length === 0) return NextResponse.json([]);
 
@@ -69,11 +78,15 @@ export async function GET(request: NextRequest) {
     }
 
     if (!userId) {
-      return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+      return NextResponse.json({ error: "userId is required" }, { status: 400 });
     }
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
-    const result = db.exec(`
+    const result = db.exec(
+      `
       SELECT 
         l.id, l.name, l.description, l.is_private, l.user_id, l.created_at,
         u.username, u.display_name, u.avatar_url,
@@ -84,9 +97,14 @@ export async function GET(request: NextRequest) {
       WHERE l.user_id = ?
       ORDER BY is_pinned DESC, l.created_at DESC, l.id DESC
       LIMIT ? OFFSET ?
-    `, [parseInt(userId), parseInt(userId),
-        parseBoundedInt(searchParams.get('limit'), 1000, 1, 1000),
-        parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000)]);
+    `,
+      [
+        parseInt(userId),
+        parseInt(userId),
+        parseBoundedInt(searchParams.get("limit"), 1000, 1, 1000),
+        parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000),
+      ],
+    );
 
     if (result.length === 0) return NextResponse.json([]);
 
@@ -106,8 +124,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(lists);
   } catch (error) {
-    console.error('Get lists error:', error);
-    return NextResponse.json({ error: 'Failed to get lists' }, { status: 500 });
+    console.error("Get lists error:", error);
+    return NextResponse.json({ error: "Failed to get lists" }, { status: 500 });
   }
 }
 
@@ -126,44 +144,52 @@ export async function POST(request: NextRequest) {
 
     const userId = authUser.userId;
 
-    const rateLimit = checkRateLimit(`list-create:${userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
+    const rateLimit = checkRateLimit(`list-create:${userId}`, {
+      windowMs: 60 * 1000,
+      maxRequests: 10,
+    });
     if (!rateLimit.allowed) {
       return NextResponse.json(
-        { error: 'リストの作成が多すぎます。しばらく待ってから再試行してください。' },
-        { status: 429, headers: { 'Retry-After': String(Math.max(1, rateLimit.retryAfter ?? 60)) } }
+        { error: "リストの作成が多すぎます。しばらく待ってから再試行してください。" },
+        {
+          status: 429,
+          headers: { "Retry-After": String(Math.max(1, rateLimit.retryAfter ?? 60)) },
+        },
       );
     }
 
-    if (typeof name !== 'string' || name.trim().length === 0) {
-      return NextResponse.json({ error: 'name is required' }, { status: 400 });
+    if (typeof name !== "string" || name.trim().length === 0) {
+      return NextResponse.json({ error: "name is required" }, { status: 400 });
     }
-    if (description !== undefined && description !== null && typeof description !== 'string') {
-      return NextResponse.json({ error: 'Invalid description' }, { status: 400 });
+    if (description !== undefined && description !== null && typeof description !== "string") {
+      return NextResponse.json({ error: "Invalid description" }, { status: 400 });
     }
-    if (isPrivate !== undefined && typeof isPrivate !== 'boolean') {
-      return NextResponse.json({ error: 'Invalid isPrivate' }, { status: 400 });
+    if (isPrivate !== undefined && typeof isPrivate !== "boolean") {
+      return NextResponse.json({ error: "Invalid isPrivate" }, { status: 400 });
     }
 
     const db = await getDb();
 
     const releaseLock = await acquireKeyedLock(`list-create:${userId}`);
     try {
-      const countResult = db.exec('SELECT COUNT(*) FROM lists WHERE user_id = ?', [userId]);
+      const countResult = db.exec("SELECT COUNT(*) FROM lists WHERE user_id = ?", [userId]);
       const listCount = Number(countResult[0]?.values[0]?.[0] ?? 0);
       const maxLists = listLimit(db, Number(userId));
       if (listCount >= maxLists) {
         return NextResponse.json(
           { error: `リストは${maxLists}件まで作成できます。不要なリストを削除してください。` },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
-      db.run(
-        'INSERT INTO lists (user_id, name, description, is_private) VALUES (?, ?, ?, ?)',
-        [userId, name.trim().slice(0, 25), description?.slice(0, 100) || null, isPrivate ? 1 : 0]
-      );
+      db.run("INSERT INTO lists (user_id, name, description, is_private) VALUES (?, ?, ?, ?)", [
+        userId,
+        name.trim().slice(0, 25),
+        description?.slice(0, 100) || null,
+        isPrivate ? 1 : 0,
+      ]);
 
-      const result = db.exec('SELECT last_insert_rowid()');
+      const result = db.exec("SELECT last_insert_rowid()");
       const listId = result[0]?.values[0]?.[0];
 
       await saveDb();
@@ -173,7 +199,7 @@ export async function POST(request: NextRequest) {
       releaseLock();
     }
   } catch (error) {
-    console.error('Create list error:', error);
-    return NextResponse.json({ error: 'Failed to create list' }, { status: 500 });
+    console.error("Create list error:", error);
+    return NextResponse.json({ error: "Failed to create list" }, { status: 500 });
   }
 }

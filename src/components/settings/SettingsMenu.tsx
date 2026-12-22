@@ -1,16 +1,21 @@
 "use client";
 
-import { useState } from "react";
 import { Search, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+
 import { useI18n } from "@/lib/context/I18nContext";
 import type { MessageKey } from "@/lib/i18n";
 
 const settingsMenu = [
   { id: "account", labelKey: "settings.account" as MessageKey, href: "/settings" },
   { id: "privacy", labelKey: "settings.privacySafety" as MessageKey, href: "/settings/privacy" },
-  { id: "notifications", labelKey: "settings.notifications" as MessageKey, href: "/settings/notifications" },
+  {
+    id: "notifications",
+    labelKey: "settings.notifications" as MessageKey,
+    href: "/settings/notifications",
+  },
   { id: "scheduled", labelKey: "settings.scheduled" as MessageKey, href: "/settings/scheduled" },
   { id: "drafts", labelKey: "settings.drafts" as MessageKey, href: "/settings/drafts" },
   { id: "analytics", labelKey: "settings.analytics" as MessageKey, href: "/settings/analytics" },
@@ -24,7 +29,7 @@ export function SettingsMenu() {
   const getActiveMenu = () => {
     if (pathname === "/settings") return "account";
     const menu = settingsMenu.find(
-      (item) => item.href !== "/settings" && pathname.startsWith(item.href)
+      (item) => item.href !== "/settings" && pathname.startsWith(item.href),
     );
     return menu?.id || "account";
   };

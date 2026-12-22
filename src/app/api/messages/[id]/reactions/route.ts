@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
-import { requireSelf } from "@/lib/middleware/selfAuth";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
+import { getDb, saveDb } from "@/lib/db";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { requireSelf } from "@/lib/middleware/selfAuth";
+import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
 const MAX_EMOJI_LENGTH = 32;
 const FORBIDDEN_EMOJI_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -17,11 +17,7 @@ function normalizeEmoji(value: unknown): string | null {
   return trimmed;
 }
 
-
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const messageId = parseStrictId(id);
@@ -38,7 +34,7 @@ export async function GET(
     const db = await getDb();
     const membership = db.exec(
       `SELECT 1 FROM messages m JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id WHERE m.id = ? AND cp.user_id = ? LIMIT 1`,
-      [messageId, authUser.userId]
+      [messageId, authUser.userId],
     );
     if (membership.length === 0 || membership[0].values.length === 0) {
       return NextResponse.json({ error: "Message not found" }, { status: 404 });
@@ -54,7 +50,7 @@ export async function GET(
        WHERE r.message_id = ?
        ORDER BY r.created_at ASC, r.id ASC
        LIMIT ? OFFSET ?`,
-      [messageId, reactionLimit, reactionOffset]
+      [messageId, reactionLimit, reactionOffset],
     );
 
     if (result.length === 0) {
@@ -71,7 +67,8 @@ export async function GET(
       avatar_url: row[6] as string | null,
     }));
 
-    const grouped: Record<string, { emoji: string; count: number; users: typeof reactions }> = Object.create(null);
+    const grouped: Record<string, { emoji: string; count: number; users: typeof reactions }> =
+      Object.create(null);
     reactions.forEach((r) => {
       if (!grouped[r.emoji]) {
         grouped[r.emoji] = { emoji: r.emoji, count: 0, users: [] };
@@ -87,10 +84,7 @@ export async function GET(
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -105,7 +99,10 @@ export async function POST(
     const body = await readJsonSafe(request);
     const { userId } = body;
     const emoji = normalizeEmoji(body.emoji);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId and emoji are required" }, { status: 400 });
@@ -118,7 +115,7 @@ export async function POST(
 
     const msg = db.exec(
       `SELECT 1 FROM messages m JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id WHERE m.id = ? AND cp.user_id = ? LIMIT 1`,
-      [messageId, Number(userId)]
+      [messageId, Number(userId)],
     );
     if (msg.length === 0 || msg[0].values.length === 0) {
       return NextResponse.json({ error: "Message not found" }, { status: 404 });
@@ -126,23 +123,25 @@ export async function POST(
 
     const existing = db.exec(
       "SELECT id FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
-      [messageId, Number(userId), emoji]
+      [messageId, Number(userId), emoji],
     );
     const alreadyReacted = existing.length > 0 && existing[0].values.length > 0;
 
     if (alreadyReacted) {
-      db.run(
-        "DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
-        [messageId, Number(userId), emoji]
-      );
+      db.run("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?", [
+        messageId,
+        Number(userId),
+        emoji,
+      ]);
       await saveDb();
       return NextResponse.json({ success: true, action: "removed" });
     }
 
-    db.run(
-      "INSERT INTO message_reactions (message_id, user_id, emoji) VALUES (?, ?, ?)",
-      [messageId, Number(userId), emoji]
-    );
+    db.run("INSERT INTO message_reactions (message_id, user_id, emoji) VALUES (?, ?, ?)", [
+      messageId,
+      Number(userId),
+      emoji,
+    ]);
     await saveDb();
     return NextResponse.json({ success: true, action: "added" });
   } catch (error) {
@@ -153,7 +152,7 @@ export async function POST(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const csrfError = requireCSRF(request);
@@ -169,7 +168,10 @@ export async function DELETE(
     const body = await readJsonSafe(request);
     const { userId } = body;
     const emoji = normalizeEmoji(body.emoji);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId and emoji are required" }, { status: 400 });
@@ -181,16 +183,17 @@ export async function DELETE(
     const db = await getDb();
     const membership = db.exec(
       `SELECT 1 FROM messages m JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id WHERE m.id = ? AND cp.user_id = ? LIMIT 1`,
-      [messageId, Number(userId)]
+      [messageId, Number(userId)],
     );
     if (membership.length === 0 || membership[0].values.length === 0) {
       return NextResponse.json({ error: "Message not found" }, { status: 404 });
     }
 
-    db.run(
-      "DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
-      [messageId, userId, emoji]
-    );
+    db.run("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?", [
+      messageId,
+      userId,
+      emoji,
+    ]);
     await saveDb();
 
     return NextResponse.json({ success: true });

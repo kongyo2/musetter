@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { X, ChevronLeft, ChevronRight, Film, ImageOff } from "lucide-react";
+import { useState } from "react";
+
 import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
 
 interface MediaDisplayProps {
@@ -46,11 +47,19 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
 
   if (!url) return null;
 
-  const urls = url.split(",").map(u => u.trim()).filter(u => u.length > 0);
+  const urls = url
+    .split(",")
+    .map((u) => u.trim())
+    .filter((u) => u.length > 0);
   if (urls.length === 0) return null;
-  
-  const processedUrls = urls.map(u => {
-    if (u.startsWith("/uploads/") || u.startsWith("/") || u.startsWith("data:") || u.startsWith("blob:")) {
+
+  const processedUrls = urls.map((u) => {
+    if (
+      u.startsWith("/uploads/") ||
+      u.startsWith("/") ||
+      u.startsWith("data:") ||
+      u.startsWith("blob:")
+    ) {
       return u;
     }
     return getProxiedImageUrl(u);
@@ -76,7 +85,10 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
     if (isStream(singleUrl)) {
       return (
         <div
-          className={"flex aspect-video w-full max-w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border bg-secondary/40 text-xs text-muted-foreground " + className}
+          className={
+            "flex aspect-video w-full max-w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border bg-secondary/40 text-xs text-muted-foreground " +
+            className
+          }
           onClick={(e) => e.stopPropagation()}
           role="img"
           aria-label="動画（この形式は再生できません）"
@@ -101,7 +113,10 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
     if (failedUrls[singleUrl]) {
       return (
         <div
-          className={"flex aspect-video w-full max-w-full items-center justify-center gap-2 rounded-2xl border border-border bg-secondary/40 text-xs text-muted-foreground " + className}
+          className={
+            "flex aspect-video w-full max-w-full items-center justify-center gap-2 rounded-2xl border border-border bg-secondary/40 text-xs text-muted-foreground " +
+            className
+          }
           onClick={(e) => e.stopPropagation()}
           role="img"
           aria-label="画像を読み込めませんでした"
@@ -142,7 +157,9 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
 
   return (
     <>
-      <div className={`grid gap-0.5 rounded-2xl overflow-hidden border border-border ${gridClass} ${className}`}>
+      <div
+        className={`grid gap-0.5 rounded-2xl overflow-hidden border border-border ${gridClass} ${className}`}
+      >
         {processedUrls.map((mediaUrl, index) => {
           if (isVideo(mediaUrl)) {
             return (
@@ -159,7 +176,10 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
             return (
               <div
                 key={index}
-                className={"flex aspect-video items-center justify-center gap-1 rounded-lg bg-secondary/40 text-[11px] text-muted-foreground " + (urls.length === 3 && index === 0 ? "row-span-2" : "")}
+                className={
+                  "flex aspect-video items-center justify-center gap-1 rounded-lg bg-secondary/40 text-[11px] text-muted-foreground " +
+                  (urls.length === 3 && index === 0 ? "row-span-2" : "")
+                }
                 role="img"
                 aria-label="動画（この形式は再生できません）"
               >
@@ -172,7 +192,10 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
             return (
               <div
                 key={index}
-                className={"flex aspect-video items-center justify-center gap-1 rounded-lg bg-secondary/40 text-[11px] text-muted-foreground " + (urls.length === 3 && index === 0 ? "row-span-2" : "")}
+                className={
+                  "flex aspect-video items-center justify-center gap-1 rounded-lg bg-secondary/40 text-[11px] text-muted-foreground " +
+                  (urls.length === 3 && index === 0 ? "row-span-2" : "")
+                }
                 role="img"
                 aria-label="画像を読み込めませんでした"
               >
@@ -189,11 +212,17 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
               alt={alts[index] || `投稿画像 ${index + 1}`}
               loading="lazy"
               className={`w-full object-cover cursor-pointer hover:opacity-90 transition-opacity ${
-                processedUrls.length === 1 ? "max-h-96" : 
-                processedUrls.length === 2 ? "h-48" : 
-                processedUrls.length === 3 && index === 0 ? "row-span-2 h-full" : 
-                processedUrls.length === 3 ? "h-24" :
-                processedUrls.length > 4 ? "aspect-square" : "h-36"
+                processedUrls.length === 1
+                  ? "max-h-96"
+                  : processedUrls.length === 2
+                    ? "h-48"
+                    : processedUrls.length === 3 && index === 0
+                      ? "row-span-2 h-full"
+                      : processedUrls.length === 3
+                        ? "h-24"
+                        : processedUrls.length > 4
+                          ? "aspect-square"
+                          : "h-36"
               }`}
               onClick={(e) => {
                 e.stopPropagation();

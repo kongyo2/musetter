@@ -1,11 +1,19 @@
 import type { MetadataRoute } from "next";
+
 import { getDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-const BASE_URL = (process.env.NEXT_PUBLIC_BASE_URL || "https://musetter.hikamers.app").replace(/\/$/, "");
+const BASE_URL = (process.env.NEXT_PUBLIC_BASE_URL || "https://musetter.hikamers.app").replace(
+  /\/$/,
+  "",
+);
 
-const PATHS: Array<{ path: string; priority: number; changeFrequency: "daily" | "weekly" | "monthly" }> = [
+const PATHS: Array<{
+  path: string;
+  priority: number;
+  changeFrequency: "daily" | "weekly" | "monthly";
+}> = [
   { path: "/", priority: 1.0, changeFrequency: "daily" },
   { path: "/explore", priority: 0.9, changeFrequency: "daily" },
   { path: "/explore/tabs/trending", priority: 0.8, changeFrequency: "daily" },
@@ -41,7 +49,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const users = db.exec(
       `SELECT username, created_at FROM users
        WHERE COALESCE(is_private, 0) = 0 AND COALESCE(is_suspended, 0) = 0
-       ORDER BY id DESC LIMIT 5000`
+       ORDER BY id DESC LIMIT 5000`,
     );
     for (const row of users[0]?.values ?? []) {
       if (typeof row[0] !== "string") continue;
@@ -58,7 +66,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
        JOIN users u ON p.user_id = u.id
        WHERE COALESCE(u.is_private, 0) = 0 AND COALESCE(u.is_suspended, 0) = 0
          AND (p.is_published = 1 OR p.is_published IS NULL)
-       ORDER BY p.id DESC LIMIT 10000`
+       ORDER BY p.id DESC LIMIT 10000`,
     );
     for (const row of posts[0]?.values ?? []) {
       entries.push({

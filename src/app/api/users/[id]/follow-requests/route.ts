@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import {
   sendFollowRequest,
@@ -8,16 +10,12 @@ import {
   isUserPrivate,
   followUser,
 } from "@/lib/models/follow";
-import { getUserById } from "@/lib/models/user";
 import { createNotification } from "@/lib/models/notification";
-import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
+import { getUserById } from "@/lib/models/user";
 import { parseStrictId } from "@/lib/queryParams";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -52,7 +50,7 @@ export async function GET(
               }
             : null,
         };
-      })
+      }),
     );
 
     return NextResponse.json(requestsWithUsers.filter((r) => r.user));
@@ -62,10 +60,7 @@ export async function GET(
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -86,14 +81,17 @@ export async function POST(
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
     const requesterId = authUser.userId;
 
     if (requesterId === targetUserId) {
-      return NextResponse.json({ error: "自分自身をフォローすることはできません" }, { status: 400 });
+      return NextResponse.json(
+        { error: "自分自身をフォローすることはできません" },
+        { status: 400 },
+      );
     }
 
     const targetUser = await getUserById(targetUserId);
@@ -106,7 +104,10 @@ export async function POST(
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
     if (await isBlockedBetween(requesterId, targetUserId)) {
-      return NextResponse.json({ error: "ブロック関係にあるためフォローできません" }, { status: 403 });
+      return NextResponse.json(
+        { error: "ブロック関係にあるためフォローできません" },
+        { status: 403 },
+      );
     }
 
     const isPrivate = await isUserPrivate(targetUserId);
@@ -126,10 +127,7 @@ export async function POST(
   }
 }
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -166,7 +164,7 @@ export async function PATCH(
       if (!approved) {
         return NextResponse.json(
           { error: "保留中のフォローリクエストが見つかりません" },
-          { status: 404 }
+          { status: 404 },
         );
       }
       await createNotification(requesterId, targetUserId, "follow");

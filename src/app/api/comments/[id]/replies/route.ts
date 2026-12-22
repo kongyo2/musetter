@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
+
+import { getDb, saveDb } from "@/lib/db";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb } from '@/lib/db';
-import { sanitizeContent, isValidPostContent } from '@/lib/sanitize';
-import { getMaxPostLength } from "@/lib/settings";
+import { createNotification } from "@/lib/models/notification";
 import { parseBoundedInt } from "@/lib/queryParams";
-import { createNotification } from '@/lib/models/notification';
+import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
+import { getMaxPostLength } from "@/lib/settings";
 
 function validateId(id: string): number | null {
   if (!/^[0-9]+$/.test(id)) return null;
@@ -13,44 +14,44 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
     const { searchParams } = new URL(request.url);
-    const replyLimit = parseBoundedInt(searchParams.get('limit'), 500, 1, 500);
-    const replyOffset = parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000);
+    const replyLimit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
+    const replyOffset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
     const db = await getDb();
-    const rootComment = db.exec('SELECT post_id, user_id FROM comments WHERE id = ?', [commentId]);
+    const rootComment = db.exec("SELECT post_id, user_id FROM comments WHERE id = ?", [commentId]);
     if (rootComment.length === 0 || rootComment[0].values.length === 0) {
-      return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+      return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     }
-    const { getPostVisibility, getViewerId, getBlockRelatedUserIds, canViewUserContent } = await import('@/lib/privacy');
+    const { getPostVisibility, getViewerId, getBlockRelatedUserIds, canViewUserContent } =
+      await import("@/lib/privacy");
     const viewerId = await getViewerId(request);
     const rootAuthorId = Number(rootComment[0].values[0][1]);
     if (!(await canViewUserContent(viewerId, rootAuthorId))) {
-      return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+      return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     }
     const rootVisibility = await getPostVisibility(request, Number(rootComment[0].values[0][0]));
     if (!rootVisibility.exists || !rootVisibility.visible) {
-      return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+      return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     }
 
     const viewerForFilter = viewerId ?? -1;
     const blockedUserIds = viewerId ? await getBlockRelatedUserIds(viewerId) : [];
-    const blockFilter = blockedUserIds.length > 0
-      ? `AND cr.user_id NOT IN (${blockedUserIds.map(() => '?').join(',')})`
-      : '';
+    const blockFilter =
+      blockedUserIds.length > 0
+        ? `AND cr.user_id NOT IN (${blockedUserIds.map(() => "?").join(",")})`
+        : "";
 
-    const result = db.exec(`
+    const result = db.exec(
+      `
       SELECT 
         cr.id,
         cr.content,
@@ -75,7 +76,17 @@ export async function GET(
         ${blockFilter}
       ORDER BY cr.created_at ASC, cr.id ASC
       LIMIT ? OFFSET ?
-    `, [commentId, viewerForFilter, viewerForFilter, viewerForFilter, ...blockedUserIds, replyLimit, replyOffset]);
+    `,
+      [
+        commentId,
+        viewerForFilter,
+        viewerForFilter,
+        viewerForFilter,
+        ...blockedUserIds,
+        replyLimit,
+        replyOffset,
+      ],
+    );
 
     if (result.length === 0) {
       return NextResponse.json([]);
@@ -93,37 +104,35 @@ export async function GET(
 
     return NextResponse.json(replies);
   } catch (error) {
-    console.error('Get comment replies error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Get comment replies error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
-    const { verifyAccessToken, requireCSRF } = await import('@/lib/middleware/auth');
-    const { checkRateLimit, rateLimitPresets } = await import('@/lib/rateLimit');
+    const { verifyAccessToken, requireCSRF } = await import("@/lib/middleware/auth");
+    const { checkRateLimit, rateLimitPresets } = await import("@/lib/rateLimit");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
+      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
     const rateLimit = checkRateLimit(`comment-reply:${authUser.userId}`, rateLimitPresets.post);
     if (!rateLimit.allowed) {
-      const retryAfter = rateLimit.retryAfter ?? Math.ceil((rateLimit.resetTime - Date.now()) / 1000);
+      const retryAfter =
+        rateLimit.retryAfter ?? Math.ceil((rateLimit.resetTime - Date.now()) / 1000);
       return NextResponse.json(
-        { error: '返信の送信が多すぎます。しばらく待ってから再試行してください。' },
-        { status: 429, headers: { 'Retry-After': String(Math.max(1, retryAfter)) } }
+        { error: "返信の送信が多すぎます。しばらく待ってから再試行してください。" },
+        { status: 429, headers: { "Retry-After": String(Math.max(1, retryAfter)) } },
       );
     }
 
@@ -137,42 +146,50 @@ export async function POST(
     }
     const userId = authUser.userId;
 
-    if (!content || typeof content !== 'string') {
-      return NextResponse.json({ error: 'Content is required' }, { status: 400 });
+    if (!content || typeof content !== "string") {
+      return NextResponse.json({ error: "Content is required" }, { status: 400 });
     }
 
     const sanitizedContent = sanitizeContent(content);
     const maxPostLength = await getMaxPostLength();
     if (!isValidPostContent(sanitizedContent, maxPostLength)) {
-      return NextResponse.json({ error: '本文は1〜' + maxPostLength + '文字である必要があります' }, { status: 400 });
+      return NextResponse.json(
+        { error: "本文は1〜" + maxPostLength + "文字である必要があります" },
+        { status: 400 },
+      );
     }
 
     const db = await getDb();
 
-    const commentCheck = db.exec('SELECT id, user_id, post_id FROM comments WHERE id = ?', [commentId]);
+    const commentCheck = db.exec("SELECT id, user_id, post_id FROM comments WHERE id = ?", [
+      commentId,
+    ]);
     if (commentCheck.length === 0 || commentCheck[0].values.length === 0) {
-      return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+      return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     }
     const commentOwnerId = Number(commentCheck[0].values[0][1]);
     const parentPostId = Number(commentCheck[0].values[0][2]);
 
-    db.run(
-      'INSERT INTO comment_replies (comment_id, user_id, content) VALUES (?, ?, ?)',
-      [commentId, userId, sanitizedContent]
-    );
+    db.run("INSERT INTO comment_replies (comment_id, user_id, content) VALUES (?, ?, ?)", [
+      commentId,
+      userId,
+      sanitizedContent,
+    ]);
 
-    const insertedRow = db.exec('SELECT last_insert_rowid()');
-    const insertedReplyId = insertedRow.length > 0 && insertedRow[0].values.length > 0
-      ? Number(insertedRow[0].values[0][0])
-      : 0;
+    const insertedRow = db.exec("SELECT last_insert_rowid()");
+    const insertedReplyId =
+      insertedRow.length > 0 && insertedRow[0].values.length > 0
+        ? Number(insertedRow[0].values[0][0])
+        : 0;
 
     await saveDb();
 
     if (!insertedReplyId) {
-      return NextResponse.json({ error: 'Failed to create reply' }, { status: 500 });
+      return NextResponse.json({ error: "Failed to create reply" }, { status: 500 });
     }
 
-    const result = db.exec(`
+    const result = db.exec(
+      `
       SELECT 
         cr.id,
         cr.content,
@@ -185,10 +202,12 @@ export async function POST(
       FROM comment_replies cr
       JOIN users u ON cr.user_id = u.id
       WHERE cr.id = ?
-    `, [insertedReplyId]);
+    `,
+      [insertedReplyId],
+    );
 
     if (result.length === 0 || result[0].values.length === 0) {
-      return NextResponse.json({ error: 'Failed to create reply' }, { status: 500 });
+      return NextResponse.json({ error: "Failed to create reply" }, { status: 500 });
     }
 
     const columns = result[0].columns;
@@ -199,71 +218,76 @@ export async function POST(
     });
 
     if (Number.isFinite(commentOwnerId) && commentOwnerId > 0) {
-      await createNotification(commentOwnerId, userId, 'reply', parentPostId, commentId);
+      await createNotification(commentOwnerId, userId, "reply", parentPostId, commentId);
     }
     {
-      const { notifyMentions } = await import('@/lib/models/notification');
+      const { notifyMentions } = await import("@/lib/models/notification");
       await notifyMentions(sanitizedContent, userId, parentPostId, commentId, [commentOwnerId]);
     }
 
     return NextResponse.json(reply, { status: 201 });
   } catch (error) {
-    console.error('Create comment reply error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Create comment reply error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { verifyAccessToken, requireCSRF } = await import('@/lib/middleware/auth');
+    const { verifyAccessToken, requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
 
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
+      return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
     const { searchParams } = new URL(request.url);
-    const replyId = validateId(searchParams.get('replyId') || '');
+    const replyId = validateId(searchParams.get("replyId") || "");
     if (!replyId) {
-      return NextResponse.json({ error: 'replyId is required' }, { status: 400 });
+      return NextResponse.json({ error: "replyId is required" }, { status: 400 });
     }
 
     const db = await getDb();
-    const found = db.exec('SELECT user_id, comment_id FROM comment_replies WHERE id = ?', [replyId]);
+    const found = db.exec("SELECT user_id, comment_id FROM comment_replies WHERE id = ?", [
+      replyId,
+    ]);
     if (found.length === 0 || found[0].values.length === 0) {
-      return NextResponse.json({ error: 'Reply not found' }, { status: 404 });
+      return NextResponse.json({ error: "Reply not found" }, { status: 404 });
     }
     if (Number(found[0].values[0][1]) !== commentId) {
-      return NextResponse.json({ error: 'Reply does not belong to this comment' }, { status: 400 });
+      return NextResponse.json({ error: "Reply does not belong to this comment" }, { status: 400 });
     }
 
     const ownerId = Number(found[0].values[0][0]);
     let isAdmin = false;
     if (ownerId !== authUser.userId) {
-      const adminRow = db.exec('SELECT is_admin FROM users WHERE id = ?', [authUser.userId]);
-      isAdmin = adminRow.length > 0 && adminRow[0].values.length > 0 && Number(adminRow[0].values[0][0]) === 1;
+      const adminRow = db.exec("SELECT is_admin FROM users WHERE id = ?", [authUser.userId]);
+      isAdmin =
+        adminRow.length > 0 &&
+        adminRow[0].values.length > 0 &&
+        Number(adminRow[0].values[0][0]) === 1;
       if (!isAdmin) {
-        return NextResponse.json({ error: 'この返信を削除する権限がありません' }, { status: 403 });
+        return NextResponse.json({ error: "この返信を削除する権限がありません" }, { status: 403 });
       }
     }
 
-    db.run('DELETE FROM comment_replies WHERE id = ?', [replyId]);
+    db.run("DELETE FROM comment_replies WHERE id = ?", [replyId]);
     await saveDb();
 
     return NextResponse.json({ success: true, id: replyId, deletedByAdmin: isAdmin });
   } catch (error) {
-    console.error('Delete comment reply error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Delete comment reply error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

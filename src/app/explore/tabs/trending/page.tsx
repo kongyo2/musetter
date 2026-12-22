@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+
 import { MobileHeader } from "@/components/layout/MobileHeader";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 
 const tabs = [
   { id: "for-you", label: "おすすめ", href: "/explore" },
@@ -87,9 +88,7 @@ export default function TrendingPage() {
             >
               <span
                 className={
-                  tab.id === "trending"
-                    ? "font-bold text-foreground"
-                    : "text-muted-foreground"
+                  tab.id === "trending" ? "font-bold text-foreground" : "text-muted-foreground"
                 }
               >
                 {tab.label}

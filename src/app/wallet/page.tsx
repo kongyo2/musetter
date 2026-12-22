@@ -1,21 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
-import { MobileNav } from "@/components/layout/MobileNav";
+import { useEffect, useState } from "react";
+
 import { MobileHeader } from "@/components/layout/MobileHeader";
-import {
-  WalletHeader, BalanceCard, WalletTabs, type WalletTab,
-  OverviewTab, HistoryTab, BetsTab, RankingTab, ShopContent, AdsContent,
-} from "./components";
+import { MobileNav } from "@/components/layout/MobileNav";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { useI18n } from "@/lib/context/I18nContext";
+
+import {
+  WalletHeader,
+  BalanceCard,
+  WalletTabs,
+  type WalletTab,
+  OverviewTab,
+  HistoryTab,
+  BetsTab,
+  RankingTab,
+  ShopContent,
+  AdsContent,
+} from "./components";
 
 export default function WalletPage() {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<WalletTab>("overview");
-  const [wallet, setWallet] = useState<{ balance: number; locked_balance?: number; total_earned: number; total_spent: number } | null>(null);
+  const [wallet, setWallet] = useState<{
+    balance: number;
+    locked_balance?: number;
+    total_earned: number;
+    total_spent: number;
+  } | null>(null);
   const [transactions, setTransactions] = useState([]);
   const [ranking, setRanking] = useState([]);
   const [bets, setBets] = useState([]);
@@ -25,19 +40,39 @@ export default function WalletPage() {
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    const allowed: WalletTab[] = ["overview", "shop", "ads", "history", "bets", "ranking", "transfer"];
+    const allowed: WalletTab[] = [
+      "overview",
+      "shop",
+      "ads",
+      "history",
+      "bets",
+      "ranking",
+      "transfer",
+    ];
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (t && (allowed as string[]).includes(t)) setActiveTab(t as WalletTab);
     (async () => {
       try {
         const res = await fetch("/api/ai/wallet?limit=100");
-        if (res.status === 401) { setError("needViewLogin"); return; }
-        if (!res.ok) { setError("loadFailed"); return; }
+        if (res.status === 401) {
+          setError("needViewLogin");
+          return;
+        }
+        if (!res.ok) {
+          setError("loadFailed");
+          return;
+        }
         const data = await res.json();
-        setWallet(data.wallet); setTransactions(data.transactions ?? []);
-        setRanking(data.ranking ?? []); setBets(data.bets ?? []);
+        setWallet(data.wallet);
+        setTransactions(data.transactions ?? []);
+        setRanking(data.ranking ?? []);
+        setBets(data.bets ?? []);
         setDailyBonusClaimed(!!data.daily_bonus_claimed);
-      } catch { setError("loadFailed"); } finally { setLoading(false); }
+      } catch {
+        setError("loadFailed");
+      } finally {
+        setLoading(false);
+      }
     })();
   }, []);
 
@@ -49,14 +84,23 @@ export default function WalletPage() {
         <WalletHeader />
         <p className="border-b border-border px-4 py-2 text-sm text-muted-foreground">
           {t("wallet.note")}
-          <Link href="/coins" className="ml-1 font-bold text-primary hover:underline">{t("nav.aboutCoins")}</Link>
+          <Link href="/coins" className="ml-1 font-bold text-primary hover:underline">
+            {t("nav.aboutCoins")}
+          </Link>
         </p>
         {loading ? (
           <p className="text-muted-foreground text-center py-8">{t("common.loading")}</p>
         ) : error ? (
           <div className="text-center py-8 space-y-3">
-            <p className="text-muted-foreground">{error === "needViewLogin" ? t("wallet.needViewLogin") : t("wallet.loadFailed")}</p>
-            <Link href="/login" className="inline-block rounded-full bg-primary px-4 py-2 font-bold text-primary-foreground">{t("wallet.viewLogin")}</Link>
+            <p className="text-muted-foreground">
+              {error === "needViewLogin" ? t("wallet.needViewLogin") : t("wallet.loadFailed")}
+            </p>
+            <Link
+              href="/login"
+              className="inline-block rounded-full bg-primary px-4 py-2 font-bold text-primary-foreground"
+            >
+              {t("wallet.viewLogin")}
+            </Link>
           </div>
         ) : (
           <>
@@ -70,7 +114,11 @@ export default function WalletPage() {
               />
             )}
             <WalletTabs activeTab={activeTab} onTabChange={setActiveTab} />
-            {activeTab === "shop" ? <ShopContent /> : activeTab === "ads" ? <AdsContent /> : (
+            {activeTab === "shop" ? (
+              <ShopContent />
+            ) : activeTab === "ads" ? (
+              <AdsContent />
+            ) : (
               <div className="p-4">
                 {activeTab === "overview" && <OverviewTab />}
                 {activeTab === "history" && <HistoryTab transactions={transactions} />}

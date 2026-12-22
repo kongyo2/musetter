@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
@@ -10,10 +11,7 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const commentId = validateId(id);
@@ -36,10 +34,10 @@ export async function GET(
     }
 
     const db = await getDb();
-    const result = db.exec(
-      "SELECT id FROM comment_dislikes WHERE comment_id = ? AND user_id = ?",
-      [commentId, userId]
-    );
+    const result = db.exec("SELECT id FROM comment_dislikes WHERE comment_id = ? AND user_id = ?", [
+      commentId,
+      userId,
+    ]);
 
     return NextResponse.json({ disliked: result.length > 0 && result[0].values.length > 0 });
   } catch (error) {
@@ -48,10 +46,7 @@ export async function GET(
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -64,11 +59,14 @@ export async function POST(
       return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
-    const rateLimit = checkRateLimit(`comment-dislike:${authUser.userId}`, rateLimitPresets.engagement);
+    const rateLimit = checkRateLimit(
+      `comment-dislike:${authUser.userId}`,
+      rateLimitPresets.engagement,
+    );
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "操作が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -99,7 +97,7 @@ export async function POST(
 
     const existing = db.exec(
       "SELECT id FROM comment_dislikes WHERE comment_id = ? AND user_id = ?",
-      [commentId, userId]
+      [commentId, userId],
     );
     if (existing.length > 0 && existing[0].values.length > 0) {
       return NextResponse.json({ success: true, disliked: true, already: true });
@@ -107,7 +105,7 @@ export async function POST(
 
     const likeExists = db.exec(
       "SELECT id FROM comment_likes WHERE comment_id = ? AND user_id = ?",
-      [commentId, userId]
+      [commentId, userId],
     );
     if (likeExists.length > 0 && likeExists[0].values.length > 0) {
       db.run("DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?", [commentId, userId]);
@@ -115,9 +113,9 @@ export async function POST(
     }
 
     {
-      const chk = db.exec('SELECT 1 FROM comments WHERE id = ? LIMIT 1', [commentId]);
+      const chk = db.exec("SELECT 1 FROM comments WHERE id = ? LIMIT 1", [commentId]);
       if (chk.length === 0 || chk[0].values.length === 0) {
-        return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+        return NextResponse.json({ error: "Comment not found" }, { status: 404 });
       }
     }
 
@@ -134,7 +132,7 @@ export async function POST(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const authUser = await verifyAccessToken(request);
@@ -161,10 +159,15 @@ export async function DELETE(
     const userId = authUser.userId;
     const db = await getDb();
 
-    db.run("DELETE FROM comment_dislikes WHERE comment_id = ? AND user_id = ?", [commentId, userId]);
+    db.run("DELETE FROM comment_dislikes WHERE comment_id = ? AND user_id = ?", [
+      commentId,
+      userId,
+    ]);
 
     if (db.getRowsModified() > 0) {
-      db.run("UPDATE comments SET dislikes_count = MAX(0, dislikes_count - 1) WHERE id = ?", [commentId]);
+      db.run("UPDATE comments SET dislikes_count = MAX(0, dislikes_count - 1) WHERE id = ?", [
+        commentId,
+      ]);
     }
 
     await saveDb();

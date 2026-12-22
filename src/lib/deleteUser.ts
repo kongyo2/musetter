@@ -22,11 +22,26 @@ export async function deleteUserCascade(userId: number): Promise<void> {
     [`DELETE FROM retweets WHERE post_id IN ${ownPosts} OR user_id = ?`, [uid, uid]],
     [`DELETE FROM bookmarks WHERE post_id IN ${ownPosts} OR user_id = ?`, [uid, uid]],
     [`DELETE FROM bets WHERE post_id IN ${ownPosts} OR user_id = ?`, [uid, uid]],
-    [`DELETE FROM comment_likes WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comment_dislikes WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comment_bookmarks WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comment_retweets WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
-    [`DELETE FROM comment_replies WHERE comment_id IN ${ownComments} OR user_id = ?`, [uid, uid, uid]],
+    [
+      `DELETE FROM comment_likes WHERE comment_id IN ${ownComments} OR user_id = ?`,
+      [uid, uid, uid],
+    ],
+    [
+      `DELETE FROM comment_dislikes WHERE comment_id IN ${ownComments} OR user_id = ?`,
+      [uid, uid, uid],
+    ],
+    [
+      `DELETE FROM comment_bookmarks WHERE comment_id IN ${ownComments} OR user_id = ?`,
+      [uid, uid, uid],
+    ],
+    [
+      `DELETE FROM comment_retweets WHERE comment_id IN ${ownComments} OR user_id = ?`,
+      [uid, uid, uid],
+    ],
+    [
+      `DELETE FROM comment_replies WHERE comment_id IN ${ownComments} OR user_id = ?`,
+      [uid, uid, uid],
+    ],
     [`DELETE FROM comments WHERE user_id = ? OR post_id IN ${ownPosts}`, [uid, uid]],
     ["DELETE FROM notifications WHERE user_id = ? OR actor_id = ?", [uid, uid]],
     ["DELETE FROM reports WHERE reporter_id = ? OR reported_user_id = ?", [uid, uid]],
@@ -39,10 +54,16 @@ export async function deleteUserCascade(userId: number): Promise<void> {
     [`DELETE FROM list_followers WHERE list_id IN ${ownLists} OR user_id = ?`, [uid, uid]],
     [`DELETE FROM list_pins WHERE list_id IN ${ownLists} OR user_id = ?`, [uid, uid]],
     ["DELETE FROM lists WHERE user_id = ?", [uid]],
-    ["DELETE FROM message_reactions WHERE user_id = ? OR message_id IN (SELECT id FROM messages WHERE sender_id = ?)", [uid, uid]],
+    [
+      "DELETE FROM message_reactions WHERE user_id = ? OR message_id IN (SELECT id FROM messages WHERE sender_id = ?)",
+      [uid, uid],
+    ],
     ["DELETE FROM messages WHERE sender_id = ?", [uid]],
     ["DELETE FROM conversation_participants WHERE user_id = ?", [uid]],
-    ["DELETE FROM conversations WHERE id NOT IN (SELECT conversation_id FROM conversation_participants)", []],
+    [
+      "DELETE FROM conversations WHERE id NOT IN (SELECT conversation_id FROM conversation_participants)",
+      [],
+    ],
     ["DELETE FROM shop_gifts WHERE sender_id = ? OR receiver_id = ?", [uid, uid]],
     ["DELETE FROM idempotency_keys WHERE user_id = ?", [uid]],
     ["DELETE FROM ad_clicks WHERE user_id = ?", [uid]],
@@ -76,8 +97,12 @@ export async function deleteUserCascade(userId: number): Promise<void> {
     ["DELETE FROM users WHERE id = ?", [uid]],
   ];
   for (const [sql, params] of statements) {
-    try { db.run(sql, params as never[]); } catch {}
+    try {
+      db.run(sql, params as never[]);
+    } catch {}
   }
   await saveDb();
-  try { await purgeUserUploads(db, uid, uploadUrls); } catch {}
+  try {
+    await purgeUserUploads(db, uid, uploadUrls);
+  } catch {}
 }

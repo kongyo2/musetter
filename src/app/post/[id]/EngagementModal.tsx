@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import { X, Heart, ThumbsDown, Eye, BadgeCheck } from "lucide-react";
 import Link from "next/link";
+import { useState, useEffect } from "react";
+
 import { parseDbDate } from "@/lib/utils/date";
 
 interface User {
@@ -26,7 +27,12 @@ interface EngagementModalProps {
   initialTab?: TabType;
 }
 
-export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" }: EngagementModalProps) {
+export function EngagementModal({
+  isOpen,
+  onClose,
+  postId,
+  initialTab = "likes",
+}: EngagementModalProps) {
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,7 +130,9 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
             type="button"
             onClick={() => setActiveTab("dislikes")}
             className={`flex-1 py-3 text-center font-medium transition-colors relative ${
-              activeTab === "dislikes" ? "text-primary" : "text-muted-foreground hover:bg-secondary/50"
+              activeTab === "dislikes"
+                ? "text-primary"
+                : "text-muted-foreground hover:bg-secondary/50"
             }`}
           >
             <div className="flex items-center justify-center gap-1">

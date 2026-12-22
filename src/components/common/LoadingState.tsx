@@ -1,7 +1,7 @@
 "use client";
 
-import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 
 interface LoadingStateProps {
   message?: string;

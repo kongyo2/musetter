@@ -6,9 +6,12 @@ export function sanitizeContent(content: string): string {
     .replace(/on\w+\s*=\s*["'][^"']*["']/gi, "")
     .replace(/javascript:/gi, "")
     .replace(/data:(?!image\/)[^;]+;/gi, "")
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, "")
+    .replace(
+      /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g,
+      "",
+    )
     .trim();
-  
+
   return sanitized;
 }
 
@@ -21,7 +24,8 @@ export function isValidEmail(email: string): boolean {
   return emailRegex.test(email) && email.length <= 254;
 }
 
-const DISPLAY_NAME_FORBIDDEN = /[\u0000-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
+const DISPLAY_NAME_FORBIDDEN =
+  /[\u0000-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
 
 export function isValidDisplayName(displayName: string): boolean {
   if (typeof displayName !== "string") return false;
@@ -54,12 +58,11 @@ export function graphemeLength(text: string): number {
 
 export function isValidPostContent(
   content: string,
-  maxLength: number = DEFAULT_MAX_POST_LENGTH
+  maxLength: number = DEFAULT_MAX_POST_LENGTH,
 ): boolean {
   const trimmed = content.trim();
   const limit =
-    Number.isFinite(maxLength) && maxLength > 0
-      ? Math.floor(maxLength)
-      : DEFAULT_MAX_POST_LENGTH;
-  const len = graphemeLength(trimmed); return len >= 1 && len <= limit;
+    Number.isFinite(maxLength) && maxLength > 0 ? Math.floor(maxLength) : DEFAULT_MAX_POST_LENGTH;
+  const len = graphemeLength(trimmed);
+  return len >= 1 && len <= limit;
 }

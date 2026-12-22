@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+
 import { MobileHeader } from "@/components/layout/MobileHeader";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 
 const tabs = [
   { id: "for-you", label: "おすすめ", href: "/explore" },
@@ -77,7 +78,11 @@ export default function ExplorePage() {
               onClick={() => router.push(tab.href)}
               className="flex-1 py-4 text-center hover:bg-secondary/50 transition-colors relative"
             >
-              <span className={tab.id === "for-you" ? "font-bold text-foreground" : "text-muted-foreground"}>
+              <span
+                className={
+                  tab.id === "for-you" ? "font-bold text-foreground" : "text-muted-foreground"
+                }
+              >
                 {tab.label}
               </span>
               {tab.id === "for-you" && (
@@ -118,7 +123,9 @@ export default function ExplorePage() {
                 <div className="flex-1 min-w-0">
                   <p className="text-muted-foreground text-[13px]">{trend.category}</p>
                   <p className="text-foreground font-bold text-[15px]">{trend.title}</p>
-                  {trend.posts && <p className="text-muted-foreground text-[13px]">{trend.posts}</p>}
+                  {trend.posts && (
+                    <p className="text-muted-foreground text-[13px]">{trend.posts}</p>
+                  )}
                 </div>
               </div>
             ))

@@ -15,9 +15,9 @@ export async function acquirePostCreationLock(): Promise<() => void> {
     lockQueue.push({ promise: waitPromise, resolve: resolveWait! });
     await waitPromise;
   }
-  
+
   isLocked = true;
-  
+
   return () => {
     const next = lockQueue.shift();
     if (next) {

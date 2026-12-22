@@ -19,17 +19,17 @@ services:
     networks:
       - coolify
     labels:
-      - 'traefik.enable=true'
-      - 'traefik.docker.network=coolify'
-      - 'traefik.http.routers.musetter-http.entryPoints=http'
-      - 'traefik.http.routers.musetter-http.rule=Host(`musetter.hikamers.app`)'
-      - 'traefik.http.routers.musetter-http.middlewares=musetter-https'
-      - 'traefik.http.middlewares.musetter-https.redirectscheme.scheme=https'
-      - 'traefik.http.routers.musetter.entryPoints=https'
-      - 'traefik.http.routers.musetter.rule=Host(`musetter.hikamers.app`)'
-      - 'traefik.http.routers.musetter.tls=true'
-      - 'traefik.http.routers.musetter.tls.certresolver=letsencrypt'
-      - 'traefik.http.services.musetter.loadbalancer.server.port=3000'
+      - "traefik.enable=true"
+      - "traefik.docker.network=coolify"
+      - "traefik.http.routers.musetter-http.entryPoints=http"
+      - "traefik.http.routers.musetter-http.rule=Host(`musetter.hikamers.app`)"
+      - "traefik.http.routers.musetter-http.middlewares=musetter-https"
+      - "traefik.http.middlewares.musetter-https.redirectscheme.scheme=https"
+      - "traefik.http.routers.musetter.entryPoints=https"
+      - "traefik.http.routers.musetter.rule=Host(`musetter.hikamers.app`)"
+      - "traefik.http.routers.musetter.tls=true"
+      - "traefik.http.routers.musetter.tls.certresolver=letsencrypt"
+      - "traefik.http.services.musetter.loadbalancer.server.port=3000"
 
 secrets:
   envfile:

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Play, Repeat2 } from "lucide-react";
+import { useEffect, useState } from "react";
 
 interface XMedia {
   type: "photo" | "video" | "gif";
@@ -34,7 +34,14 @@ interface XTweet {
   lang: string | null;
   createdAt: string | null;
   author: XAuthor | null;
-  metrics: { replies: number; retweets: number; likes: number; quotes: number; bookmarks: number; views: number };
+  metrics: {
+    replies: number;
+    retweets: number;
+    likes: number;
+    quotes: number;
+    bookmarks: number;
+    views: number;
+  };
   media: XMedia[];
   poll: XPoll | null;
   quote: XTweet | null;
@@ -62,7 +69,9 @@ function photoUrl(url: string, size: "small" | "medium" | "large"): string {
 function fmtCount(n: number): string {
   if (!n) return "0";
   try {
-    return new Intl.NumberFormat("ja-JP", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+    return new Intl.NumberFormat("ja-JP", { notation: "compact", maximumFractionDigits: 1 }).format(
+      n,
+    );
   } catch {
     return String(n);
   }
@@ -83,7 +92,12 @@ function fmtDate(iso: string | null, long = false): string {
   }
   const now = new Date();
   const sameYear = d.getFullYear() === now.getFullYear();
-  return d.toLocaleDateString("ja-JP", sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" });
+  return d.toLocaleDateString(
+    "ja-JP",
+    sameYear
+      ? { month: "short", day: "numeric" }
+      : { year: "numeric", month: "short", day: "numeric" },
+  );
 }
 
 const SPLIT_RE = /(https?:\/\/[^\s]+|@[A-Za-z0-9_]{1,20}|#[\p{L}\p{N}_]+)/gu;
@@ -145,7 +159,12 @@ function XLogo({ className }: { className?: string }) {
 }
 
 function MediaCell({ m, className, overlay }: { m: XMedia; className?: string; overlay?: string }) {
-  const poster = m.type === "photo" ? photoUrl(m.url, "large") : m.thumbnail ? photoUrl(m.thumbnail, "small") : null;
+  const poster =
+    m.type === "photo"
+      ? photoUrl(m.url, "large")
+      : m.thumbnail
+        ? photoUrl(m.thumbnail, "small")
+        : null;
   return (
     <div className={"relative overflow-hidden bg-secondary " + (className || "")}>
       {poster ? (
@@ -185,7 +204,13 @@ function MediaGrid({ media, tweetUrl }: { media: XMedia[]; tweetUrl: string }) {
     const m = media[0];
     if (m.type === "photo") {
       return (
-        <a href={tweetUrl} target="_blank" rel="noopener noreferrer" onClick={stop} className="mt-2 block border-y border-border/70">
+        <a
+          href={tweetUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={stop}
+          className="mt-2 block border-y border-border/70"
+        >
           <img
             src={photoUrl(m.url, "large")}
             alt={m.alt || ""}
@@ -271,7 +296,9 @@ function QuoteCard({ tweet }: { tweet: XTweet }) {
           <BadgeCheck className="h-[14px] w-[14px] shrink-0 fill-[#1d9bf0] text-[#1d9bf0]" />
         )}
         <span className="truncate text-muted-foreground">@{tweet.author?.screenName || ""}</span>
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{fmtDate(tweet.createdAt)}</span>
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+          {fmtDate(tweet.createdAt)}
+        </span>
       </div>
       <div className="mt-1 flex gap-3">
         <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm leading-snug text-foreground line-clamp-4">
@@ -296,15 +323,21 @@ function PollBlock({ poll }: { poll: XPoll }) {
     <div className="mx-4 mb-1 mt-2 space-y-1.5">
       {poll.choices.map((c, i) => (
         <div key={i} className="relative overflow-hidden rounded-md border border-border">
-          <div className="absolute inset-y-0 left-0 bg-primary/15" style={{ width: c.percentage + "%" }} />
+          <div
+            className="absolute inset-y-0 left-0 bg-primary/15"
+            style={{ width: c.percentage + "%" }}
+          />
           <div className="relative flex items-center justify-between px-2.5 py-1.5 text-sm">
             <span className="truncate">{c.label}</span>
-            <span className="ml-2 shrink-0 font-bold tabular-nums">{Math.round(c.percentage)}%</span>
+            <span className="ml-2 shrink-0 font-bold tabular-nums">
+              {Math.round(c.percentage)}%
+            </span>
           </div>
         </div>
       ))}
       <p className="text-xs text-muted-foreground">
-        {fmtCount(poll.totalVotes)}票{poll.endsAt ? " · " + fmtDate(new Date(poll.endsAt).toISOString(), true) + "終了" : ""}
+        {fmtCount(poll.totalVotes)}票
+        {poll.endsAt ? " · " + fmtDate(new Date(poll.endsAt).toISOString(), true) + "終了" : ""}
       </p>
     </div>
   );
@@ -455,42 +488,42 @@ export function XEmbed({
   return (
     <div className={cardClass}>
       {!bare && (
-      <div className="flex items-start gap-3 px-4 pt-3">
-        {author?.avatar ? (
-          <img
-            src={author.avatar}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="h-10 w-10 shrink-0 rounded-full object-cover"
-          />
-        ) : (
-          <div className="h-10 w-10 shrink-0 rounded-full bg-secondary" />
-        )}
-        <div className="min-w-0 flex-1 leading-tight">
-          <div className="flex min-w-0 items-center gap-1">
-            <span className="truncate font-bold text-foreground">{author?.name || "X"}</span>
-            {author?.verified && (
-              <BadgeCheck className="h-[16px] w-[16px] shrink-0 fill-[#1d9bf0] text-[#1d9bf0]" />
-            )}
+        <div className="flex items-start gap-3 px-4 pt-3">
+          {author?.avatar ? (
+            <img
+              src={author.avatar}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="h-10 w-10 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <div className="h-10 w-10 shrink-0 rounded-full bg-secondary" />
+          )}
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className="flex min-w-0 items-center gap-1">
+              <span className="truncate font-bold text-foreground">{author?.name || "X"}</span>
+              {author?.verified && (
+                <BadgeCheck className="h-[16px] w-[16px] shrink-0 fill-[#1d9bf0] text-[#1d9bf0]" />
+              )}
+            </div>
+            <div className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+              <span className="truncate">@{author?.screenName || ""}</span>
+              {tweet.replyingTo && (
+                <span className="shrink-0 truncate">· 返信先: @{tweet.replyingTo}</span>
+              )}
+            </div>
           </div>
-          <div className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
-            <span className="truncate">@{author?.screenName || ""}</span>
-            {tweet.replyingTo && (
-              <span className="shrink-0 truncate">· 返信先: @{tweet.replyingTo}</span>
-            )}
-          </div>
+          <a
+            href={tweet.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={stop}
+            aria-label="Xで開く"
+            className="mt-1 shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <XLogo className="h-4 w-4" />
+          </a>
         </div>
-        <a
-          href={tweet.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={stop}
-          aria-label="Xで開く"
-          className="mt-1 shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-        >
-          <XLogo className="h-4 w-4" />
-        </a>
-      </div>
       )}
 
       {textBody ? (
@@ -506,7 +539,12 @@ export function XEmbed({
       ) : null}
 
       {tweet.communityNote ? (
-        <div className={(bare ? "mt-2" : "mx-4 mt-2") + " rounded-lg border border-border bg-secondary/40 p-2.5 text-xs text-muted-foreground"}>
+        <div
+          className={
+            (bare ? "mt-2" : "mx-4 mt-2") +
+            " rounded-lg border border-border bg-secondary/40 p-2.5 text-xs text-muted-foreground"
+          }
+        >
           <span className="font-bold text-foreground">コミュニティノート: </span>
           {tweet.communityNote}
         </div>
@@ -517,14 +555,30 @@ export function XEmbed({
       {tweet.quote && <QuoteCard tweet={tweet.quote} />}
 
       {!bare && (
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-        <Metric icon={<MessageCircle className="h-3.5 w-3.5" />} value={tweet.metrics.replies} label="返信" />
-        <Metric icon={<Repeat2 className="h-3.5 w-3.5" />} value={tweet.metrics.retweets} label="リポスト" />
-        <Metric icon={<Heart className="h-3.5 w-3.5" />} value={tweet.metrics.likes} label="いいね" />
-        <Metric icon={<Bookmark className="h-3.5 w-3.5" />} value={tweet.metrics.bookmarks} label="ブックマーク" />
-        <Metric icon={<Eye className="h-3.5 w-3.5" />} value={tweet.metrics.views} label="表示" />
-        <span className="ml-auto shrink-0">{fmtDate(tweet.createdAt, true)}</span>
-      </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+          <Metric
+            icon={<MessageCircle className="h-3.5 w-3.5" />}
+            value={tweet.metrics.replies}
+            label="返信"
+          />
+          <Metric
+            icon={<Repeat2 className="h-3.5 w-3.5" />}
+            value={tweet.metrics.retweets}
+            label="リポスト"
+          />
+          <Metric
+            icon={<Heart className="h-3.5 w-3.5" />}
+            value={tweet.metrics.likes}
+            label="いいね"
+          />
+          <Metric
+            icon={<Bookmark className="h-3.5 w-3.5" />}
+            value={tweet.metrics.bookmarks}
+            label="ブックマーク"
+          />
+          <Metric icon={<Eye className="h-3.5 w-3.5" />} value={tweet.metrics.views} label="表示" />
+          <span className="ml-auto shrink-0">{fmtDate(tweet.createdAt, true)}</span>
+        </div>
       )}
     </div>
   );

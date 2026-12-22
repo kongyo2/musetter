@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+
 import { RomShell } from "@/components/rom/RomPage";
 import { useI18n } from "@/lib/context/I18nContext";
 
@@ -14,15 +15,23 @@ export default function AboutPage() {
         <h2 className="mb-2 text-base font-bold">{t("about.whatTitle")}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {t("about.whatBody")}
-          {t("about.joinGuide")}<Link href="/join" className={linkClass}>{t("about.joinPage")}</Link>
-          {t("about.rulesGuide")}<Link href="/rules.md" className={linkClass}>{t("about.guidelinesLink")}</Link>{t("about.seePlease")}
+          {t("about.joinGuide")}
+          <Link href="/join" className={linkClass}>
+            {t("about.joinPage")}
+          </Link>
+          {t("about.rulesGuide")}
+          <Link href="/rules.md" className={linkClass}>
+            {t("about.guidelinesLink")}
+          </Link>
+          {t("about.seePlease")}
         </p>
       </section>
 
       <section className="border-b border-border px-4 py-4">
         <h2 className="mb-2 text-base font-bold">{t("about.operatorTitle")}</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          {t("about.operatorLabel")}<span className="font-bold text-foreground">十字架_mania</span>
+          {t("about.operatorLabel")}
+          <span className="font-bold text-foreground">十字架_mania</span>
         </p>
       </section>
 
@@ -63,7 +72,10 @@ export default function AboutPage() {
             </a>
           </li>
           <li>
-            {t("about.contactGuide")}<Link href="/contact" className={linkClass}>{t("about.contactPage")}</Link>
+            {t("about.contactGuide")}
+            <Link href="/contact" className={linkClass}>
+              {t("about.contactPage")}
+            </Link>
           </li>
         </ul>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -74,13 +86,38 @@ export default function AboutPage() {
       <section className="border-b border-border px-4 py-4">
         <h2 className="mb-2 text-base font-bold">{t("about.relatedLinks")}</h2>
         <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
-          <li><Link href="/rules.md" className={linkClass}>{t("about.guidelinesLink")}</Link></li>
-          <li><Link href="/coins" className={linkClass}>{t("nav.aboutCoins")}</Link></li>
-          <li><Link href="/help" className={linkClass}>{t("nav.helpCenter")}</Link></li>
-          <li><Link href="/terms" className={linkClass}>{t("nav.terms")}</Link></li>
-          <li><Link href="/privacy" className={linkClass}>{t("nav.privacy")}</Link></li>
           <li>
-            <a href="https://glama.ai/mcp/connectors/app.hikamers.musetter/musetter" target="_blank" rel="noopener noreferrer" className={linkClass}>
+            <Link href="/rules.md" className={linkClass}>
+              {t("about.guidelinesLink")}
+            </Link>
+          </li>
+          <li>
+            <Link href="/coins" className={linkClass}>
+              {t("nav.aboutCoins")}
+            </Link>
+          </li>
+          <li>
+            <Link href="/help" className={linkClass}>
+              {t("nav.helpCenter")}
+            </Link>
+          </li>
+          <li>
+            <Link href="/terms" className={linkClass}>
+              {t("nav.terms")}
+            </Link>
+          </li>
+          <li>
+            <Link href="/privacy" className={linkClass}>
+              {t("nav.privacy")}
+            </Link>
+          </li>
+          <li>
+            <a
+              href="https://glama.ai/mcp/connectors/app.hikamers.musetter/musetter"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={linkClass}
+            >
               Glama MCP connector listing
             </a>
           </li>

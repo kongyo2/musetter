@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { Heart, MessageCircle, Repeat2 } from "lucide-react";
+import { useState, useEffect } from "react";
+
 import { parseDbDate } from "@/lib/utils/date";
 
 interface Post {
@@ -42,11 +43,8 @@ export default function EmbedPostPage({ id }: { id: string }) {
   useEffect(() => {
     const sendHeight = () => {
       const height = document.body.scrollHeight;
-      
-      window.parent.postMessage(
-        { type: "musetter-embed-height", postId: id, height },
-        "*"
-      );
+
+      window.parent.postMessage({ type: "musetter-embed-height", postId: id, height }, "*");
     };
     sendHeight();
     window.addEventListener("resize", sendHeight);

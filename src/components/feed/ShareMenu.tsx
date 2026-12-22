@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { Link2, Upload, Mail, FolderPlus, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
 import { authHeaders } from "@/lib/apiAuth";
 import { copyToClipboard } from "@/lib/clipboard";
 
@@ -28,7 +29,15 @@ interface BookmarkFolder {
   bookmark_count: number;
 }
 
-export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, bookmarkFolderEnabled = true, position = "bottom" }: ShareMenuProps) {
+export function ShareMenu({
+  isOpen,
+  onClose,
+  postId,
+  postContent,
+  sharePath,
+  bookmarkFolderEnabled = true,
+  position = "bottom",
+}: ShareMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"dm" | "folder" | null>(null);
   const [query, setQuery] = useState("");
@@ -40,9 +49,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
   const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://musetter.com";
   const postUrl = `${siteUrl}${sharePath ?? `/post/${postId}`}`;
 
-  const shareText = postContent.length > 50
-    ? `${postContent.slice(0, 50)}...`
-    : postContent;
+  const shareText = postContent.length > 50 ? `${postContent.slice(0, 50)}...` : postContent;
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -71,7 +78,9 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/users/search?q=${encodeURIComponent(q)}&limit=8`, { headers: authHeaders() });
+        const res = await fetch(`/api/users/search?q=${encodeURIComponent(q)}&limit=8`, {
+          headers: authHeaders(),
+        });
         if (res.ok) {
           const data = await res.json();
           if (!cancelled) setResults(Array.isArray(data) ? data : []);
@@ -92,7 +101,9 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
     if (!userId) return;
     (async () => {
       try {
-        const res = await fetch(`/api/bookmarks/folders?userId=${userId}`, { headers: authHeaders() });
+        const res = await fetch(`/api/bookmarks/folders?userId=${userId}`, {
+          headers: authHeaders(),
+        });
         if (res.ok) {
           const data = await res.json();
           setFolders(Array.isArray(data) ? data : []);
@@ -131,8 +142,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
           url: postUrl,
         });
         onClose();
-      } catch {
-      }
+      } catch {}
     } else {
       alert("この機能はお使いのブラウザでサポートされていません");
     }
@@ -228,9 +238,7 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
     }
   };
 
-  const positionClass = position === "top"
-    ? "bottom-full mb-1"
-    : "top-full mt-1";
+  const positionClass = position === "top" ? "bottom-full mb-1" : "top-full mt-1";
 
   return (
     <>
@@ -297,11 +305,24 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
       )}
 
       {mode === "dm" && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={closeModal}>
-          <div className="bg-background rounded-2xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50"
+          onClick={closeModal}
+        >
+          <div
+            className="bg-background rounded-2xl w-full max-w-md mx-4 p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold">ダイレクトメッセージで送信</h2>
-              <button type="button" onClick={closeModal} className="p-2.5 rounded-full hover:bg-secondary" aria-label="閉じる"><X className="h-5 w-5" /></button>
+              <button
+                type="button"
+                onClick={closeModal}
+                className="p-2.5 rounded-full hover:bg-secondary"
+                aria-label="閉じる"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
             <div className="relative mb-3">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -324,7 +345,11 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
                   disabled={busy}
                   className="flex items-center gap-3 w-full px-2 py-2 rounded-lg hover:bg-secondary/60 disabled:opacity-50 text-left"
                 >
-                  <img src={user.avatar_url || "/default-avatar-v3.png"} alt="" className="h-9 w-9 rounded-full object-cover" />
+                  <img
+                    src={user.avatar_url || "/default-avatar-v3.png"}
+                    alt=""
+                    className="h-9 w-9 rounded-full object-cover"
+                  />
                   <div className="min-w-0">
                     <p className="font-bold truncate">{user.display_name}</p>
                     <p className="text-sm text-muted-foreground truncate">@{user.username}</p>
@@ -340,16 +365,31 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
       )}
 
       {mode === "folder" && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={closeModal}>
-          <div className="bg-background rounded-2xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50"
+          onClick={closeModal}
+        >
+          <div
+            className="bg-background rounded-2xl w-full max-w-md mx-4 p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold">ブックマークフォルダに追加</h2>
-              <button type="button" onClick={closeModal} className="p-2.5 rounded-full hover:bg-secondary" aria-label="閉じる"><X className="h-5 w-5" /></button>
+              <button
+                type="button"
+                onClick={closeModal}
+                className="p-2.5 rounded-full hover:bg-secondary"
+                aria-label="閉じる"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
             {error && <p className="text-sm text-red-500 mb-2">{error}</p>}
             <div className="max-h-64 overflow-y-auto">
               {folders.length === 0 && (
-                <p className="text-sm text-muted-foreground px-2 py-3">フォルダがありません。ブックマークページで作成できます。</p>
+                <p className="text-sm text-muted-foreground px-2 py-3">
+                  フォルダがありません。ブックマークページで作成できます。
+                </p>
               )}
               {folders.map((folder) => (
                 <button

@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDb, saveDb } from '@/lib/db';
+import { NextRequest, NextResponse } from "next/server";
+
+import { getDb, saveDb } from "@/lib/db";
 
 function validateId(id: string): number | null {
   if (!/^[0-9]+$/.test(id)) return null;
@@ -8,20 +9,17 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const commentId = validateId(id);
     if (!commentId) {
-      return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid comment ID" }, { status: 400 });
     }
 
-
     const db = await getDb();
-    const result = db.exec(`
+    const result = db.exec(
+      `
       SELECT 
         c.id,
         c.content,
@@ -39,10 +37,12 @@ export async function GET(
       FROM comments c
       JOIN users u ON c.user_id = u.id
       WHERE c.id = ?
-    `, [commentId]);
+    `,
+      [commentId],
+    );
 
     if (result.length === 0 || result[0].values.length === 0) {
-      return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+      return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     }
 
     const columns = result[0].columns;
@@ -58,21 +58,22 @@ export async function GET(
     comment.views_count = comment.views_count || 0;
 
     {
-      const { getViewerId, canViewUserContent } = await import('@/lib/privacy');
+      const { getViewerId, canViewUserContent } = await import("@/lib/privacy");
       const viewerId = await getViewerId(request);
       const commentAuthorId = Number(comment.user_id);
       if (!(await canViewUserContent(viewerId, commentAuthorId))) {
-        return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+        return NextResponse.json({ error: "Comment not found" }, { status: 404 });
       }
     }
 
-    const { getPostVisibility } = await import('@/lib/privacy');
+    const { getPostVisibility } = await import("@/lib/privacy");
     const parentVisibility = await getPostVisibility(request, Number(comment.post_id));
     if (!parentVisibility.exists || !parentVisibility.visible) {
-      return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
+      return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     }
 
-    const postResult = db.exec(`
+    const postResult = db.exec(
+      `
       SELECT 
         p.id,
         p.content,
@@ -87,7 +88,9 @@ export async function GET(
       FROM posts p
       JOIN users u ON p.user_id = u.id
       WHERE p.id = ?
-    `, [comment.post_id as number]);
+    `,
+      [comment.post_id as number],
+    );
 
     if (postResult.length > 0 && postResult[0].values.length > 0) {
       const postColumns = postResult[0].columns;
@@ -99,31 +102,31 @@ export async function GET(
       comment.parent_post = parentPost;
     }
 
-    const { getViewerId } = await import('@/lib/privacy');
+    const { getViewerId } = await import("@/lib/privacy");
     const viewerId = await getViewerId(request);
     if (viewerId) {
       const likeResult = db.exec(
-        'SELECT id FROM comment_likes WHERE comment_id = ? AND user_id = ?',
-        [commentId, viewerId]
+        "SELECT id FROM comment_likes WHERE comment_id = ? AND user_id = ?",
+        [commentId, viewerId],
       );
       comment.isLiked = likeResult.length > 0 && likeResult[0].values.length > 0;
 
       const retweetResult = db.exec(
-        'SELECT id FROM comment_retweets WHERE comment_id = ? AND user_id = ?',
-        [commentId, viewerId]
+        "SELECT id FROM comment_retweets WHERE comment_id = ? AND user_id = ?",
+        [commentId, viewerId],
       );
       comment.isRetweeted = retweetResult.length > 0 && retweetResult[0].values.length > 0;
 
       const bookmarkResult = db.exec(
-        'SELECT id FROM comment_bookmarks WHERE comment_id = ? AND user_id = ?',
-        [commentId, viewerId]
+        "SELECT id FROM comment_bookmarks WHERE comment_id = ? AND user_id = ?",
+        [commentId, viewerId],
       );
       comment.isBookmarked = bookmarkResult.length > 0 && bookmarkResult[0].values.length > 0;
 
       try {
         const dislikeResult = db.exec(
-          'SELECT id FROM comment_dislikes WHERE comment_id = ? AND user_id = ?',
-          [commentId, viewerId]
+          "SELECT id FROM comment_dislikes WHERE comment_id = ? AND user_id = ?",
+          [commentId, viewerId],
         );
         comment.isDisliked = dislikeResult.length > 0 && dislikeResult[0].values.length > 0;
       } catch {
@@ -133,14 +136,14 @@ export async function GET(
 
     return NextResponse.json(comment);
   } catch (error) {
-    console.error('Get comment error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Get comment error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { requireCSRF, verifyAccessToken } = await import("@/lib/middleware/auth");
@@ -169,7 +172,10 @@ export async function DELETE(
     let isAdmin = false;
     if (ownerId !== authUser.userId) {
       const adminRow = db.exec("SELECT is_admin FROM users WHERE id = ?", [authUser.userId]);
-      isAdmin = adminRow.length > 0 && adminRow[0].values.length > 0 && Number(adminRow[0].values[0][0]) === 1;
+      isAdmin =
+        adminRow.length > 0 &&
+        adminRow[0].values.length > 0 &&
+        Number(adminRow[0].values[0][0]) === 1;
       if (!isAdmin) {
         return NextResponse.json({ error: "この返信を削除する権限がありません" }, { status: 403 });
       }
@@ -183,11 +189,18 @@ export async function DELETE(
     db.run("DELETE FROM notifications WHERE comment_id = ?", [commentId]);
     db.run("DELETE FROM comments WHERE id = ?", [commentId]);
     if (parentPostId) {
-      db.run("UPDATE posts SET comments_count = MAX(comments_count - 1, 0) WHERE id = ?", [parentPostId]);
+      db.run("UPDATE posts SET comments_count = MAX(comments_count - 1, 0) WHERE id = ?", [
+        parentPostId,
+      ]);
     }
     await saveDb();
 
-    return NextResponse.json({ success: true, id: commentId, postId: parentPostId, deletedByAdmin: isAdmin });
+    return NextResponse.json({
+      success: true,
+      id: commentId,
+      postId: parentPostId,
+      deletedByAdmin: isAdmin,
+    });
   } catch (error) {
     console.error("Delete comment error:", error);
     return NextResponse.json({ error: "Failed to delete comment" }, { status: 500 });

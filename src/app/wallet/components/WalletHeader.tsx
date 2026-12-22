@@ -1,11 +1,11 @@
-'use client';
+"use client";
 
-import { ArrowLeft } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { ArrowLeft } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 export function WalletHeader() {
   const router = useRouter();
-  
+
   return (
     <div className="sticky top-0 z-10 bg-background/80 backdrop-blur-sm border-b border-border p-4">
       <div className="flex items-center gap-4">

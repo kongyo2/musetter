@@ -1,4 +1,7 @@
-export function validatePasswordRequirements(password: string): { valid: boolean; errors: string[] } {
+export function validatePasswordRequirements(password: string): {
+  valid: boolean;
+  errors: string[];
+} {
   const errors: string[] = [];
 
   if (password.length < 8) {
@@ -18,11 +21,23 @@ export function validatePasswordRequirements(password: string): { valid: boolean
   }
 
   const commonPasswords = [
-    "password", "123456", "12345678", "qwerty", "abc123",
-    "password1", "admin", "letmein", "welcome", "monkey",
-    "dragon", "master", "login", "passw0rd", "hello"
+    "password",
+    "123456",
+    "12345678",
+    "qwerty",
+    "abc123",
+    "password1",
+    "admin",
+    "letmein",
+    "welcome",
+    "monkey",
+    "dragon",
+    "master",
+    "login",
+    "passw0rd",
+    "hello",
   ];
-  if (commonPasswords.some(p => password.toLowerCase().includes(p))) {
+  if (commonPasswords.some((p) => password.toLowerCase().includes(p))) {
     errors.push("一般的なパスワードは使用できません");
   }
 

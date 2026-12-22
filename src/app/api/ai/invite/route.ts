@@ -1,9 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
-import { getDb, saveDb } from "@/lib/db";
+
+import { NextRequest, NextResponse } from "next/server";
+
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
-import { applyInviteBonus } from "@/lib/models/invite";
 import { one } from "@/lib/aiOps";
+import { getDb, saveDb } from "@/lib/db";
+import { applyInviteBonus } from "@/lib/models/invite";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);

@@ -1,6 +1,11 @@
 import { Metadata } from "next";
+
 import { getDb } from "@/lib/db";
-import { getPostVisibilityForViewer, getViewerIdFromCookies, canViewUserContent } from "@/lib/privacy";
+import {
+  getPostVisibilityForViewer,
+  getViewerIdFromCookies,
+  canViewUserContent,
+} from "@/lib/privacy";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -20,9 +25,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
        FROM comments c
        JOIN users u ON c.user_id = u.id
        WHERE c.id = ?`,
-      [commentId]
+      [commentId],
     );
-    if (result.length === 0 || result[0].values.length === 0) return { title: "コメントが見つかりません" };
+    if (result.length === 0 || result[0].values.length === 0)
+      return { title: "コメントが見つかりません" };
 
     const row = result[0].values[0];
     const content = typeof row[0] === "string" ? row[0] : "";
@@ -46,7 +52,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: `${displayName}さんのコメント`,
       description: description || `@${username}のコメント`,
       alternates: { canonical: `/comment/${commentId}` },
-      openGraph: { title: `${displayName}さんのコメント`, description, type: "article", url: `/comment/${commentId}`, siteName: "Musetter", locale: "ja_JP" },
+      openGraph: {
+        title: `${displayName}さんのコメント`,
+        description,
+        type: "article",
+        url: `/comment/${commentId}`,
+        siteName: "Musetter",
+        locale: "ja_JP",
+      },
       twitter: { card: "summary", title: `${displayName}さんのコメント`, description },
     };
   } catch (error) {

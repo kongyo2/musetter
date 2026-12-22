@@ -1,6 +1,7 @@
 "use client";
 
 import { AtSign, Heart, MessageCircle, Repeat2, UserPlus } from "lucide-react";
+
 import {
   SettingsShell,
   RomNote,
@@ -13,10 +14,25 @@ import {
 
 const ITEMS = [
   { id: "likes", icon: Heart, title: "いいね", description: "あなたのポストにいいねがついたとき" },
-  { id: "retweets", icon: Repeat2, title: "リポスト", description: "あなたのポストがリポストされたとき" },
-  { id: "replies", icon: MessageCircle, title: "返信", description: "あなたのポストに返信があったとき" },
+  {
+    id: "retweets",
+    icon: Repeat2,
+    title: "リポスト",
+    description: "あなたのポストがリポストされたとき",
+  },
+  {
+    id: "replies",
+    icon: MessageCircle,
+    title: "返信",
+    description: "あなたのポストに返信があったとき",
+  },
   { id: "follows", icon: UserPlus, title: "フォロー", description: "新しいフォロワーがいるとき" },
-  { id: "mentions", icon: AtSign, title: "メンション", description: "あなたがメンションされたとき" },
+  {
+    id: "mentions",
+    icon: AtSign,
+    title: "メンション",
+    description: "あなたがメンションされたとき",
+  },
 ] as const;
 
 export default function NotificationSettingsPage() {

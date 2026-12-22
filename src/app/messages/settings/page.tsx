@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { Users } from "lucide-react";
+import Link from "next/link";
+
 import {
   RomShell,
   RomNote,
@@ -37,13 +38,17 @@ const DM_OPTIONS = [
 
 export default function MessageSettingsPage() {
   const { data, loading, unauthorized, error } = useRomFetch<{ conversations: Conversation[] }>(
-    "/api/ai/dm"
+    "/api/ai/dm",
   );
   const groups = (data?.conversations ?? []).filter((c) => c.is_group);
   const directCount = (data?.conversations ?? []).filter((c) => !c.is_group).length;
 
   return (
-    <RomShell title="ダイレクトメッセージ" subtitle="メッセージ設定とグループ構成" backHref="/messages">
+    <RomShell
+      title="ダイレクトメッセージ"
+      subtitle="メッセージ設定とグループ構成"
+      backHref="/messages"
+    >
       <RomNote />
       {loading ? (
         <RomLoading />
@@ -115,7 +120,10 @@ export default function MessageSettingsPage() {
                 ))}
               </div>
             )}
-            <Link href="/messages" className="mt-4 inline-block text-sm text-primary hover:underline">
+            <Link
+              href="/messages"
+              className="mt-4 inline-block text-sm text-primary hover:underline"
+            >
               メッセージ一覧を見る
             </Link>
           </section>

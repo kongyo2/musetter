@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { parseStrictId } from "@/lib/queryParams";
 import { canViewUserContent } from "@/lib/privacy";
+import { parseStrictId } from "@/lib/queryParams";
 import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const listId = parseStrictId(id);
@@ -31,7 +29,7 @@ export async function GET(
        FROM lists l
        JOIN users u ON l.user_id = u.id
        WHERE l.id = ?`,
-      [listId]
+      [listId],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
@@ -73,7 +71,7 @@ export async function GET(
 
       const followResult = db.exec(
         "SELECT id FROM list_followers WHERE list_id = ? AND user_id = ?",
-        [listId, authUser.userId]
+        [listId, authUser.userId],
       );
       const isFollowing = followResult.length > 0 && followResult[0].values.length > 0;
 
@@ -90,15 +88,12 @@ export async function GET(
   }
 }
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -122,10 +117,7 @@ export async function PATCH(
 
     const db = await getDb();
 
-    const listResult = db.exec(
-      "SELECT user_id FROM lists WHERE id = ?",
-      [listId]
-    );
+    const listResult = db.exec("SELECT user_id FROM lists WHERE id = ?", [listId]);
 
     if (listResult.length === 0 || listResult[0].values.length === 0) {
       return NextResponse.json({ error: "List not found" }, { status: 404 });
@@ -154,7 +146,10 @@ export async function PATCH(
     }
     if (isPrivate !== undefined) {
       if (typeof isPrivate !== "boolean") {
-        return NextResponse.json({ error: "isPrivate は boolean で指定してください" }, { status: 400 });
+        return NextResponse.json(
+          { error: "isPrivate は boolean で指定してください" },
+          { status: 400 },
+        );
       }
       updates.push("is_private = ?");
       values.push(isPrivate ? 1 : 0);
@@ -162,7 +157,10 @@ export async function PATCH(
     if (coverImageUrl !== undefined) {
       if (coverImageUrl !== null && coverImageUrl !== "") {
         if (typeof coverImageUrl !== "string") {
-          return NextResponse.json({ error: "coverImageUrl は文字列で指定してください" }, { status: 400 });
+          return NextResponse.json(
+            { error: "coverImageUrl は文字列で指定してください" },
+            { status: 400 },
+          );
         }
         const trimmedCover = coverImageUrl.trim();
         if (!trimmedCover.startsWith("/uploads/") && !trimmedCover.startsWith("/api/uploads/")) {
@@ -194,13 +192,13 @@ export async function PATCH(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -223,10 +221,7 @@ export async function DELETE(
 
     const db = await getDb();
 
-    const listResult = db.exec(
-      "SELECT user_id FROM lists WHERE id = ?",
-      [listId]
-    );
+    const listResult = db.exec("SELECT user_id FROM lists WHERE id = ?", [listId]);
 
     if (listResult.length === 0 || listResult[0].values.length === 0) {
       return NextResponse.json({ error: "List not found" }, { status: 404 });

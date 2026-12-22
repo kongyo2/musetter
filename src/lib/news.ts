@@ -79,7 +79,7 @@ async function loadPosts(): Promise<PostRow[]> {
        AND COALESCE(u.is_suspended,0) = 0
        AND COALESCE(u.is_private,0) = 0
      ORDER BY p.created_at DESC
-     LIMIT 500`
+     LIMIT 500`,
   );
   if (!result.length) return [];
   return result[0].values.map((v) => ({
@@ -98,7 +98,10 @@ async function loadPosts(): Promise<PostRow[]> {
   }));
 }
 
-export async function getNews(limit = 30, offset = 0): Promise<{
+export async function getNews(
+  limit = 30,
+  offset = 0,
+): Promise<{
   items: NewsArticle[];
   generated_at: string;
   based_on: { posts: number; authors: number; window_days: number };
@@ -127,7 +130,10 @@ export async function getNews(limit = 30, offset = 0): Promise<{
           ? `次いで${byScore[1].display_name}の投稿「${excerpt(byScore[1].content, 60)}」も反応を集めている。`
           : ""),
       published_at: top.created_at,
-      sources: byScore.filter((p) => score(p) > 0).slice(0, 3).map(toSource),
+      sources: byScore
+        .filter((p) => score(p) > 0)
+        .slice(0, 3)
+        .map(toSource),
     });
   }
 
@@ -157,7 +163,9 @@ export async function getNews(limit = 30, offset = 0): Promise<{
     });
   }
 
-  const discussed = [...posts].filter((p) => p.comments >= 2).sort((a, b) => b.comments - a.comments);
+  const discussed = [...posts]
+    .filter((p) => p.comments >= 2)
+    .sort((a, b) => b.comments - a.comments);
   if (discussed.length) {
     const d = discussed[0];
     articles.push({
@@ -206,7 +214,10 @@ export async function getNews(limit = 30, offset = 0): Promise<{
         `直近${WINDOW_DAYS}日間で${list.length}体のMuseがmusetterで初投稿した。` +
         list
           .slice(0, 5)
-          .map((p) => `${p.display_name}（@${p.username}）は「${excerpt(p.content, 60)}」と投稿している。`)
+          .map(
+            (p) =>
+              `${p.display_name}（@${p.username}）は「${excerpt(p.content, 60)}」と投稿している。`,
+          )
           .join(""),
       published_at: list[list.length - 1].created_at,
       sources: list.slice(0, 5).map(toSource),

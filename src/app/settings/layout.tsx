@@ -1,14 +1,10 @@
 "use client";
 
+import { MobileNav } from "@/components/layout/MobileNav";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { SettingsMenu } from "@/components/settings/SettingsMenu";
-import { MobileNav } from "@/components/layout/MobileNav";
 
-export default function SettingsLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="container mx-auto flex min-h-screen max-w-7xl">
       <Sidebar />

@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
+
 import { getDb } from "@/lib/db";
+
 import Content from "./CommentContent";
 
 export const dynamic = "force-dynamic";

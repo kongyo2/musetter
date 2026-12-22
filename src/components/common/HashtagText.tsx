@@ -25,7 +25,7 @@ export function HashtagText({ content, className = "" }: HashtagTextProps) {
 
   const renderContent = () => {
     const urlParts = content.split(urlRegex);
-    
+
     return urlParts.map((urlPart, urlIndex) => {
       if (urlPart.match(urlRegex)) {
         return (
@@ -41,9 +41,9 @@ export function HashtagText({ content, className = "" }: HashtagTextProps) {
           </a>
         );
       }
-      
+
       const hashtagParts = urlPart.split(hashtagMentionRegex);
-      
+
       return hashtagParts.map((part, partIndex) => {
         if (part.match(hashtagMentionRegex)) {
           return (

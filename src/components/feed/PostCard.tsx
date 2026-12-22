@@ -1,1 +1,1 @@
-export { PostCard } from './PostCard/index';
+export { PostCard } from "./PostCard/index";

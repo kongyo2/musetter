@@ -16,8 +16,7 @@ export function getTrendsCache(): TrendItem[] | null {
 
 export function setTrendsCache(data: TrendItem[]) {
   const isEmpty =
-    !data.length ||
-    data.every((d) => !d.posts || d.title === 'まだトレンドがありません');
+    !data.length || data.every((d) => !d.posts || d.title === "まだトレンドがありません");
   if (isEmpty) {
     cache = null;
     return;

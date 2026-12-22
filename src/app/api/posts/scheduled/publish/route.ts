@@ -1,4 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { requireAdmin } from "@/lib/middleware/adminAuth";
 import { publishDueScheduledPosts } from "@/lib/models/post";
@@ -18,10 +19,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Publish scheduled posts error:", error);
-    return NextResponse.json(
-      { error: "Failed to publish scheduled posts" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to publish scheduled posts" }, { status: 500 });
   }
 }
 
@@ -33,14 +31,14 @@ export async function GET(request: NextRequest) {
     const now = new Date().toISOString();
 
     const pendingResult = db.exec(
-      `SELECT COUNT(*) FROM posts WHERE is_published = 0 AND scheduled_at IS NOT NULL`
+      `SELECT COUNT(*) FROM posts WHERE is_published = 0 AND scheduled_at IS NOT NULL`,
     );
-    const pendingCount = pendingResult[0]?.values[0]?.[0] as number || 0;
+    const pendingCount = (pendingResult[0]?.values[0]?.[0] as number) || 0;
 
     const dueResult = db.exec(
-      `SELECT COUNT(*) FROM posts WHERE is_published = 0 AND scheduled_at IS NOT NULL AND datetime(scheduled_at) <= datetime('now')`
+      `SELECT COUNT(*) FROM posts WHERE is_published = 0 AND scheduled_at IS NOT NULL AND datetime(scheduled_at) <= datetime('now')`,
     );
-    const dueCount = dueResult[0]?.values[0]?.[0] as number || 0;
+    const dueCount = (dueResult[0]?.values[0]?.[0] as number) || 0;
 
     return NextResponse.json({
       pendingScheduledPosts: pendingCount,
@@ -49,9 +47,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Get scheduled posts status error:", error);
-    return NextResponse.json(
-      { error: "Failed to get scheduled posts status" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to get scheduled posts status" }, { status: 500 });
   }
 }

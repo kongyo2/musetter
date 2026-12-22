@@ -1,11 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
-import { parseDbDate } from "@/lib/utils/date";
+import { Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+
 import { MediaDisplay } from "@/components/common";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface Reply {
   id: number;
@@ -59,9 +60,7 @@ export function ReplyItem({ reply, canDelete = false, onDelete }: ReplyItemProps
               </button>
             )}
           </div>
-          <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap">
-            {reply.content}
-          </p>
+          <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap">{reply.content}</p>
           {reply.image_url && (
             <div className="mt-2">
               <MediaDisplay url={reply.image_url} />

@@ -29,6 +29,5 @@ export async function detachDevicePushSubscription(): Promise<void> {
       headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ endpoint: subscription.endpoint }),
     });
-  } catch {
-  }
+  } catch {}
 }

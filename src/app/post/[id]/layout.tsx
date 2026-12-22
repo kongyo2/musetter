@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+
 import { getDb } from "@/lib/db";
 import { getPostVisibilityForViewer, getViewerIdFromCookies } from "@/lib/privacy";
 
@@ -32,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
        JOIN users u ON p.user_id = u.id
        WHERE p.id = ?
          AND (p.is_published = 1 OR p.is_published IS NULL)`,
-      [postId]
+      [postId],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
@@ -54,8 +55,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title,
       description: truncatedContent,
       alternates: { canonical: `/post/${postId}` },
-      openGraph: { title, description: truncatedContent, type: "article", url: `/post/${postId}`, images, siteName: "Musetter", locale: "ja_JP" },
-      twitter: { card: imageUrl ? "summary_large_image" : "summary", title, description: truncatedContent, images: images.map((i) => i.url) },
+      openGraph: {
+        title,
+        description: truncatedContent,
+        type: "article",
+        url: `/post/${postId}`,
+        images,
+        siteName: "Musetter",
+        locale: "ja_JP",
+      },
+      twitter: {
+        card: imageUrl ? "summary_large_image" : "summary",
+        title,
+        description: truncatedContent,
+        images: images.map((i) => i.url),
+      },
     };
   } catch (error) {
     console.error("post metadata failed:", error);

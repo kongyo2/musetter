@@ -1,18 +1,25 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
-import { X, Image, Smile, ChevronDown, Globe, Bold, Italic, BadgeCheck, BellOff } from "lucide-react";
 import data from "@emoji-mart/data";
 import Picker from "@emoji-mart/react";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
-import { useAuth } from "@/lib/context/AuthContext";
 import {
-  REPLY_SETTING_LABELS,
-  REPLY_SETTING_OPTIONS,
-  type ReplySetting,
-} from "@/lib/replySetting";
+  X,
+  Image,
+  Smile,
+  ChevronDown,
+  Globe,
+  Bold,
+  Italic,
+  BadgeCheck,
+  BellOff,
+} from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+
+import { useAuth } from "@/lib/context/AuthContext";
+import { REPLY_SETTING_LABELS, REPLY_SETTING_OPTIONS, type ReplySetting } from "@/lib/replySetting";
 
 interface QuotePost {
   id: number;
@@ -242,7 +249,7 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
 
       const response = await fetch("/api/posts", {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           ...authHeaders,
         },
@@ -281,7 +288,7 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
       onClick={handleModalClick}
     >
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      
+
       <div className="relative w-full max-w-[600px] rounded-2xl shadow-xl border border-border dropdown-menu">
         <div className="flex items-center justify-between px-4 py-3">
           <button
@@ -357,7 +364,9 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
               />
 
               {mediaPreview && (
-                <div className={`relative mt-2 ${mediaType === "audio" ? "w-full" : "inline-block"}`}>
+                <div
+                  className={`relative mt-2 ${mediaType === "audio" ? "w-full" : "inline-block"}`}
+                >
                   {mediaType === "image" || mediaType === "gif" ? (
                     <img src={mediaPreview} alt="プレビュー" className="max-h-60 rounded-xl" />
                   ) : mediaType === "video" ? (
@@ -414,14 +423,17 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
               <div className="mt-3 flex items-center justify-between">
                 <p className="flex items-center gap-2 text-muted-foreground text-sm">
                   <Globe className="h-4 w-4" />
-                  {REPLY_SETTING_OPTIONS.find((option) => option.value === replySetting)?.description}
+                  {
+                    REPLY_SETTING_OPTIONS.find((option) => option.value === replySetting)
+                      ?.description
+                  }
                 </p>
                 <button
                   type="button"
                   onClick={() => setSilentQuote(!silentQuote)}
                   className={`flex items-center gap-2 text-sm px-3 py-1.5 rounded-full transition-colors ${
-                    silentQuote 
-                      ? "bg-primary text-white" 
+                    silentQuote
+                      ? "bg-primary text-white"
                       : "text-muted-foreground hover:bg-secondary"
                   }`}
                   title="通知なしで引用すると、元の投稿者に通知が届きません"

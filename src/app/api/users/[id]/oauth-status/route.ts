@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { publicEmail } from "@/lib/models/user";
 import { parseStrictId } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -27,28 +25,24 @@ export async function GET(
 
     const db = await getDb();
 
-    const oauthResult = db.exec(
-      "SELECT provider FROM oauth_accounts WHERE user_id = ? LIMIT 1",
-      [userId]
-    );
+    const oauthResult = db.exec("SELECT provider FROM oauth_accounts WHERE user_id = ? LIMIT 1", [
+      userId,
+    ]);
 
     const isOAuthUser = oauthResult.length > 0 && oauthResult[0].values.length > 0;
-    const oauthProvider = isOAuthUser ? oauthResult[0].values[0][0] as string : null;
+    const oauthProvider = isOAuthUser ? (oauthResult[0].values[0][0] as string) : null;
 
-    const passwordResult = db.exec(
-      "SELECT password FROM users WHERE id = ?",
-      [userId]
-    );
-    const hasPassword = passwordResult.length > 0 && 
-      passwordResult[0].values.length > 0 && 
+    const passwordResult = db.exec("SELECT password FROM users WHERE id = ?", [userId]);
+    const hasPassword =
+      passwordResult.length > 0 &&
+      passwordResult[0].values.length > 0 &&
       passwordResult[0].values[0][0] !== null &&
       passwordResult[0].values[0][0] !== "";
 
     if (isOAuthUser) {
-      const userResult = db.exec(
-        "SELECT username, email, created_at FROM users WHERE id = ?",
-        [userId]
-      );
+      const userResult = db.exec("SELECT username, email, created_at FROM users WHERE id = ?", [
+        userId,
+      ]);
 
       if (userResult.length > 0 && userResult[0].values.length > 0) {
         const row = userResult[0].values[0];

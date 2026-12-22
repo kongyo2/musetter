@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+
 import { useI18n } from "@/lib/context/I18nContext";
 import { detectTextLanguage, stripForDetection } from "@/lib/detectLanguage";
 import { isLocale, type Locale } from "@/lib/i18n";
@@ -71,7 +72,10 @@ export function TranslateText({ text, renderTranslated, className, buttonClassNa
           )}
           <button
             type="button"
-            onClick={(e) => { e.stopPropagation(); setShowTranslated(false); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowTranslated(false);
+            }}
             className={buttonClassName ?? "text-primary text-sm hover:underline mt-0.5"}
           >
             {t("post.showOriginal")}
@@ -82,7 +86,9 @@ export function TranslateText({ text, renderTranslated, className, buttonClassNa
           type="button"
           onClick={handleTranslate}
           disabled={loading}
-          className={buttonClassName ?? "text-primary text-sm hover:underline mt-0.5 disabled:opacity-50"}
+          className={
+            buttonClassName ?? "text-primary text-sm hover:underline mt-0.5 disabled:opacity-50"
+          }
         >
           {loading ? t("post.translating") : t("post.translate")}
         </button>

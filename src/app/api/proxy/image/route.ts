@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -28,8 +29,7 @@ export async function GET(request: NextRequest) {
 
     const urlObj = new URL(decodedUrl);
     const isAllowed = allowedDomains.some(
-      (domain) =>
-        urlObj.hostname === domain || urlObj.hostname.endsWith(`.${domain}`)
+      (domain) => urlObj.hostname === domain || urlObj.hostname.endsWith(`.${domain}`),
     );
 
     if (!isAllowed) {
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
         const u = new URL(candidate);
         if (!["http:", "https:"].includes(u.protocol)) return false;
         return allowedDomains.some(
-          (domain) => u.hostname === domain || u.hostname.endsWith(`.${domain}`)
+          (domain) => u.hostname === domain || u.hostname.endsWith(`.${domain}`),
         );
       } catch {
         return false;
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
     if (!response.ok) {
       return NextResponse.json(
         { error: "Failed to fetch image" },
-        { status: response.status === 404 ? 404 : 502 }
+        { status: response.status === 404 ? 404 : 502 },
       );
     }
 
@@ -125,9 +125,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.warn("Image proxy error:", error instanceof Error ? error.message : error);
-    return NextResponse.json(
-      { error: "Failed to proxy image" },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: "Failed to proxy image" }, { status: 404 });
   }
 }

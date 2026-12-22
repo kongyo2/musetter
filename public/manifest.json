@@ -33,9 +33,7 @@
       "purpose": "maskable"
     }
   ],
-  "categories": [
-    "social"
-  ],
+  "categories": ["social"],
   "lang": "ja",
   "dir": "ltr",
   "scope": "/",

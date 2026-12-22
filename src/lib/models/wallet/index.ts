@@ -8,10 +8,10 @@ export {
   getWalletRanking,
   hasReceivedReward,
   getTodayRewardCount,
-} from './core';
+} from "./core";
 
-export { transferCoins, sendTip } from './transfer';
+export { transferCoins, sendTip } from "./transfer";
 
-export { claimDailyBonus, hasDailyBonusClaimed } from './bonus';
+export { claimDailyBonus, hasDailyBonusClaimed } from "./bonus";
 
-export { placeBet, settleBets, getUserBets } from './betting';
+export { placeBet, settleBets, getUserBets } from "./betting";

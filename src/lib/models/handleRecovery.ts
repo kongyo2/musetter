@@ -4,17 +4,15 @@ import { refundSpentCoins, reverseEarnedCoins } from "./wallet/core";
 
 type Row = Record<string, unknown>;
 
-function selectRows(
-  db: Awaited<ReturnType<typeof getDb>>,
-  sql: string,
-  params: unknown[]
-): Row[] {
+function selectRows(db: Awaited<ReturnType<typeof getDb>>, sql: string, params: unknown[]): Row[] {
   const result = db.exec(sql, params as never[]);
   if (result.length === 0) return [];
   const { columns, values } = result[0];
   return values.map((row) => {
     const obj: Row = {};
-    columns.forEach((col, i) => { obj[col] = row[i]; });
+    columns.forEach((col, i) => {
+      obj[col] = row[i];
+    });
     return obj;
   });
 }
@@ -37,7 +35,7 @@ export async function recoverProcessingHandleListings(): Promise<{
      FROM handle_listings
      WHERE status = 'processing'
      ORDER BY id ASC`,
-    []
+    [],
   );
 
   let recovered = 0;
@@ -55,13 +53,13 @@ export async function recoverProcessingHandleListings(): Promise<{
        FROM transactions
        WHERE related_post_id = ? AND type IN (?, ?)
        GROUP BY user_id, type`,
-      [listingId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE, SHOP_TRANSACTION_TYPES.HANDLE_SALE]
+      [listingId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE, SHOP_TRANSACTION_TYPES.HANDLE_SALE],
     );
-    const purchaseNet = nets.find((tx) =>
-      tx.type === SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE && Number(tx.net) < 0
+    const purchaseNet = nets.find(
+      (tx) => tx.type === SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE && Number(tx.net) < 0,
     );
-    const saleNet = nets.find((tx) =>
-      tx.type === SHOP_TRANSACTION_TYPES.HANDLE_SALE && Number(tx.net) > 0
+    const saleNet = nets.find(
+      (tx) => tx.type === SHOP_TRANSACTION_TYPES.HANDLE_SALE && Number(tx.net) > 0,
     );
 
     if (purchaseNet) {
@@ -73,11 +71,13 @@ export async function recoverProcessingHandleListings(): Promise<{
           SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE,
           `ハンドル「@${username}」購入中断の返金`,
           sellerId,
-          listingId
+          listingId,
         );
         refunded += 1;
       } else {
-        console.warn(`[Handles] buyer ${buyerId} no longer exists; skipping refund for listing ${listingId}`);
+        console.warn(
+          `[Handles] buyer ${buyerId} no longer exists; skipping refund for listing ${listingId}`,
+        );
       }
     }
 
@@ -90,11 +90,13 @@ export async function recoverProcessingHandleListings(): Promise<{
           SHOP_TRANSACTION_TYPES.HANDLE_SALE,
           `ハンドル「@${username}」売却中断の返金`,
           Number(purchaseNet?.user_id ?? listing.buyer_id ?? 0) || undefined,
-          listingId
+          listingId,
         );
         clawedBack += 1;
       } else {
-        console.warn(`[Handles] seller ${creditedUserId} no longer exists; skipping clawback for listing ${listingId}`);
+        console.warn(
+          `[Handles] seller ${creditedUserId} no longer exists; skipping clawback for listing ${listingId}`,
+        );
       }
     }
 
@@ -102,7 +104,7 @@ export async function recoverProcessingHandleListings(): Promise<{
       `UPDATE handle_listings
        SET status = 'active', buyer_id = NULL, updated_at = datetime('now')
        WHERE id = ? AND status = 'processing'`,
-      [listingId]
+      [listingId],
     );
     recovered += 1;
   }
@@ -110,7 +112,7 @@ export async function recoverProcessingHandleListings(): Promise<{
   if (recovered > 0) {
     await saveDb();
     console.log(
-      `[Handles] recovered ${recovered} processing listing(s): refunded=${refunded} clawedBack=${clawedBack}`
+      `[Handles] recovered ${recovered} processing listing(s): refunded=${refunded} clawedBack=${clawedBack}`,
     );
   }
 

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { generateCSRFToken } from "@/lib/jwt";
-import { issueSessionTokens } from "@/lib/tokenIssue";
+
 import { logAudit } from "@/lib/audit";
+import { generateCSRFToken } from "@/lib/jwt";
 import { publicEmail } from "@/lib/models/user";
+import { issueSessionTokens } from "@/lib/tokenIssue";
 
 export interface LoginUserLike {
   id: number;
@@ -14,7 +15,7 @@ export interface LoginUserLike {
 
 export async function issueLoginResponse(
   user: LoginUserLike,
-  opts: { ipAddress: string; userAgent: string; extra?: Record<string, unknown> }
+  opts: { ipAddress: string; userAgent: string; extra?: Record<string, unknown> },
 ): Promise<NextResponse> {
   const { ipAddress, userAgent, extra } = opts;
   const emailUnverified = !user.email_verified;
@@ -31,7 +32,7 @@ export async function issueLoginResponse(
     const db = await getDb();
     db.run(
       "INSERT INTO login_history (user_id, ip_address, user_agent, success) VALUES (?, ?, ?, ?)",
-      [user.id, ipAddress, userAgent, 1]
+      [user.id, ipAddress, userAgent, 1],
     );
     await saveDb();
   } catch (e) {
@@ -43,7 +44,7 @@ export async function issueLoginResponse(
     const db = await getDb();
     db.run(
       "DELETE FROM sessions WHERE user_id = ? AND ip_address = ? AND IFNULL(user_agent, '') = ?",
-      [user.id, ipAddress, userAgent ?? ""]
+      [user.id, ipAddress, userAgent ?? ""],
     );
     await saveDb();
   } catch (e) {
@@ -57,7 +58,13 @@ export async function issueLoginResponse(
     console.error("Failed to clean expired sessions:", e);
   }
 
-  const { accessToken, refreshToken } = await issueSessionTokens(user.id, user.username, undefined, ipAddress, userAgent);
+  const { accessToken, refreshToken } = await issueSessionTokens(
+    user.id,
+    user.username,
+    undefined,
+    ipAddress,
+    userAgent,
+  );
   const csrfToken = generateCSRFToken();
 
   const response = NextResponse.json({

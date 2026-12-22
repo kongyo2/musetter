@@ -27,4 +27,3 @@ export const REPLY_SETTING_OPTIONS: {
     description: "この投稿でメンションしたユーザーだけが返信できます",
   },
 ];
-

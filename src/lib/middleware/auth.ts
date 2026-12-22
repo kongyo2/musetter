@@ -1,8 +1,10 @@
+import { isIP } from "net";
+
 import { NextRequest, NextResponse } from "next/server";
+
 import { verifyToken, TokenPayload } from "@/lib/jwt";
 import { getSessionById } from "@/lib/session";
 import { parseDbDate } from "@/lib/utils/date";
-import { isIP } from "net";
 
 const TRUSTED_PROXIES = new Set(
   (process.env.TRUSTED_PROXIES || "")
@@ -15,7 +17,12 @@ function headerIps(value: string | null): string[] {
   if (!value) return [];
   return value
     .split(",")
-    .map((part) => part.trim().toLowerCase().replace(/^::ffff:/, ""))
+    .map((part) =>
+      part
+        .trim()
+        .toLowerCase()
+        .replace(/^::ffff:/, ""),
+    )
     .filter((ip) => ip.length > 0 && ip !== "unknown" && isIP(ip) !== 0);
 }
 
@@ -97,8 +104,7 @@ export async function verifyAccessToken(request: NextRequest): Promise<TokenPayl
 export function verifyCSRFToken(request: NextRequest): boolean {
   const csrfHeader = request.headers.get("x-csrf-token");
   const csrfCookie = request.cookies.get("csrfToken")?.value;
-  
-  
+
   if (!csrfHeader || !csrfCookie) {
     return false;
   }
@@ -110,13 +116,12 @@ export function verifyCSRFToken(request: NextRequest): boolean {
   if (csrfHeader.length !== csrfCookie.length) {
     return false;
   }
-  
+
   let result = 0;
   for (let i = 0; i < csrfHeader.length; i++) {
     result |= csrfHeader.charCodeAt(i) ^ csrfCookie.charCodeAt(i);
   }
-  
-  
+
   return result === 0;
 }
 
@@ -124,10 +129,7 @@ export function requireCSRF(request: NextRequest): NextResponse | null {
   const method = request.method.toUpperCase();
   if (["POST", "PUT", "DELETE", "PATCH"].includes(method)) {
     if (!verifyCSRFToken(request)) {
-      return NextResponse.json(
-        { error: "CSRFトークンが無効です" },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: "CSRFトークンが無効です" }, { status: 403 });
     }
   }
   return null;

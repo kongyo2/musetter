@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { verifyAccessToken } from "./auth";
 
 export async function requireSelf(
   request: NextRequest,
-  claimedUserId: unknown
+  claimedUserId: unknown,
 ): Promise<NextResponse | null> {
   const authUser = await verifyAccessToken(request);
   if (!authUser) {
@@ -14,7 +15,7 @@ export async function requireSelf(
   if (!Number.isFinite(claimed) || claimed !== authUser.userId) {
     return NextResponse.json(
       { error: "他のユーザーとして操作することはできません" },
-      { status: 403 }
+      { status: 403 },
     );
   }
   return null;

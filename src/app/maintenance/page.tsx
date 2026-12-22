@@ -9,7 +9,8 @@ export default function MaintenancePage() {
         <Wrench className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
         <h1 className="text-2xl font-bold mb-2">メンテナンス中</h1>
         <p className="text-muted-foreground mb-4">
-          現在サイトはメンテナンス中です。<br />
+          現在サイトはメンテナンス中です。
+          <br />
           しばらくお待ちください。
         </p>
         <button

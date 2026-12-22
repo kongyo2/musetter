@@ -10,6 +10,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+
+import { useAuth } from "@/lib/context/AuthContext";
 import {
   DEFAULT_LOCALE,
   detectLocale,
@@ -20,7 +22,6 @@ import {
   type MessageKey,
   type TranslateParams,
 } from "@/lib/i18n";
-import { useAuth } from "@/lib/context/AuthContext";
 
 const STORAGE_KEY = "musetter-language";
 
@@ -46,8 +47,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setLocaleState(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-    }
+    } catch {}
     document.documentElement.lang = intlLocale(next);
   }, []);
 
@@ -75,8 +75,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { language?: string | null };
         if (isLocale(data.language)) applyLocale(data.language);
-      } catch {
-      }
+      } catch {}
     })();
     return () => {
       cancelled = true;

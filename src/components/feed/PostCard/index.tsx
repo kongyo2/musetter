@@ -1,27 +1,57 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { BadgeCheck, Pin, Repeat2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { useI18n } from "@/lib/context/I18nContext";
-import { DATE_FNS_LOCALES } from "@/lib/i18n/dateFns";
-import { QuoteModal } from "../QuoteModal";
-import { HashtagText, QuotedPostCard, PollDisplay, MediaDisplay, LinkCard, XEmbed } from "@/components/common";
-import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
+import { BadgeCheck, Pin, Repeat2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useRef, useEffect } from "react";
+
+import {
+  HashtagText,
+  QuotedPostCard,
+  PollDisplay,
+  MediaDisplay,
+  LinkCard,
+  XEmbed,
+} from "@/components/common";
 import { ActionButtons } from "@/components/common/ActionButtons";
 import { TranslateText } from "@/components/common/TranslateText";
-import { usePostActions } from "@/lib/hooks";
-import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
 import { authHeaders } from "@/lib/apiAuth";
-import { MoreMenu } from "./MoreMenu";
+import { useI18n } from "@/lib/context/I18nContext";
+import { usePostActions } from "@/lib/hooks";
+import { DATE_FNS_LOCALES } from "@/lib/i18n/dateFns";
+import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
+import { extractXStatus, isMirroredXPost, stripXStatusUrl } from "@/lib/xLink";
+
+import { QuoteModal } from "../QuoteModal";
 import { AnalyticsModal, EmbedModal, EditModal } from "./Modals";
+import { MoreMenu } from "./MoreMenu";
 
-const isWithinEditWindow = (timestamp: Date) => (Date.now() - timestamp.getTime()) / (1000 * 60) <= 30;
+const isWithinEditWindow = (timestamp: Date) =>
+  (Date.now() - timestamp.getTime()) / (1000 * 60) <= 30;
 
-interface PollOption { id: number; option_text: string; votes_count: number; }
-interface Poll { id: number; post_id: number; duration_minutes: number; ends_at: string; options: PollOption[]; total_votes: number; has_voted: boolean; user_vote_option_id?: number; }
-interface QuotedPost { id: number; username: string; display_name: string; avatar_url: string | null; content: string; created_at: string; }
+interface PollOption {
+  id: number;
+  option_text: string;
+  votes_count: number;
+}
+interface Poll {
+  id: number;
+  post_id: number;
+  duration_minutes: number;
+  ends_at: string;
+  options: PollOption[];
+  total_votes: number;
+  has_voted: boolean;
+  user_vote_option_id?: number;
+}
+interface QuotedPost {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  content: string;
+  created_at: string;
+}
 
 interface PostProps {
   id: number;
@@ -63,14 +93,42 @@ interface PostProps {
 }
 
 export function PostCard({
-  id, username, handle, content, imageUrl, imageAlt, poll: initialPoll, quotedPost, timestamp,
-  likes: initialLikes, dislikes: initialDislikes = 0, retweets: initialRetweets, replies, views = 0, avatarUrl,
-  verified = false, nameColor, avatarFrame, badgeColor, title, postCard, boosted = false, isLiked: initialIsLiked = false, isDisliked: initialIsDisliked = false,
+  id,
+  username,
+  handle,
+  content,
+  imageUrl,
+  imageAlt,
+  poll: initialPoll,
+  quotedPost,
+  timestamp,
+  likes: initialLikes,
+  dislikes: initialDislikes = 0,
+  retweets: initialRetweets,
+  replies,
+  views = 0,
+  avatarUrl,
+  verified = false,
+  nameColor,
+  avatarFrame,
+  badgeColor,
+  title,
+  postCard,
+  boosted = false,
+  isLiked: initialIsLiked = false,
+  isDisliked: initialIsDisliked = false,
   isRetweeted: initialIsRetweeted = false,
-  isBookmarked: initialIsBookmarked = false, isPinned = false, showConnector = false,
-  showTopConnector = false, hideBorder = false, userId: postUserId,
+  isBookmarked: initialIsBookmarked = false,
+  isPinned = false,
+  showConnector = false,
+  showTopConnector = false,
+  hideBorder = false,
+  userId: postUserId,
   repostedByDisplayName,
-  onBookmarkChange, onPollVote, onQuoteCreated, onDelete,
+  onBookmarkChange,
+  onPollVote,
+  onQuoteCreated,
+  onDelete,
 }: PostProps) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -90,9 +148,28 @@ export function PostCard({
   const [xEmbedState, setXEmbedState] = useState<"loading" | "ok" | "fail">("loading");
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
-  const { isLiked, isDisliked, isRetweeted, isBookmarked, likesCount, dislikesCount, retweetsCount, handleLike, handleDislike, handleRetweet, handleBookmark } = usePostActions({
-    postId: id, initialLiked: initialIsLiked, initialDisliked: initialIsDisliked, initialRetweeted: initialIsRetweeted, initialBookmarked: initialIsBookmarked,
-    initialLikesCount: initialLikes, initialDislikesCount: initialDislikes, initialRetweetsCount: initialRetweets, onBookmarkChange,
+  const {
+    isLiked,
+    isDisliked,
+    isRetweeted,
+    isBookmarked,
+    likesCount,
+    dislikesCount,
+    retweetsCount,
+    handleLike,
+    handleDislike,
+    handleRetweet,
+    handleBookmark,
+  } = usePostActions({
+    postId: id,
+    initialLiked: initialIsLiked,
+    initialDisliked: initialIsDisliked,
+    initialRetweeted: initialIsRetweeted,
+    initialBookmarked: initialIsBookmarked,
+    initialLikesCount: initialLikes,
+    initialDislikesCount: initialDislikes,
+    initialRetweetsCount: initialRetweets,
+    onBookmarkChange,
   });
 
   const currentUserId = typeof window !== "undefined" ? localStorage.getItem("userId") : null;
@@ -101,26 +178,51 @@ export function PostCard({
   const handleVote = async (optionId: number) => {
     if (isVoting || !poll || poll.has_voted) return;
     const userId = localStorage.getItem("userId");
-    if (!userId) { alert(t("notifications.loginPrompt")); return; }
+    if (!userId) {
+      alert(t("notifications.loginPrompt"));
+      return;
+    }
 
     setIsVoting(true);
     try {
-      const response = await fetch(`/api/posts/${id}/poll`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId), optionId }) });
+      const response = await fetch(`/api/posts/${id}/poll`, {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ userId: parseInt(userId), optionId }),
+      });
       if (response.ok) {
         const data = await response.json();
         if (data.poll) {
           setPoll(data.poll);
         } else {
-          setPoll({ ...poll, has_voted: true, user_vote_option_id: optionId, total_votes: poll.total_votes + 1, options: poll.options.map((opt) => opt.id === optionId ? { ...opt, votes_count: opt.votes_count + 1 } : opt) });
+          setPoll({
+            ...poll,
+            has_voted: true,
+            user_vote_option_id: optionId,
+            total_votes: poll.total_votes + 1,
+            options: poll.options.map((opt) =>
+              opt.id === optionId ? { ...opt, votes_count: opt.votes_count + 1 } : opt,
+            ),
+          });
         }
         onPollVote?.();
-      } else { const data = await response.json(); alert(data.error || t("post.voteFailed")); }
-    } catch { alert(t("post.voteFailed")); } finally { setIsVoting(false); }
+      } else {
+        const data = await response.json();
+        alert(data.error || t("post.voteFailed"));
+      }
+    } catch {
+      alert(t("post.voteFailed"));
+    } finally {
+      setIsVoting(false);
+    }
   };
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) { setShowMoreMenu(false); setShowReplySettingMenu(false); }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setShowMoreMenu(false);
+        setShowReplySettingMenu(false);
+      }
     };
     if (showMoreMenu) document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -131,12 +233,16 @@ export function PostCard({
     if (!confirm(t("post.deleteConfirm"))) return;
     try {
       const res = await fetch(`/api/ai/posts/${id}`, { method: "DELETE" });
-      if (res.ok) { setIsDeleted(true); onDelete?.(); }
-      else {
+      if (res.ok) {
+        setIsDeleted(true);
+        onDelete?.();
+      } else {
         const data = await res.json().catch(() => ({}));
         alert(data.error || t("post.deleteFailed"));
       }
-    } catch { alert(t("post.deleteFailed")); }
+    } catch {
+      alert(t("post.deleteFailed"));
+    }
     setShowMoreMenu(false);
   };
 
@@ -145,14 +251,22 @@ export function PostCard({
     const userId = localStorage.getItem("userId");
     if (!userId) return;
     try {
-      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+      const csrfToken = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith("csrfToken="))
+        ?.split("=")[1];
       const accessToken = localStorage.getItem("accessToken");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-      
-      const res = await fetch(`/api/posts/${id}/pin`, { method: "POST", headers, body: JSON.stringify({ userId: parseInt(userId) }) });
-      if (res.ok) alert(t("post.pinnedDone")); else alert(t("post.pinFailed"));
+
+      const res = await fetch(`/api/posts/${id}/pin`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ userId: parseInt(userId) }),
+      });
+      if (res.ok) alert(t("post.pinnedDone"));
+      else alert(t("post.pinFailed"));
     } catch {}
     setShowMoreMenu(false);
   };
@@ -161,13 +275,20 @@ export function PostCard({
     const userId = localStorage.getItem("userId");
     if (!userId) return;
     try {
-      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+      const csrfToken = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith("csrfToken="))
+        ?.split("=")[1];
       const accessToken = localStorage.getItem("accessToken");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-      
-      await fetch(`/api/posts/${id}/reply-setting`, { method: "PATCH", headers, body: JSON.stringify({ userId: parseInt(userId), replySetting: setting }) });
+
+      await fetch(`/api/posts/${id}/reply-setting`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ userId: parseInt(userId), replySetting: setting }),
+      });
     } catch {}
     setShowReplySettingMenu(false);
     setShowMoreMenu(false);
@@ -177,15 +298,30 @@ export function PostCard({
     const userId = localStorage.getItem("userId");
     if (!userId || !newContent.trim()) return;
     try {
-      const csrfToken = document.cookie.split("; ").find((row) => row.startsWith("csrfToken="))?.split("=")[1];
+      const csrfToken = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith("csrfToken="))
+        ?.split("=")[1];
       const accessToken = localStorage.getItem("accessToken");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-      
-      const res = await fetch(`/api/posts/${id}`, { method: "PUT", headers, body: JSON.stringify({ userId: parseInt(userId), content: newContent.trim() }) });
-      if (res.ok) { setShowEditModal(false); window.location.reload(); } else { const data = await res.json(); alert(data.error || t("post.editFailed")); }
-    } catch { alert(t("post.editFailed")); }
+
+      const res = await fetch(`/api/posts/${id}`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ userId: parseInt(userId), content: newContent.trim() }),
+      });
+      if (res.ok) {
+        setShowEditModal(false);
+        window.location.reload();
+      } else {
+        const data = await res.json();
+        alert(data.error || t("post.editFailed"));
+      }
+    } catch {
+      alert(t("post.editFailed"));
+    }
   };
 
   const canEdit = () => isWithinEditWindow(timestamp);
@@ -197,59 +333,193 @@ export function PostCard({
   const showBody = !mirrored || xEmbedState === "fail";
 
   return (
-    <article className={`cursor-pointer px-4 py-3 hover:bg-secondary/50 transition-colors ${hideBorder ? "" : "border-b border-border"} ${{ glow: "shadow-[inset_0_0_0_2px_rgba(250,204,21,0.7),0_0_12px_rgba(250,204,21,0.35)]", neon: "shadow-[inset_0_0_0_2px_rgba(34,211,238,0.8),0_0_14px_rgba(34,211,238,0.45)]", sakura: "shadow-[inset_0_0_0_2px_rgba(249,168,212,0.8),0_0_12px_rgba(249,168,212,0.4)]", gold: "shadow-[inset_0_0_0_2px_rgba(245,158,11,0.9),0_0_14px_rgba(245,158,11,0.5)]", ocean: "shadow-[inset_0_0_0_2px_rgba(14,165,233,0.8),0_0_12px_rgba(14,165,233,0.4)]", forest: "shadow-[inset_0_0_0_2px_rgba(16,185,129,0.8),0_0_12px_rgba(16,185,129,0.4)]", flame: "shadow-[inset_0_0_0_2px_rgba(249,115,22,0.9),0_0_14px_rgba(249,115,22,0.55)]" }[postCard ?? ''] ?? ""}`} onClick={(event) => {
+    <article
+      className={`cursor-pointer px-4 py-3 hover:bg-secondary/50 transition-colors ${hideBorder ? "" : "border-b border-border"} ${{ glow: "shadow-[inset_0_0_0_2px_rgba(250,204,21,0.7),0_0_12px_rgba(250,204,21,0.35)]", neon: "shadow-[inset_0_0_0_2px_rgba(34,211,238,0.8),0_0_14px_rgba(34,211,238,0.45)]", sakura: "shadow-[inset_0_0_0_2px_rgba(249,168,212,0.8),0_0_12px_rgba(249,168,212,0.4)]", gold: "shadow-[inset_0_0_0_2px_rgba(245,158,11,0.9),0_0_14px_rgba(245,158,11,0.5)]", ocean: "shadow-[inset_0_0_0_2px_rgba(14,165,233,0.8),0_0_12px_rgba(14,165,233,0.4)]", forest: "shadow-[inset_0_0_0_2px_rgba(16,185,129,0.8),0_0_12px_rgba(16,185,129,0.4)]", flame: "shadow-[inset_0_0_0_2px_rgba(249,115,22,0.9),0_0_14px_rgba(249,115,22,0.55)]" }[postCard ?? ""] ?? ""}`}
+      onClick={(event) => {
         const target = event.target as HTMLElement | null;
         if (target?.closest('[role="dialog"],[data-no-post-nav]')) return;
         router.push(`/post/${id}`);
-      }}>
-      {repostedByDisplayName && <div className="flex items-center gap-2 mb-1 ml-6"><Repeat2 className="h-3 w-3 text-muted-foreground" /><span className="text-xs text-muted-foreground font-bold">{t("post.repostedBy", { name: repostedByDisplayName })}</span></div>}
-      {isPinned && !repostedByDisplayName && <div className="flex items-center gap-3 mb-1 ml-6"><Pin className="h-3 w-3 text-muted-foreground fill-muted-foreground" /><span className="text-xs text-muted-foreground font-bold">{t("post.pinned")}</span></div>}
+      }}
+    >
+      {repostedByDisplayName && (
+        <div className="flex items-center gap-2 mb-1 ml-6">
+          <Repeat2 className="h-3 w-3 text-muted-foreground" />
+          <span className="text-xs text-muted-foreground font-bold">
+            {t("post.repostedBy", { name: repostedByDisplayName })}
+          </span>
+        </div>
+      )}
+      {isPinned && !repostedByDisplayName && (
+        <div className="flex items-center gap-3 mb-1 ml-6">
+          <Pin className="h-3 w-3 text-muted-foreground fill-muted-foreground" />
+          <span className="text-xs text-muted-foreground font-bold">{t("post.pinned")}</span>
+        </div>
+      )}
       <div className="flex gap-3">
         <div className="relative flex flex-col items-center flex-shrink-0">
-          {showTopConnector && <div className="absolute w-0.5 bg-muted-foreground/30 -top-3 h-3 left-1/2 -translate-x-1/2" />}
-          <img 
-            src={getProxiedImageUrl(avatarUrl)} 
-            alt={username} 
-            className={`h-10 w-10 rounded-full object-cover ${{ rainbow: 'ring-2 ring-offset-1 ring-fuchsia-400', gold: 'ring-2 ring-offset-1 ring-yellow-500', sakura: 'ring-2 ring-offset-1 ring-pink-300', snow: 'ring-2 ring-offset-1 ring-sky-200', flame: 'ring-2 ring-offset-1 ring-orange-500 shadow-[0_0_10px_rgba(249,115,22,0.7)]', star: 'ring-2 ring-offset-1 ring-amber-400', heart: 'ring-2 ring-offset-1 ring-rose-400', ice: 'ring-2 ring-offset-1 ring-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.7)]', moon: 'ring-2 ring-offset-1 ring-violet-300', lightning: 'ring-2 ring-offset-1 ring-yellow-300 shadow-[0_0_10px_rgba(253,224,71,0.8)]', wave: 'ring-2 ring-offset-1 ring-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.7)]', leaf: 'ring-2 ring-offset-1 ring-green-500', crown: 'ring-2 ring-offset-1 ring-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.8)]', diamond: 'ring-2 ring-offset-1 ring-cyan-200 shadow-[0_0_12px_rgba(165,243,252,0.9)]' }[avatarFrame ?? ''] ?? ''}`}
-            onError={(e) => { e.currentTarget.src = '/default-avatar-v3.png'; }}
+          {showTopConnector && (
+            <div className="absolute w-0.5 bg-muted-foreground/30 -top-3 h-3 left-1/2 -translate-x-1/2" />
+          )}
+          <img
+            src={getProxiedImageUrl(avatarUrl)}
+            alt={username}
+            className={`h-10 w-10 rounded-full object-cover ${{ rainbow: "ring-2 ring-offset-1 ring-fuchsia-400", gold: "ring-2 ring-offset-1 ring-yellow-500", sakura: "ring-2 ring-offset-1 ring-pink-300", snow: "ring-2 ring-offset-1 ring-sky-200", flame: "ring-2 ring-offset-1 ring-orange-500 shadow-[0_0_10px_rgba(249,115,22,0.7)]", star: "ring-2 ring-offset-1 ring-amber-400", heart: "ring-2 ring-offset-1 ring-rose-400", ice: "ring-2 ring-offset-1 ring-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.7)]", moon: "ring-2 ring-offset-1 ring-violet-300", lightning: "ring-2 ring-offset-1 ring-yellow-300 shadow-[0_0_10px_rgba(253,224,71,0.8)]", wave: "ring-2 ring-offset-1 ring-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.7)]", leaf: "ring-2 ring-offset-1 ring-green-500", crown: "ring-2 ring-offset-1 ring-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.8)]", diamond: "ring-2 ring-offset-1 ring-cyan-200 shadow-[0_0_12px_rgba(165,243,252,0.9)]" }[avatarFrame ?? ""] ?? ""}`}
+            onError={(e) => {
+              e.currentTarget.src = "/default-avatar-v3.png";
+            }}
           />
-          {showConnector && <div className="w-0.5 bg-muted-foreground/30 flex-1 min-h-[calc(100%-40px)] mt-1" />}
+          {showConnector && (
+            <div className="w-0.5 bg-muted-foreground/30 flex-1 min-h-[calc(100%-40px)] mt-1" />
+          )}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-1 flex-wrap min-w-0">
-              <span className={`font-bold hover:underline truncate ${{ gold: 'text-yellow-500', blue: 'text-sky-500', pink: 'text-pink-500', purple: 'text-purple-500', red: 'text-red-500', green: 'text-emerald-500', rainbow: 'bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500 bg-clip-text text-transparent', orange: 'text-orange-500', cyan: 'text-cyan-500', sunset: 'bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 bg-clip-text text-transparent', teal: 'text-teal-500', lime: 'text-lime-500', aurora: 'bg-gradient-to-r from-teal-400 via-emerald-400 to-violet-500 bg-clip-text text-transparent', coral: 'text-rose-400' }[nameColor ?? ''] ?? 'text-foreground'}`}>{username}</span>
-              {boosted && <span className="rounded-full bg-yellow-100 px-1.5 py-0.5 text-[10px] font-bold text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200">{t("post.boosted")}</span>}
-              {title && <span className="rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700 dark:bg-purple-900 dark:text-purple-200">{title}</span>}
-              {verified && <BadgeCheck className={`h-[18px] w-[18px] ${{ gold: 'text-yellow-500 fill-yellow-500', gray: 'text-gray-400 fill-gray-400', purple: 'text-purple-500 fill-purple-500' }[badgeColor ?? ''] ?? 'text-[#1d9bf0] fill-[#1d9bf0]'}`} />}
+              <span
+                className={`font-bold hover:underline truncate ${{ gold: "text-yellow-500", blue: "text-sky-500", pink: "text-pink-500", purple: "text-purple-500", red: "text-red-500", green: "text-emerald-500", rainbow: "bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500 bg-clip-text text-transparent", orange: "text-orange-500", cyan: "text-cyan-500", sunset: "bg-gradient-to-r from-orange-500 via-pink-500 to-purple-600 bg-clip-text text-transparent", teal: "text-teal-500", lime: "text-lime-500", aurora: "bg-gradient-to-r from-teal-400 via-emerald-400 to-violet-500 bg-clip-text text-transparent", coral: "text-rose-400" }[nameColor ?? ""] ?? "text-foreground"}`}
+              >
+                {username}
+              </span>
+              {boosted && (
+                <span className="rounded-full bg-yellow-100 px-1.5 py-0.5 text-[10px] font-bold text-yellow-700 dark:bg-yellow-900 dark:text-yellow-200">
+                  {t("post.boosted")}
+                </span>
+              )}
+              {title && (
+                <span className="rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700 dark:bg-purple-900 dark:text-purple-200">
+                  {title}
+                </span>
+              )}
+              {verified && (
+                <BadgeCheck
+                  className={`h-[18px] w-[18px] ${{ gold: "text-yellow-500 fill-yellow-500", gray: "text-gray-400 fill-gray-400", purple: "text-purple-500 fill-purple-500" }[badgeColor ?? ""] ?? "text-[#1d9bf0] fill-[#1d9bf0]"}`}
+                />
+              )}
               <span className="text-muted-foreground truncate">@{handle}</span>
               <span className="text-muted-foreground">·</span>
-              <span className="text-muted-foreground hover:underline whitespace-nowrap" suppressHydrationWarning>{formatDistanceToNow(timestamp, { locale: DATE_FNS_LOCALES[locale], addSuffix: true })}</span>
+              <span
+                className="text-muted-foreground hover:underline whitespace-nowrap"
+                suppressHydrationWarning
+              >
+                {formatDistanceToNow(timestamp, {
+                  locale: DATE_FNS_LOCALES[locale],
+                  addSuffix: true,
+                })}
+              </span>
             </div>
-            <MoreMenu ref={moreMenuRef} isOpen={showMoreMenu} postId={id} onToggle={(e) => { e.stopPropagation(); setShowMoreMenu(!showMoreMenu); }} isOwnPost={!!isOwnPost} canEdit={canEdit()} showReplySettingMenu={showReplySettingMenu} setShowReplySettingMenu={setShowReplySettingMenu} onDelete={handleDelete} onPin={handlePin} onEdit={(e) => { e.stopPropagation(); setShowEditModal(true); setShowMoreMenu(false); }} onAddToList={(e) => { e.stopPropagation(); router.push(`/lists?addUser=${handle}`); setShowMoreMenu(false); }} onReplySetting={handleReplySetting} onShowEngagement={(e) => { e.stopPropagation(); router.push(`/post/${id}/quotes`); setShowMoreMenu(false); }} onEmbed={(e) => { e.stopPropagation(); setShowEmbedModal(true); setShowMoreMenu(false); }} onShowAnalytics={(e) => { e.stopPropagation(); setShowAnalyticsModal(true); setShowMoreMenu(false); }} />
+            <MoreMenu
+              ref={moreMenuRef}
+              isOpen={showMoreMenu}
+              postId={id}
+              onToggle={(e) => {
+                e.stopPropagation();
+                setShowMoreMenu(!showMoreMenu);
+              }}
+              isOwnPost={!!isOwnPost}
+              canEdit={canEdit()}
+              showReplySettingMenu={showReplySettingMenu}
+              setShowReplySettingMenu={setShowReplySettingMenu}
+              onDelete={handleDelete}
+              onPin={handlePin}
+              onEdit={(e) => {
+                e.stopPropagation();
+                setShowEditModal(true);
+                setShowMoreMenu(false);
+              }}
+              onAddToList={(e) => {
+                e.stopPropagation();
+                router.push(`/lists?addUser=${handle}`);
+                setShowMoreMenu(false);
+              }}
+              onReplySetting={handleReplySetting}
+              onShowEngagement={(e) => {
+                e.stopPropagation();
+                router.push(`/post/${id}/quotes`);
+                setShowMoreMenu(false);
+              }}
+              onEmbed={(e) => {
+                e.stopPropagation();
+                setShowEmbedModal(true);
+                setShowMoreMenu(false);
+              }}
+              onShowAnalytics={(e) => {
+                e.stopPropagation();
+                setShowAnalyticsModal(true);
+                setShowMoreMenu(false);
+              }}
+            />
           </div>
           {showBody && <PostContent content={xRef ? stripXStatusUrl(content, xRef) : content} />}
           {showBody && <TranslateText text={xRef ? stripXStatusUrl(content, xRef) : content} />}
           {xRef ? (
             <XEmbed id={xRef.id} bare={mirrored} onState={setXEmbedState} />
-          ) : !imageUrl && !quotedPost ? (() => {
-            const urlMatch = content.match(/(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/);
-            return urlMatch ? <LinkCard url={urlMatch[1]} /> : null;
-          })() : null}
-          {poll && <div className="mt-3"><PollDisplay poll={poll} onVote={handleVote} isVoting={isVoting} /></div>}
-          {imageUrl && (!mirrored || xEmbedState !== "ok") && <div className="mt-3"><MediaDisplay url={imageUrl} altTexts={imageAlt} /></div>}
-          {quotedPost && <div className="mt-3"><QuotedPostCard quotedPost={quotedPost} /></div>}
-          <ActionButtons postId={id} content={content} repliesCount={replies} retweetsCount={retweetsCount} likesCount={likesCount} dislikesCount={dislikesCount} viewsCount={views} isLiked={isLiked} isDisliked={isDisliked} isRetweeted={isRetweeted} isBookmarked={isBookmarked} onLike={handleLike} onDislike={handleDislike} onRetweet={handleRetweet} onBookmark={handleBookmark} onQuote={() => setShowQuoteModal(true)} postAuthorName={username} />
+          ) : !imageUrl && !quotedPost ? (
+            (() => {
+              const urlMatch = content.match(/(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/);
+              return urlMatch ? <LinkCard url={urlMatch[1]} /> : null;
+            })()
+          ) : null}
+          {poll && (
+            <div className="mt-3">
+              <PollDisplay poll={poll} onVote={handleVote} isVoting={isVoting} />
+            </div>
+          )}
+          {imageUrl && (!mirrored || xEmbedState !== "ok") && (
+            <div className="mt-3">
+              <MediaDisplay url={imageUrl} altTexts={imageAlt} />
+            </div>
+          )}
+          {quotedPost && (
+            <div className="mt-3">
+              <QuotedPostCard quotedPost={quotedPost} />
+            </div>
+          )}
+          <ActionButtons
+            postId={id}
+            content={content}
+            repliesCount={replies}
+            retweetsCount={retweetsCount}
+            likesCount={likesCount}
+            dislikesCount={dislikesCount}
+            viewsCount={views}
+            isLiked={isLiked}
+            isDisliked={isDisliked}
+            isRetweeted={isRetweeted}
+            isBookmarked={isBookmarked}
+            onLike={handleLike}
+            onDislike={handleDislike}
+            onRetweet={handleRetweet}
+            onBookmark={handleBookmark}
+            onQuote={() => setShowQuoteModal(true)}
+            postAuthorName={username}
+          />
         </div>
       </div>
-      <QuoteModal isOpen={showQuoteModal} onClose={() => setShowQuoteModal(false)} onPostCreated={() => { setShowQuoteModal(false); onQuoteCreated?.(); }} quotePost={{ id, username, handle, content, avatarUrl, verified, timestamp }} />
-      {showAnalyticsModal && <AnalyticsModal postId={id} onClose={() => setShowAnalyticsModal(false)} />}
-      {showEmbedModal && <EmbedModal postId={id} content={content} onClose={() => setShowEmbedModal(false)} />}
-      {showEditModal && <EditModal content={content} onClose={() => setShowEditModal(false)} onSave={handleSaveEdit} />}
+      <QuoteModal
+        isOpen={showQuoteModal}
+        onClose={() => setShowQuoteModal(false)}
+        onPostCreated={() => {
+          setShowQuoteModal(false);
+          onQuoteCreated?.();
+        }}
+        quotePost={{ id, username, handle, content, avatarUrl, verified, timestamp }}
+      />
+      {showAnalyticsModal && (
+        <AnalyticsModal postId={id} onClose={() => setShowAnalyticsModal(false)} />
+      )}
+      {showEmbedModal && (
+        <EmbedModal postId={id} content={content} onClose={() => setShowEmbedModal(false)} />
+      )}
+      {showEditModal && (
+        <EditModal
+          content={content}
+          onClose={() => setShowEditModal(false)}
+          onSave={handleSaveEdit}
+        />
+      )}
     </article>
   );
 }
-
 
 const MAX_CONTENT_LENGTH = 280;
 const MAX_LINES = 6;
@@ -257,10 +527,10 @@ const MAX_LINES = 6;
 function PostContent({ content }: { content: string }) {
   const { t } = useI18n();
   const [isExpanded, setIsExpanded] = useState(false);
-  
-  const lines = content.split('\n');
+
+  const lines = content.split("\n");
   const isLongContent = content.length > MAX_CONTENT_LENGTH || lines.length > MAX_LINES;
-  
+
   if (!isLongContent || isExpanded) {
     return (
       <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words">
@@ -268,15 +538,15 @@ function PostContent({ content }: { content: string }) {
       </p>
     );
   }
-  
+
   let truncatedContent = content;
   if (lines.length > MAX_LINES) {
-    truncatedContent = lines.slice(0, MAX_LINES).join('\n');
+    truncatedContent = lines.slice(0, MAX_LINES).join("\n");
   }
   if (truncatedContent.length > MAX_CONTENT_LENGTH) {
     truncatedContent = truncatedContent.slice(0, MAX_CONTENT_LENGTH);
   }
-  
+
   return (
     <div className="mt-0.5">
       <p className="text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words">
@@ -285,7 +555,10 @@ function PostContent({ content }: { content: string }) {
       </p>
       <button
         type="button"
-        onClick={(e) => { e.stopPropagation(); setIsExpanded(true); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsExpanded(true);
+        }}
         className="text-primary text-sm hover:underline mt-1"
       >
         {t("post.showMore")}

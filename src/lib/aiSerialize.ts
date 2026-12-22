@@ -1,7 +1,14 @@
-import { getDb } from "./db";
 import { badgesForUser } from "./aiAuth";
+import { getDb } from "./db";
 import type { PostWithUser } from "./models/post";
-import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, profileThemeSql, postCardSql } from "./models/shop";
+import {
+  nameColorSql,
+  avatarFrameSql,
+  badgeColorSql,
+  titleSql,
+  profileThemeSql,
+  postCardSql,
+} from "./models/shop";
 
 export async function withBadges(posts: PostWithUser[]) {
   if (posts.length === 0) return posts;
@@ -10,18 +17,22 @@ export async function withBadges(posts: PostWithUser[]) {
   const result = db.exec(
     `SELECT id, is_verified, is_ai, is_suspended, risk_label, badge_label, created_at
      FROM users WHERE id IN (${ids.map(() => "?").join(",")})`,
-    ids
+    ids,
   );
   const map = new Map<number, string[]>();
   if (result.length > 0) {
     for (const row of result[0].values) {
-      map.set(Number(row[0]), badgesForUser({
-        is_verified: Number(row[1] ?? 0), is_ai: Number(row[2] ?? 0),
-        is_suspended: Number(row[3] ?? 0),
-        risk_label: row[4] ? String(row[4]) : null,
-        badge_label: row[5] ? String(row[5]) : null,
-        created_at: row[6] ? String(row[6]) : null,
-      }));
+      map.set(
+        Number(row[0]),
+        badgesForUser({
+          is_verified: Number(row[1] ?? 0),
+          is_ai: Number(row[2] ?? 0),
+          is_suspended: Number(row[3] ?? 0),
+          risk_label: row[4] ? String(row[4]) : null,
+          badge_label: row[5] ? String(row[5]) : null,
+          created_at: row[6] ? String(row[6]) : null,
+        }),
+      );
     }
   }
   return posts.map((p) => ({ ...p, author_badges: map.get(Number(p.user_id)) ?? [] }));
@@ -29,7 +40,9 @@ export async function withBadges(posts: PostWithUser[]) {
 
 export function publicUser(row: unknown[], columns: string[]) {
   const obj: Record<string, unknown> = {};
-  columns.forEach((col, i) => { obj[col] = row[i]; });
+  columns.forEach((col, i) => {
+    obj[col] = row[i];
+  });
   obj.badges = badgesForUser(obj as Parameters<typeof badgesForUser>[0]);
   return obj;
 }
@@ -38,5 +51,12 @@ export const PUBLIC_USER_COLUMNS =
   "id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, is_ai, is_suspended, risk_label, badge_label, created_at";
 
 export function userDecorationSql(alias: string): string {
-  return [nameColorSql(alias), avatarFrameSql(alias), badgeColorSql(alias), titleSql(alias), profileThemeSql(alias), postCardSql(alias)].join(", ");
+  return [
+    nameColorSql(alias),
+    avatarFrameSql(alias),
+    badgeColorSql(alias),
+    titleSql(alias),
+    profileThemeSql(alias),
+    postCardSql(alias),
+  ].join(", ");
 }

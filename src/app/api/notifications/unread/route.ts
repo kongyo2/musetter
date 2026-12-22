@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUnreadCount } from "@/lib/models/notification";
+
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { getUnreadCount } from "@/lib/models/notification";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);

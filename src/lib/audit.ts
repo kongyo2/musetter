@@ -28,7 +28,7 @@ export async function logAudit(
     ipAddress?: string | null;
     userAgent?: string | null;
     details?: string | null;
-  } = {}
+  } = {},
 ): Promise<void> {
   try {
     const db = await getDb();
@@ -43,7 +43,7 @@ export async function logAudit(
         options.ipAddress ?? null,
         options.userAgent ?? null,
         options.details ?? null,
-      ]
+      ],
     );
 
     await saveDb();

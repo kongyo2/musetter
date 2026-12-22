@@ -1,18 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
-import { requireSelf } from "@/lib/middleware/selfAuth";
+import { purgePostChildren } from "@/lib/dbCleanup";
 import { requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { purgePostChildren } from "@/lib/dbCleanup";
-import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
+import { requireSelf } from "@/lib/middleware/selfAuth";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
+import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 import { parseClientDateTime } from "@/lib/utils/date";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const userId = searchParams.get("userId");
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+  {
+    const deny = await requireSelf(request, userId);
+    if (deny) return deny;
+  }
 
   if (!userId) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -20,13 +24,16 @@ export async function GET(request: NextRequest) {
 
   try {
     const db = await getDb();
-    const posts = db.exec(`
+    const posts = db.exec(
+      `
       SELECT p.*, u.username, u.display_name, u.avatar_url
       FROM posts p
       JOIN users u ON p.user_id = u.id
       WHERE p.user_id = ? AND p.is_published = 0 AND p.scheduled_at IS NOT NULL
       ORDER BY p.scheduled_at ASC
-    `, [parseInt(userId)]);
+    `,
+      [parseInt(userId)],
+    );
 
     if (posts.length === 0 || posts[0].values.length === 0) {
       return NextResponse.json([]);
@@ -53,18 +60,20 @@ export async function DELETE(request: NextRequest) {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     const { userId, postId } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (typeof postId !== "number" || !Number.isInteger(postId) || postId <= 0) {
       return NextResponse.json({ error: "postId が不正です" }, { status: 400 });
     }
 
     const db = await getDb();
-    
-    const post = db.exec(
-      "SELECT user_id, image_url FROM posts WHERE id = ? AND is_published = 0",
-      [postId]
-    );
+
+    const post = db.exec("SELECT user_id, image_url FROM posts WHERE id = ? AND is_published = 0", [
+      postId,
+    ]);
 
     if (post.length === 0 || post[0].values.length === 0) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
@@ -74,8 +83,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    const scheduledImageUrl =
-      post[0].values[0][1] ? String(post[0].values[0][1]) : null;
+    const scheduledImageUrl = post[0].values[0][1] ? String(post[0].values[0][1]) : null;
 
     purgePostChildren(db, postId);
     db.run("DELETE FROM posts WHERE id = ?", [postId]);
@@ -95,18 +103,18 @@ export async function PUT(request: NextRequest) {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     const { userId, postId, content, scheduledAt } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (typeof postId !== "number" || !Number.isInteger(postId) || postId <= 0) {
       return NextResponse.json({ error: "postId が不正です" }, { status: 400 });
     }
 
     const db = await getDb();
-    
-    const post = db.exec(
-      "SELECT user_id FROM posts WHERE id = ? AND is_published = 0",
-      [postId]
-    );
+
+    const post = db.exec("SELECT user_id FROM posts WHERE id = ? AND is_published = 0", [postId]);
 
     if (post.length === 0 || post[0].values.length === 0) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
@@ -126,21 +134,28 @@ export async function PUT(request: NextRequest) {
       const sanitized = sanitizeContent(content);
       const maxPostLength = await getMaxPostLength();
       if (!isValidPostContent(sanitized, maxPostLength)) {
-        return NextResponse.json({ error: '本文は1〜' + maxPostLength + '文字である必要があります' }, { status: 400 });
+        return NextResponse.json(
+          { error: "本文は1〜" + maxPostLength + "文字である必要があります" },
+          { status: 400 },
+        );
       }
       updates.push("content = ?");
       params.push(sanitized);
     }
 
     if (scheduledAt !== undefined) {
-      const scheduledDate = typeof scheduledAt === "string" ? parseClientDateTime(scheduledAt) : null;
+      const scheduledDate =
+        typeof scheduledAt === "string" ? parseClientDateTime(scheduledAt) : null;
       if (!scheduledDate) {
         return NextResponse.json({ error: "予約日時が不正です" }, { status: 400 });
       }
       const maxDate = new Date();
       maxDate.setFullYear(maxDate.getFullYear() + 3);
       if (scheduledDate <= new Date()) {
-        return NextResponse.json({ error: "予約日時は現在より後である必要があります" }, { status: 400 });
+        return NextResponse.json(
+          { error: "予約日時は現在より後である必要があります" },
+          { status: 400 },
+        );
       }
       if (scheduledDate > maxDate) {
         return NextResponse.json({ error: "予約は最大3年先までです" }, { status: 400 });

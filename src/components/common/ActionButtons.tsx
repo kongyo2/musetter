@@ -1,7 +1,5 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import {
   MessageCircle,
   Repeat2,
@@ -14,11 +12,14 @@ import {
   Coins,
   TrendingUp,
 } from "lucide-react";
-import { ShareMenu } from "@/components/feed/ShareMenu";
-import { TipModal } from "@/components/common/TipModal";
+import { useRouter } from "next/navigation";
+import { useRef, useState, useEffect } from "react";
+
 import { BetModal } from "@/components/common/BetModal";
-import { formatCount } from "@/lib/utils/format";
+import { TipModal } from "@/components/common/TipModal";
+import { ShareMenu } from "@/components/feed/ShareMenu";
 import { useI18n } from "@/lib/context/I18nContext";
+import { formatCount } from "@/lib/utils/format";
 
 interface ActionButtonsProps {
   postId: number;
@@ -117,29 +118,44 @@ export function ActionButtons({
     >
       <button
         type="button"
-        onClick={(e) => { e.stopPropagation(); router.push(`/post/${postId}`); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          router.push(`/post/${postId}`);
+        }}
         className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-primary"
         aria-label={t("post.viewReplies")}
       >
         <MessageCircle className={iconSize} />
         {repliesCount > 0 && <span className="text-[13px]">{formatCount(repliesCount)}</span>}
       </button>
-      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`${t("post.repost")} ${retweetsCount}`}>
+      <span
+        className="flex items-center gap-1.5 p-1.5 opacity-70"
+        aria-label={`${t("post.repost")} ${retweetsCount}`}
+      >
         <Repeat2 className={iconSize} />
         {retweetsCount > 0 && <span className="text-[13px]">{formatCount(retweetsCount)}</span>}
       </span>
-      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={`${t("post.like")} ${likesCount}`}>
+      <span
+        className="flex items-center gap-1.5 p-1.5 opacity-70"
+        aria-label={`${t("post.like")} ${likesCount}`}
+      >
         <Heart className={iconSize} />
         {likesCount > 0 && <span className="text-[13px]">{formatCount(likesCount)}</span>}
       </span>
-      <span className="flex items-center gap-1.5 p-1.5 opacity-70" aria-label={t("post.viewsCount", { count: viewsCount })}>
+      <span
+        className="flex items-center gap-1.5 p-1.5 opacity-70"
+        aria-label={t("post.viewsCount", { count: viewsCount })}
+      >
         <BarChart2 className={iconSize} />
         {viewsCount > 0 && <span className="text-[13px]">{formatCount(viewsCount)}</span>}
       </span>
       <div className="relative">
         <button
           type="button"
-          onClick={(e) => { e.stopPropagation(); setShowCoinMenu(!showCoinMenu); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowCoinMenu(!showCoinMenu);
+          }}
           className="flex items-center gap-1.5 p-1.5 transition-colors hover:text-yellow-500"
           aria-label={t("post.tipBet")}
           aria-expanded={showCoinMenu}
@@ -148,11 +164,29 @@ export function ActionButtons({
         </button>
         {showCoinMenu && (
           <div className="absolute right-0 bottom-full mb-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap dropdown-menu">
-            <button type="button" onClick={(e) => { e.stopPropagation(); setShowCoinMenu(false); setShowTipModal(true); }} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]">
-              <Coins className="h-5 w-5" />{t("post.tip")}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowCoinMenu(false);
+                setShowTipModal(true);
+              }}
+              className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
+            >
+              <Coins className="h-5 w-5" />
+              {t("post.tip")}
             </button>
-            <button type="button" onClick={(e) => { e.stopPropagation(); setShowCoinMenu(false); setShowBetModal(true); }} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]">
-              <TrendingUp className="h-5 w-5" />{t("post.bet")}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowCoinMenu(false);
+                setShowBetModal(true);
+              }}
+              className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors text-foreground font-bold text-[15px]"
+            >
+              <TrendingUp className="h-5 w-5" />
+              {t("post.bet")}
             </button>
           </div>
         )}
@@ -205,9 +239,7 @@ export function ActionButtons({
           </button>
 
           {showRetweetMenu && (
-            <div
-              className="absolute left-1/2 -translate-x-1/2 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap dropdown-menu"
-            >
+            <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap dropdown-menu">
               <button
                 type="button"
                 onClick={handleRetweet}
@@ -286,7 +318,9 @@ export function ActionButtons({
           aria-pressed={isBookmarked}
           aria-label={isBookmarked ? t("post.undoBookmark") : t("post.bookmark")}
         >
-          <Bookmark className={`${iconSize} ${isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
+          <Bookmark
+            className={`${iconSize} ${isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`}
+          />
         </button>
 
         <button
@@ -333,21 +367,21 @@ export function ActionButtons({
             position={position}
           />
         </div>
-      <TipModal
-        isOpen={showTipModal}
-        onClose={() => setShowTipModal(false)}
-        postId={postId}
-        receiverName={postAuthorName}
-      />
-      <BetModal
-        isOpen={showBetModal}
-        onClose={() => setShowBetModal(false)}
-        postId={postId}
-        postAuthor={postAuthorName}
-        currentLikes={likesCount}
-      />
-    </div>
-  );
+        <TipModal
+          isOpen={showTipModal}
+          onClose={() => setShowTipModal(false)}
+          postId={postId}
+          receiverName={postAuthorName}
+        />
+        <BetModal
+          isOpen={showBetModal}
+          onClose={() => setShowBetModal(false)}
+          postId={postId}
+          postAuthor={postAuthorName}
+          currentLikes={likesCount}
+        />
+      </div>
+    );
   }
 
   return (
@@ -418,7 +452,9 @@ export function ActionButtons({
         aria-pressed={isLiked}
       >
         <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-pink-500/10 transition-colors">
-          <Heart className={`${iconSize} transition-all ${isLiked ? "fill-pink-500 scale-110" : ""}`} />
+          <Heart
+            className={`${iconSize} transition-all ${isLiked ? "fill-pink-500 scale-110" : ""}`}
+          />
         </div>
         <span className="text-[13px]">{formatCount(likesCount)}</span>
       </button>
@@ -436,7 +472,9 @@ export function ActionButtons({
         aria-pressed={isDisliked}
       >
         <div className="rounded-full p-1.5 sm:p-2 group-hover:bg-red-500/10 transition-colors">
-          <ThumbsDown className={`${iconSize} transition-all ${isDisliked ? "fill-red-500 scale-110" : ""}`} />
+          <ThumbsDown
+            className={`${iconSize} transition-all ${isDisliked ? "fill-red-500 scale-110" : ""}`}
+          />
         </div>
         <span className="text-[13px]">{formatCount(dislikesCount)}</span>
       </button>
@@ -465,7 +503,9 @@ export function ActionButtons({
           aria-label={isBookmarked ? t("post.undoBookmark") : t("post.bookmark")}
           aria-pressed={isBookmarked}
         >
-          <Bookmark className={`${iconSize} ${isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`} />
+          <Bookmark
+            className={`${iconSize} ${isBookmarked ? "fill-[#1d9bf0] stroke-[#1d9bf0]" : ""}`}
+          />
         </button>
         <button
           type="button"

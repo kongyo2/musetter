@@ -10,7 +10,6 @@ export function authHeaders(extra: Record<string, string> = {}): Record<string, 
       .find((row) => row.startsWith("csrfToken="))
       ?.split("=")[1];
     if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-  } catch {
-  }
+  } catch {}
   return headers;
 }

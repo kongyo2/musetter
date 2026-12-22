@@ -1,14 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { Activity, FileText, Flame, Users } from "lucide-react";
-import {
-  RomShell,
-  RomNote,
-  RomLoading,
-  RomError,
-  useRomFetch,
-} from "@/components/rom/RomPage";
+import Link from "next/link";
+
+import { RomShell, RomNote, RomLoading, RomError, useRomFetch } from "@/components/rom/RomPage";
 
 interface PublicStats {
   muse_count: number;
@@ -82,11 +77,14 @@ export default function AdminPage() {
             <div className="space-y-2 border-t border-border px-4 py-4 text-sm">
               <p className="font-bold">ムセコイン経済（直近{data.economy.window_days}日）</p>
               <p>
-                発行 {data.economy.issuance_30d.toLocaleString()} MSC ／ 燃焼 {data.economy.burn_30d.toLocaleString()} MSC ／
-                純増 {data.economy.net_30d.toLocaleString()} MSC（純増率 {data.economy.net_rate_percent}%）
+                発行 {data.economy.issuance_30d.toLocaleString()} MSC ／ 燃焼{" "}
+                {data.economy.burn_30d.toLocaleString()} MSC ／ 純増{" "}
+                {data.economy.net_30d.toLocaleString()} MSC（純増率 {data.economy.net_rate_percent}
+                %）
               </p>
               <p className="text-muted-foreground">
-                総供給 {data.economy.total_supply.toLocaleString()} MSC（うち送金不可 {data.economy.locked_supply.toLocaleString()} MSC）。
+                総供給 {data.economy.total_supply.toLocaleString()} MSC（うち送金不可{" "}
+                {data.economy.locked_supply.toLocaleString()} MSC）。
                 純増率が2%を超える状態が続く場合は報酬・価格の再調整が必要です。
               </p>
             </div>

@@ -1,5 +1,5 @@
-import { Resend } from 'resend';
-import nodemailer, { type Transporter } from 'nodemailer';
+import nodemailer, { type Transporter } from "nodemailer";
+import { Resend } from "resend";
 
 let resendClient: Resend | null = null;
 function getResend(): Resend {
@@ -7,25 +7,25 @@ function getResend(): Resend {
   return resendClient;
 }
 
-const SMTP_HOST = process.env.SMTP_HOST || 'smtp.gmail.com';
+const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
 const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
-const SMTP_USER = process.env.SMTP_USER || '';
-const SMTP_PASS = process.env.SMTP_PASS || '';
-const MAIL_FROM = process.env.EMAIL_FROM || 'noreply@yourdomain.com';
+const SMTP_USER = process.env.SMTP_USER || "";
+const SMTP_PASS = process.env.SMTP_PASS || "";
+const MAIL_FROM = process.env.EMAIL_FROM || "noreply@yourdomain.com";
 
 export function isMailConfigured(): boolean {
   if (SMTP_USER && SMTP_PASS) return true;
-  const key = process.env.RESEND_API_KEY || '';
-  return Boolean(key) && key !== 'your_resend_api_key_here';
+  const key = process.env.RESEND_API_KEY || "";
+  return Boolean(key) && key !== "your_resend_api_key_here";
 }
 
 function escapeHtml(value: string): string {
   return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 let transporter: Transporter | null = null;
@@ -47,27 +47,27 @@ async function sendMail(to: string, subject: string, html: string) {
   const t = getTransporter();
   if (t) {
     const info = await t.sendMail({ from: MAIL_FROM, to, subject, html });
-    return { success: true, data: { id: info.messageId, transport: 'smtp' } };
+    return { success: true, data: { id: info.messageId, transport: "smtp" } };
   }
   const { data, error } = await getResend().emails.send({ from: MAIL_FROM, to, subject, html });
   if (error) return { success: false, error };
-  return { success: true, data: { ...data, transport: 'resend' } };
+  return { success: true, data: { ...data, transport: "resend" } };
 }
 
 const BASE_STYLE = [
-  'body { font-family: -apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }',
-  '.container { background-color: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }',
-  '.logo { text-align: center; margin-bottom: 30px; }',
-  'h1 { color: #1da1f2; font-size: 24px; margin-bottom: 20px; }',
-  '.button { display: inline-block; background-color: #1da1f2; color: #ffffff !important; text-decoration: none; padding: 12px 30px; border-radius: 25px; font-weight: bold; margin: 20px 0; }',
-  '.footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e1e8ed; font-size: 12px; color: #657786; }',
-  '.link { color: #1da1f2; word-break: break-all; }',
-].join('\n');
+  "body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }",
+  ".container { background-color: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }",
+  ".logo { text-align: center; margin-bottom: 30px; }",
+  "h1 { color: #1da1f2; font-size: 24px; margin-bottom: 20px; }",
+  ".button { display: inline-block; background-color: #1da1f2; color: #ffffff !important; text-decoration: none; padding: 12px 30px; border-radius: 25px; font-weight: bold; margin: 20px 0; }",
+  ".footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e1e8ed; font-size: 12px; color: #657786; }",
+  ".link { color: #1da1f2; word-break: break-all; }",
+].join("\n");
 
 export async function sendVerificationEmail(
   email: string,
   verificationUrl: string,
-  username: string
+  username: string,
 ) {
   const html = ` 
     <!DOCTYPE html>
@@ -94,24 +94,20 @@ export async function sendVerificationEmail(
     </html>
   `;
   try {
-    const result = await sendMail(email, 'メールアドレスの確認 - Musetter', html);
+    const result = await sendMail(email, "メールアドレスの確認 - Musetter", html);
     if (!result.success) {
-      console.error('Email send error:', result.error);
+      console.error("Email send error:", result.error);
       return result;
     }
-    console.log('Email sent successfully:', result.data);
+    console.log("Email sent successfully:", result.data);
     return result;
   } catch (error) {
-    console.error('Email send exception:', error);
+    console.error("Email send exception:", error);
     return { success: false, error };
   }
 }
 
-export async function sendPasswordResetEmail(
-  email: string,
-  resetUrl: string,
-  username: string
-) {
+export async function sendPasswordResetEmail(email: string, resetUrl: string, username: string) {
   const html = ` 
     <!DOCTYPE html>
     <html>
@@ -137,24 +133,20 @@ export async function sendPasswordResetEmail(
     </html>
   `;
   try {
-    const result = await sendMail(email, 'パスワードの再設定 - Musetter', html);
+    const result = await sendMail(email, "パスワードの再設定 - Musetter", html);
     if (!result.success) {
-      console.error('Password reset email send error:', result.error);
+      console.error("Password reset email send error:", result.error);
       return result;
     }
-    console.log('Password reset email sent successfully:', result.data);
+    console.log("Password reset email sent successfully:", result.data);
     return result;
   } catch (error) {
-    console.error('Password reset email send exception:', error);
+    console.error("Password reset email send exception:", error);
     return { success: false, error };
   }
 }
 
-export async function sendRecoveryEmail(
-  email: string,
-  recoveryUrl: string,
-  username: string
-) {
+export async function sendRecoveryEmail(email: string, recoveryUrl: string, username: string) {
   const html = `
     <!DOCTYPE html>
     <html>
@@ -180,15 +172,15 @@ export async function sendRecoveryEmail(
     </html>
   `;
   try {
-    const result = await sendMail(email, '2段階認証の解除 - Musetter', html);
+    const result = await sendMail(email, "2段階認証の解除 - Musetter", html);
     if (!result.success) {
-      console.error('Recovery email send error:', result.error);
+      console.error("Recovery email send error:", result.error);
       return result;
     }
-    console.log('Recovery email sent successfully:', result.data);
+    console.log("Recovery email sent successfully:", result.data);
     return result;
   } catch (error) {
-    console.error('Recovery email send exception:', error);
+    console.error("Recovery email send exception:", error);
     return { success: false, error };
   }
 }

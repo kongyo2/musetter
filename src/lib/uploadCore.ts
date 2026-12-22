@@ -1,8 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
+import { existsSync } from "fs";
 import { writeFile, mkdir, statfs } from "fs/promises";
 import path from "path";
-import { existsSync } from "fs";
-import crypto from "crypto";
+
+import { NextRequest, NextResponse } from "next/server";
+
 import { acquireKeyedLock } from "@/lib/locks";
 
 const ALLOWED_TYPES = ["avatar", "header", "post", "message", "list", "ad"] as const;
@@ -22,14 +24,19 @@ const ALLOWED_MIME_TYPES: Record<string, string> = {
   "audio/ogg": "ogg",
 };
 
-import { readFormDataLimited } from "@/lib/middleware/readBodyLimited";
-import { inspectImage, stripImageMetadata, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE } from "@/lib/imageInspect";
-import { inspectVideo, stripVideoMetadata, MAX_VIDEO_SIDE } from "@/lib/videoInspect";
 import { inspectAudio, stripAudioMetadata, MAX_AUDIO_DURATION_SECONDS } from "@/lib/audioInspect";
+import {
+  inspectImage,
+  stripImageMetadata,
+  MAX_IMAGE_PIXELS,
+  MAX_IMAGE_SIDE,
+} from "@/lib/imageInspect";
+import { readFormDataLimited } from "@/lib/middleware/readBodyLimited";
+import { inspectVideo, stripVideoMetadata, MAX_VIDEO_SIDE } from "@/lib/videoInspect";
 
 function detectFileType(buffer: Buffer): string | null {
   if (buffer.length < 12) return null;
-  
+
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return "image/jpeg";
   }
@@ -83,12 +90,7 @@ function detectFileType(buffer: Buffer): string | null {
     }
     return "video/mp4";
   }
-  if (
-    buffer[0] === 0x1a &&
-    buffer[1] === 0x45 &&
-    buffer[2] === 0xdf &&
-    buffer[3] === 0xa3
-  ) {
+  if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) {
     return "video/webm";
   }
   if (
@@ -121,12 +123,7 @@ function detectFileType(buffer: Buffer): string | null {
   ) {
     return "audio/wav";
   }
-  if (
-    buffer[0] === 0x4f &&
-    buffer[1] === 0x67 &&
-    buffer[2] === 0x67 &&
-    buffer[3] === 0x53
-  ) {
+  if (buffer[0] === 0x4f && buffer[1] === 0x67 && buffer[2] === 0x67 && buffer[3] === 0x53) {
     return "audio/ogg";
   }
   return null;
@@ -134,7 +131,10 @@ function detectFileType(buffer: Buffer): string | null {
 
 const uploadRateLimit = new Map<number, { count: number; resetTime: number }>();
 const MAX_UPLOAD_BODY_BYTES = 55 * 1024 * 1024;
-const MAX_USER_UPLOAD_BYTES = Math.max(1, Number(process.env.SIK_MAX_USER_UPLOAD_BYTES) || 500 * 1024 * 1024);
+const MAX_USER_UPLOAD_BYTES = Math.max(
+  1,
+  Number(process.env.SIK_MAX_USER_UPLOAD_BYTES) || 500 * 1024 * 1024,
+);
 const MAX_USER_UPLOAD_MB = Math.floor(MAX_USER_UPLOAD_BYTES / (1024 * 1024));
 const MIN_FREE_DISK_BYTES = 512 * 1024 * 1024;
 
@@ -148,7 +148,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
       if (userLimit.count >= 50) {
         return NextResponse.json(
           { error: "アップロード数が上限に達しました。しばらく待ってから再試行してください。" },
-          { status: 429 }
+          { status: 429 },
         );
       }
       userLimit.count++;
@@ -177,7 +177,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
     } catch {
       return NextResponse.json(
         { error: "multipart/form-data でファイルを送信してください" },
-        { status: 400 }
+        { status: 400 },
       );
     }
     const file = formData.get("file") as File;
@@ -188,28 +188,25 @@ export async function handleUpload(request: NextRequest, userId: number) {
     }
 
     if (!type || !ALLOWED_TYPES.includes(type as UploadType)) {
-      return NextResponse.json(
-        { error: "Invalid upload type" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid upload type" }, { status: 400 });
     }
 
     const isVideo = file.type.startsWith("video/");
     const isAudio = file.type.startsWith("audio/");
     const isMedia = isVideo || isAudio;
     const maxSize = isMedia ? 50 * 1024 * 1024 : 5 * 1024 * 1024;
-    
+
     if (file.size > maxSize) {
       return NextResponse.json(
         { error: `File size must be less than ${isMedia ? "50MB" : "5MB"}` },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (!Object.hasOwn(ALLOWED_MIME_TYPES, file.type)) {
       return NextResponse.json(
         { error: "File must be a valid image, video, or audio file" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -218,12 +215,16 @@ export async function handleUpload(request: NextRequest, userId: number) {
 
     const detected = detectFileType(buffer);
     let detectedType = file.type;
-    
+
     if (file.type.startsWith("image/")) {
-      if (!detected || !detected.startsWith("image/") || !Object.hasOwn(ALLOWED_MIME_TYPES, detected)) {
+      if (
+        !detected ||
+        !detected.startsWith("image/") ||
+        !Object.hasOwn(ALLOWED_MIME_TYPES, detected)
+      ) {
         return NextResponse.json(
           { error: "Invalid file content. File must be a valid image." },
-          { status: 400 }
+          { status: 400 },
         );
       }
       detectedType = detected;
@@ -231,7 +232,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
       if (!detected) {
         return NextResponse.json(
           { error: "Invalid file content. File must be a valid video or audio file." },
-          { status: 400 }
+          { status: 400 },
         );
       }
       if (detected !== file.type) {
@@ -241,7 +242,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
         if (!isSameCategory || !Object.hasOwn(ALLOWED_MIME_TYPES, detected)) {
           return NextResponse.json(
             { error: "Invalid file content. File type mismatch." },
-            { status: 400 }
+            { status: 400 },
           );
         }
         detectedType = detected;
@@ -254,7 +255,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
       if (!info || info.width < 1 || info.height < 1) {
         return NextResponse.json(
           { error: "画像を読み取れませんでした。ファイルが破損している可能性があります。" },
-          { status: 400 }
+          { status: 400 },
         );
       }
       if (
@@ -264,9 +265,10 @@ export async function handleUpload(request: NextRequest, userId: number) {
       ) {
         return NextResponse.json(
           {
-            error: "画像の解像度が大きすぎます（上限: 一辺10000px・3000万画素）。縮小してからアップロードしてください。",
+            error:
+              "画像の解像度が大きすぎます（上限: 一辺10000px・3000万画素）。縮小してからアップロードしてください。",
           },
-          { status: 400 }
+          { status: 400 },
         );
       }
       outBuffer = stripImageMetadata(buffer, detectedType);
@@ -276,8 +278,11 @@ export async function handleUpload(request: NextRequest, userId: number) {
       const vinfo = inspectVideo(buffer, detectedType);
       if (vinfo && (vinfo.width > MAX_VIDEO_SIDE || vinfo.height > MAX_VIDEO_SIDE)) {
         return NextResponse.json(
-          { error: "動画の解像度が大きすぎます（上限: 一辺8192px）。縮小してからアップロードしてください。" },
-          { status: 400 }
+          {
+            error:
+              "動画の解像度が大きすぎます（上限: 一辺8192px）。縮小してからアップロードしてください。",
+          },
+          { status: 400 },
         );
       }
       outBuffer = stripVideoMetadata(buffer, detectedType);
@@ -287,20 +292,20 @@ export async function handleUpload(request: NextRequest, userId: number) {
       if (!ainfo) {
         return NextResponse.json(
           { error: "音声を読み取れませんでした。ファイルが破損している可能性があります。" },
-          { status: 400 }
+          { status: 400 },
         );
       }
       if (ainfo.durationSeconds > MAX_AUDIO_DURATION_SECONDS) {
         return NextResponse.json(
           { error: "音声が長すぎます（上限: 6時間）。分割してからアップロードしてください。" },
-          { status: 400 }
+          { status: 400 },
         );
       }
       const strippedAudio = stripAudioMetadata(buffer, detectedType);
       if (!strippedAudio) {
         return NextResponse.json(
           { error: "音声を読み取れませんでした。ファイルが破損している可能性があります。" },
-          { status: 400 }
+          { status: 400 },
         );
       }
       outBuffer = strippedAudio;
@@ -311,10 +316,12 @@ export async function handleUpload(request: NextRequest, userId: number) {
       const db = await getDb();
       const usageRows = db.exec(
         "SELECT COALESCE(SUM(bytes), 0) FROM upload_files WHERE user_id = ?",
-        [authUser.userId]
+        [authUser.userId],
       );
       const usedBytes =
-        usageRows.length > 0 && usageRows[0].values.length > 0 ? Number(usageRows[0].values[0][0]) : 0;
+        usageRows.length > 0 && usageRows[0].values.length > 0
+          ? Number(usageRows[0].values[0][0])
+          : 0;
       if (usedBytes + outBuffer.length > MAX_USER_UPLOAD_BYTES) {
         return NextResponse.json(
           {
@@ -323,7 +330,7 @@ export async function handleUpload(request: NextRequest, userId: number) {
               MAX_USER_UPLOAD_MB +
               "MB）。不要なファイルを削除してから再試行してください。",
           },
-          { status: 413 }
+          { status: 413 },
         );
       }
       const uploadRoot = path.join(process.cwd(), "data", "uploads");
@@ -335,12 +342,13 @@ export async function handleUpload(request: NextRequest, userId: number) {
         const freeBytes = Number(st.bavail) * Number(st.bsize);
         if (freeBytes < MIN_FREE_DISK_BYTES) {
           return NextResponse.json(
-            { error: "ストレージの空き容量が不足しています。しばらく待ってから再試行してください。" },
-            { status: 507 }
+            {
+              error: "ストレージの空き容量が不足しています。しばらく待ってから再試行してください。",
+            },
+            { status: 507 },
           );
         }
-      } catch {
-      }
+      } catch {}
 
       const randomBytes = crypto.randomBytes(16).toString("hex");
       const ext = ALLOWED_MIME_TYPES[detectedType];
@@ -359,12 +367,12 @@ export async function handleUpload(request: NextRequest, userId: number) {
       db.run(
         "INSERT INTO upload_files (path, user_id, bytes) VALUES (?, ?, ?) " +
           "ON CONFLICT(path) DO UPDATE SET user_id = excluded.user_id, bytes = excluded.bytes",
-        [safeType + "/" + fileName, authUser.userId, outBuffer.length]
+        [safeType + "/" + fileName, authUser.userId, outBuffer.length],
       );
       await saveDb();
 
       const url = `/api/uploads/${safeType}/${fileName}`;
-    
+
       console.log("Upload successful:", url);
 
       return NextResponse.json({ success: true, url });
@@ -373,9 +381,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
     }
   } catch (error) {
     console.error("Upload error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

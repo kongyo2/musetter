@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDb, saveDbSoon } from '@/lib/db';
-import { getClientIp } from '@/lib/middleware/auth';
-import { checkRateLimit } from '@/lib/rateLimit';
+import { NextRequest, NextResponse } from "next/server";
+
+import { getDb, saveDbSoon } from "@/lib/db";
+import { getClientIp } from "@/lib/middleware/auth";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 const DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEDUPE_MAX_ENTRIES = 5000;
@@ -29,29 +30,26 @@ function isDuplicateClick(key: string): boolean {
   return false;
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const adId = Number(id);
 
     if (!Number.isInteger(adId) || adId <= 0) {
-      return NextResponse.json({ error: 'Invalid ad ID' }, { status: 400 });
+      return NextResponse.json({ error: "Invalid ad ID" }, { status: 400 });
     }
 
     const ip = getClientIp(request);
     const limited = checkRateLimit(`adclick:${ip}`, { windowMs: 60 * 1000, maxRequests: 60 });
     if (!limited.allowed) {
-      return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
     const db = await getDb();
 
     const found = db.exec(
       "SELECT id FROM ads WHERE id = ? AND status = 'active' AND (ends_at IS NULL OR datetime(ends_at) > datetime('now')) AND (starts_at IS NULL OR datetime(starts_at) <= datetime('now'))",
-      [adId]
+      [adId],
     );
     if (found.length === 0 || found[0].values.length === 0) {
       return NextResponse.json({ success: true, counted: false });
@@ -61,13 +59,12 @@ export async function POST(
       return NextResponse.json({ success: true, counted: false });
     }
 
-    db.run('UPDATE ads SET clicks = clicks + 1 WHERE id = ?', [adId]);
+    db.run("UPDATE ads SET clicks = clicks + 1 WHERE id = ?", [adId]);
     void saveDbSoon();
 
     return NextResponse.json({ success: true, counted: true });
   } catch (error) {
-    console.error('Error tracking ad click:', error);
-    return NextResponse.json({ error: 'Failed to track click' }, { status: 500 });
+    console.error("Error tracking ad click:", error);
+    return NextResponse.json({ error: "Failed to track click" }, { status: 500 });
   }
 }
-

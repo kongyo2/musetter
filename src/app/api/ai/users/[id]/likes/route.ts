@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+
 import { requireAi, isAiAuth, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { withBadges } from "@/lib/aiSerialize";
-import type { PostWithUser } from "@/lib/models/post";
 import { rows, POST_SELECT } from "@/lib/aiOps";
+import { withBadges } from "@/lib/aiSerialize";
+import { getDb } from "@/lib/db";
+import type { PostWithUser } from "@/lib/models/post";
 import { visiblePostSql, canViewUserContent } from "@/lib/privacy";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -14,7 +15,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { searchParams } = new URL(request.url);
   const db = await getDb();
   if (!(await canViewUserContent(auth.userId, targetId))) return NextResponse.json({ posts: [] });
-  const posts = rows(db, `SELECT ${POST_SELECT} FROM likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = p.user_id WHERE l.user_id = ? AND ${visiblePostSql("p", "u", auth.userId)} ORDER BY l.created_at DESC, l.post_id DESC LIMIT ? OFFSET ?`,
-    [targetId, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
+  const posts = rows(
+    db,
+    `SELECT ${POST_SELECT} FROM likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = p.user_id WHERE l.user_id = ? AND ${visiblePostSql("p", "u", auth.userId)} ORDER BY l.created_at DESC, l.post_id DESC LIMIT ? OFFSET ?`,
+    [
+      targetId,
+      clampLimit(searchParams.get("limit"), 20, 100),
+      clampOffset(searchParams.get("offset")),
+    ],
+  );
   return NextResponse.json({ posts: await withBadges(posts as unknown as PostWithUser[]) });
 }

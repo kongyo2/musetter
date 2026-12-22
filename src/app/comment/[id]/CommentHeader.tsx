@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { MoreHorizontal, Check } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
 import { copyToClipboard } from "@/lib/clipboard";
 
 interface Comment {
@@ -35,10 +36,20 @@ export function CommentHeader({ comment, showConnector = false }: CommentHeaderP
       <div className="flex gap-3">
         <div className="flex flex-col items-center">
           {showConnector && <div className="w-0.5 h-3 bg-muted-foreground/30 -mt-3" />}
-          <img src={comment.avatar_url || "/default-avatar-v3.png"} alt={comment.display_name} className="h-10 w-10 rounded-full object-cover cursor-pointer" onClick={() => router.push(`/${comment.username}`)} />
+          <img
+            src={comment.avatar_url || "/default-avatar-v3.png"}
+            alt={comment.display_name}
+            className="h-10 w-10 rounded-full object-cover cursor-pointer"
+            onClick={() => router.push(`/${comment.username}`)}
+          />
         </div>
         <div className={showConnector ? "pt-0" : ""}>
-          <span className="font-bold text-foreground hover:underline cursor-pointer" onClick={() => router.push(`/${comment.username}`)}>{comment.display_name}</span>
+          <span
+            className="font-bold text-foreground hover:underline cursor-pointer"
+            onClick={() => router.push(`/${comment.username}`)}
+          >
+            {comment.display_name}
+          </span>
           <p className="text-muted-foreground text-sm">@{comment.username}</p>
         </div>
       </div>
@@ -49,7 +60,11 @@ export function CommentHeader({ comment, showConnector = false }: CommentHeaderP
         aria-label={copied ? "リンクをコピーしました" : "返信のリンクをコピー"}
         title={copied ? "リンクをコピーしました" : "返信のリンクをコピー"}
       >
-        {copied ? <Check className="h-5 w-5 text-primary" /> : <MoreHorizontal className="h-5 w-5" />}
+        {copied ? (
+          <Check className="h-5 w-5 text-primary" />
+        ) : (
+          <MoreHorizontal className="h-5 w-5" />
+        )}
       </button>
     </div>
   );

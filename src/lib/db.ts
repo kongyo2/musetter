@@ -1,1 +1,1 @@
-export { getDb, saveDb, saveDbSoon } from './db/index';
+export { getDb, saveDb, saveDbSoon } from "./db/index";

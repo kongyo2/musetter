@@ -1,7 +1,8 @@
 "use client";
 
-import { forwardRef } from "react";
 import { MoreHorizontal, Trash2 } from "lucide-react";
+import { forwardRef } from "react";
+
 import { useI18n } from "@/lib/context/I18nContext";
 
 interface MoreMenuProps {
@@ -23,15 +24,7 @@ interface MoreMenuProps {
 }
 
 export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
-  (
-    {
-      isOpen,
-      onToggle,
-      isOwnPost,
-      onDelete,
-    },
-    ref
-  ) => {
+  ({ isOpen, onToggle, isOwnPost, onDelete }, ref) => {
     const { t } = useI18n();
     if (!isOwnPost) return null;
     return (
@@ -46,7 +39,11 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
         </button>
         {isOpen && (
           <div className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu">
-            <button type="button" onClick={onDelete} className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-destructive">
+            <button
+              type="button"
+              onClick={onDelete}
+              className="flex items-center gap-3 w-full px-4 py-3 hover:bg-secondary/50 transition-colors font-bold text-[15px] text-destructive"
+            >
               <Trash2 className="h-5 w-5 flex-shrink-0" />
               {t("common.delete")}
             </button>
@@ -54,7 +51,7 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
         )}
       </div>
     );
-  }
+  },
 );
 
 MoreMenu.displayName = "MoreMenu";

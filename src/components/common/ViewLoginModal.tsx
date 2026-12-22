@@ -1,8 +1,9 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+
 import { storeViewAccount } from "@/lib/viewAccount";
 
 export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -12,7 +13,9 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
 
   useEffect(() => {
     if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
     document.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -74,7 +77,12 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border p-3">
-          <button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-secondary/60" aria-label="閉じる">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full p-2 hover:bg-secondary/60"
+            aria-label="閉じる"
+          >
             <X className="h-5 w-5" />
           </button>
           <img src="/logo.png" alt="Logo" className="h-6 w-auto" />
@@ -110,6 +118,6 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

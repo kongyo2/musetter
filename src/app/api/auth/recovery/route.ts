@@ -1,20 +1,21 @@
-import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import crypto from "crypto";
+
 import bcrypt from "bcryptjs";
-import { getDb, saveDb } from "@/lib/db";
-import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
-import { getClientIp } from "@/lib/middleware/auth";
+import { NextRequest, NextResponse } from "next/server";
+
 import { logAudit } from "@/lib/audit";
 import { hashEmail } from "@/lib/crypto";
+import { getDb, saveDb } from "@/lib/db";
 import { sendRecoveryEmail, isMailConfigured } from "@/lib/email";
-import { getSiteBaseUrl } from "@/lib/siteUrl";
+import { getClientIp } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { getUserOwnEmail } from "@/lib/models/user";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 import { deleteAllUserSessions } from "@/lib/session";
+import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
-const DUMMY_PASSWORD_HASH =
-  "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
+const DUMMY_PASSWORD_HASH = "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,15 +25,18 @@ export async function POST(request: NextRequest) {
     if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       return NextResponse.json(
         { error: "メールアドレスとパスワードを入力してください" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    const ipRateLimit = checkRateLimit(`recovery-ip:${getClientIp(request)}`, rateLimitPresets.auth);
+    const ipRateLimit = checkRateLimit(
+      `recovery-ip:${getClientIp(request)}`,
+      rateLimitPresets.auth,
+    );
     if (!ipRateLimit.allowed) {
       return NextResponse.json(
         { error: "リクエストの上限に達しました。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -41,7 +45,7 @@ export async function POST(request: NextRequest) {
 
     const result = db.exec(
       "SELECT id, username, password, totp_enabled FROM users WHERE (email_hash = ? OR LOWER(email) = LOWER(?)) AND email_verified = 1",
-      [hashEmail(email), email]
+      [hashEmail(email), email],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
@@ -51,7 +55,7 @@ export async function POST(request: NextRequest) {
       await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
       return NextResponse.json(
         { error: "メールアドレスまたはパスワードが正しくありません" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -83,19 +87,19 @@ export async function POST(request: NextRequest) {
       if (!emailRateLimit.allowed) {
         return NextResponse.json(
           { error: "リクエストの上限に達しました。しばらく待ってから再試行してください。" },
-          { status: 429 }
+          { status: 429 },
         );
       }
       return NextResponse.json(
         { error: "メールアドレスまたはパスワードが正しくありません" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (user.totp_enabled !== 1) {
       return NextResponse.json(
         { error: "このアカウントでは2要素認証が有効になっていません" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -103,10 +107,11 @@ export async function POST(request: NextRequest) {
       const recoveryToken = "rcv_" + crypto.randomBytes(32).toString("hex");
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-      db.run(
-        "UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?",
-        [hashOpaqueToken(recoveryToken), expiresAt.toISOString(), user.id]
-      );
+      db.run("UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?", [
+        hashOpaqueToken(recoveryToken),
+        expiresAt.toISOString(),
+        user.id,
+      ]);
       await saveDb();
 
       await logAudit("RECOVERY_REQUESTED", {
@@ -122,26 +127,25 @@ export async function POST(request: NextRequest) {
           console.error("Recovery email failed to send");
         }
       } else if (!recipient) {
-        console.warn("Recovery requested but the account has no email address; no recovery email was sent");
+        console.warn(
+          "Recovery requested but the account has no email address; no recovery email was sent",
+        );
       } else {
-        console.warn("No mail transport configured (SMTP_USER/SMTP_PASS or RESEND_API_KEY); recovery email was not sent");
+        console.warn(
+          "No mail transport configured (SMTP_USER/SMTP_PASS or RESEND_API_KEY); recovery email was not sent",
+        );
       }
 
       return NextResponse.json({
-        message: "2段階認証の解除リンクを登録メールアドレスに送信しました。メールが届かない場合は管理者に連絡してください。",
+        message:
+          "2段階認証の解除リンクを登録メールアドレスに送信しました。メールが届かない場合は管理者に連絡してください。",
       });
     }
 
-    return NextResponse.json(
-      { error: "無効なアクションです" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "無効なアクションです" }, { status: 400 });
   } catch (error) {
     console.error("Recovery error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
@@ -151,31 +155,22 @@ export async function PUT(request: NextRequest) {
     const { token } = body;
 
     if (typeof token !== "string" || !token) {
-      return NextResponse.json(
-        { error: "復旧トークンが必要です" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "復旧トークンが必要です" }, { status: 400 });
     }
 
     if (!token.startsWith("rcv_")) {
-      return NextResponse.json(
-        { error: "無効な復旧トークンです" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "無効な復旧トークンです" }, { status: 400 });
     }
 
     const db = await getDb();
 
     const result = db.exec(
       "SELECT id, username, reset_token_expiry FROM users WHERE reset_token = ?",
-      [hashOpaqueToken(token)]
+      [hashOpaqueToken(token)],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
-      return NextResponse.json(
-        { error: "無効な復旧トークンです" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "無効な復旧トークンです" }, { status: 400 });
     }
 
     const user = {
@@ -185,10 +180,7 @@ export async function PUT(request: NextRequest) {
     };
 
     if (new Date(user.expiry) < new Date()) {
-      return NextResponse.json(
-        { error: "復旧トークンの有効期限が切れています" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "復旧トークンの有効期限が切れています" }, { status: 400 });
     }
 
     db.run(
@@ -202,7 +194,7 @@ export async function PUT(request: NextRequest) {
         login_key_hash = NULL,
         login_key_issued_at = NULL
       WHERE id = ?`,
-      [user.id]
+      [user.id],
     );
     await saveDb();
 
@@ -218,9 +210,6 @@ export async function PUT(request: NextRequest) {
     });
   } catch (error) {
     console.error("Recovery completion error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

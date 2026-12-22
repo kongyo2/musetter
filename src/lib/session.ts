@@ -18,7 +18,7 @@ export async function createSession(
   refreshToken: string,
   deviceInfo?: string,
   ipAddress?: string,
-  userAgent?: string
+  userAgent?: string,
 ): Promise<number> {
   const db = await getDb();
   const expiresAt = new Date();
@@ -27,7 +27,14 @@ export async function createSession(
   db.run(
     `INSERT INTO sessions (user_id, refresh_token, device_info, ip_address, user_agent, expires_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
-    [userId, hashSessionToken(refreshToken), deviceInfo || null, ipAddress || null, userAgent || null, expiresAt.toISOString()]
+    [
+      userId,
+      hashSessionToken(refreshToken),
+      deviceInfo || null,
+      ipAddress || null,
+      userAgent || null,
+      expiresAt.toISOString(),
+    ],
   );
   const result = db.exec("SELECT last_insert_rowid() as id");
   const sessionId = result[0]?.values[0]?.[0] as number;
@@ -39,10 +46,12 @@ export async function createSession(
 
 export async function getSessionByToken(refreshToken: string): Promise<Session | null> {
   const db = await getDb();
-  const result = db.exec("SELECT * FROM sessions WHERE refresh_token = ?", [hashSessionToken(refreshToken)]);
-  
+  const result = db.exec("SELECT * FROM sessions WHERE refresh_token = ?", [
+    hashSessionToken(refreshToken),
+  ]);
+
   if (result.length === 0 || result[0].values.length === 0) return null;
-  
+
   const columns = result[0].columns;
   const row = result[0].values[0];
   const session: Record<string, unknown> = {};
@@ -55,7 +64,7 @@ export async function getSessionByToken(refreshToken: string): Promise<Session |
 export async function rotateSessionIfCurrent(
   sessionId: number,
   expectedRefreshToken: string,
-  newRefreshToken: string
+  newRefreshToken: string,
 ): Promise<boolean> {
   const db = await getDb();
   const expiresAt = new Date();
@@ -68,7 +77,7 @@ export async function rotateSessionIfCurrent(
       expiresAt.toISOString(),
       sessionId,
       hashSessionToken(expectedRefreshToken),
-    ]
+    ],
   );
 
   if (db.getRowsModified() !== 1) return false;
@@ -95,11 +104,11 @@ export async function getUserSessions(userId: number): Promise<Session[]> {
   const db = await getDb();
   const result = db.exec(
     "SELECT * FROM sessions WHERE user_id = ? AND datetime(expires_at) > datetime('now') ORDER BY last_used_at DESC",
-    [userId]
+    [userId],
   );
-  
+
   if (result.length === 0) return [];
-  
+
   const columns = result[0].columns;
   return result[0].values.map((row) => {
     const session: Record<string, unknown> = {};
@@ -128,9 +137,15 @@ export async function deleteAllUserSessions(userId: number): Promise<void> {
   await saveDb();
 }
 
-export async function deleteOtherUserSessions(userId: number, keepSessionId: number): Promise<number> {
+export async function deleteOtherUserSessions(
+  userId: number,
+  keepSessionId: number,
+): Promise<number> {
   const db = await getDb();
-  const before = db.exec("SELECT COUNT(*) FROM sessions WHERE user_id = ? AND id != ?", [userId, keepSessionId]);
+  const before = db.exec("SELECT COUNT(*) FROM sessions WHERE user_id = ? AND id != ?", [
+    userId,
+    keepSessionId,
+  ]);
   const count = Number(before[0]?.values[0]?.[0] ?? 0);
   db.run("DELETE FROM sessions WHERE user_id = ? AND id != ?", [userId, keepSessionId]);
   await saveDb();
@@ -139,11 +154,13 @@ export async function deleteOtherUserSessions(userId: number, keepSessionId: num
 
 export async function cleanExpiredSessions(): Promise<number> {
   const db = await getDb();
-  const result = db.exec("SELECT COUNT(*) FROM sessions WHERE datetime(expires_at) <= datetime('now')");
-  const count = result[0]?.values[0]?.[0] as number || 0;
-  
+  const result = db.exec(
+    "SELECT COUNT(*) FROM sessions WHERE datetime(expires_at) <= datetime('now')",
+  );
+  const count = (result[0]?.values[0]?.[0] as number) || 0;
+
   db.run("DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')");
   await saveDb();
-  
+
   return count;
 }

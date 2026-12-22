@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+
 import { getDb, saveDb } from "@/lib/db";
-import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
-import { resolveViewSession } from "@/lib/viewSession";
 import { isLocale } from "@/lib/i18n";
+import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
+import { resolveViewSession } from "@/lib/viewSession";
 
 async function authorize(request: NextRequest, claimedUserId: unknown): Promise<boolean> {
   const claimed = Number(claimedUserId);
@@ -46,8 +47,7 @@ export async function PUT(request: NextRequest) {
       const host = request.headers.get("host");
       const fetchSite = request.headers.get("sec-fetch-site");
       const sameOrigin =
-        fetchSite === "same-origin" ||
-        (!!origin && !!host && new URL(origin).host === host);
+        fetchSite === "same-origin" || (!!origin && !!host && new URL(origin).host === host);
       if (!sameOrigin) {
         return NextResponse.json({ error: "不正なリクエストです" }, { status: 403 });
       }

@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
-import type { SqlValue } from 'sql.js';
+import { NextRequest, NextResponse } from "next/server";
+import type { SqlValue } from "sql.js";
+
+import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
+import { getPostVisibilityForViewer, getBlockRelatedUserIds } from "@/lib/privacy";
 import { parseDbDate } from "@/lib/utils/date";
-import { getPostVisibilityForViewer, getBlockRelatedUserIds } from '@/lib/privacy';
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,23 +14,25 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    const userId = searchParams.get("userId");
 
     if (!userId || parseInt(userId) !== authUser.userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
     const userIdNum = parseInt(userId);
 
-    const pageNum = Math.min(Math.max(1, parseInt(searchParams.get('page') || '1') || 1), 100000);
-    const limitNum = Math.min(Math.max(parseInt(searchParams.get('limit') || '20') || 20, 1), 100);
-    const folderIdRaw = searchParams.get('folderId');
+    const pageNum = Math.min(Math.max(1, parseInt(searchParams.get("page") || "1") || 1), 100000);
+    const limitNum = Math.min(Math.max(parseInt(searchParams.get("limit") || "20") || 20, 1), 100);
+    const folderIdRaw = searchParams.get("folderId");
     const parsedFolderId = folderIdRaw ? parseInt(folderIdRaw) : NaN;
-    const folderFilter = Number.isInteger(parsedFolderId) && parsedFolderId > 0 ? parsedFolderId : null;
+    const folderFilter =
+      Number.isInteger(parsedFolderId) && parsedFolderId > 0 ? parsedFolderId : null;
 
     const db = await getDb();
-    
-    const postsResult = db.exec(`
+
+    const postsResult = db.exec(
+      `
       SELECT 
         p.id,
         p.content,
@@ -50,10 +53,13 @@ export async function GET(request: NextRequest) {
       FROM bookmarks b
       JOIN posts p ON b.post_id = p.id
       JOIN users u ON p.user_id = u.id
-      WHERE b.user_id = ?${folderFilter !== null ? ' AND b.folder_id = ?' : ''}
-    `, folderFilter !== null ? [userIdNum, folderFilter] : [userIdNum]);
+      WHERE b.user_id = ?${folderFilter !== null ? " AND b.folder_id = ?" : ""}
+    `,
+      folderFilter !== null ? [userIdNum, folderFilter] : [userIdNum],
+    );
 
-    const commentsResult = db.exec(`
+    const commentsResult = db.exec(
+      `
       SELECT 
         c.id,
         c.content,
@@ -76,13 +82,15 @@ export async function GET(request: NextRequest) {
       JOIN comments c ON cb.comment_id = c.id
       JOIN users u ON c.user_id = u.id
       WHERE cb.user_id = ?
-    `, [userIdNum]);
+    `,
+      [userIdNum],
+    );
 
     const items: Record<string, SqlValue>[] = [];
 
     if (postsResult.length > 0) {
       const columns = postsResult[0].columns;
-      postsResult[0].values.forEach(row => {
+      postsResult[0].values.forEach((row) => {
         const post: Record<string, SqlValue> = {};
         columns.forEach((col, idx) => {
           post[col] = row[idx];
@@ -93,7 +101,7 @@ export async function GET(request: NextRequest) {
 
     if (folderFilter === null && commentsResult.length > 0) {
       const columns = commentsResult[0].columns;
-      commentsResult[0].values.forEach(row => {
+      commentsResult[0].values.forEach((row) => {
         const comment: Record<string, SqlValue> = {};
         columns.forEach((col, idx) => {
           comment[col] = row[idx];
@@ -105,7 +113,11 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    items.sort((a, b) => parseDbDate(b.bookmarked_at as string | null).getTime() - parseDbDate(a.bookmarked_at as string | null).getTime());
+    items.sort(
+      (a, b) =>
+        parseDbDate(b.bookmarked_at as string | null).getTime() -
+        parseDbDate(a.bookmarked_at as string | null).getTime(),
+    );
 
     const blockedUserIds = new Set(await getBlockRelatedUserIds(userIdNum));
     const visibleItems: Record<string, SqlValue>[] = [];
@@ -113,7 +125,7 @@ export async function GET(request: NextRequest) {
       const ownerId = Number(item.user_id);
       if (!Number.isSafeInteger(ownerId) || blockedUserIds.has(ownerId)) continue;
 
-      if (item.type === 'post') {
+      if (item.type === "post") {
         const visibility = await getPostVisibilityForViewer(userIdNum, Number(item.id));
         if (!visibility.visible) continue;
       } else {
@@ -128,62 +140,68 @@ export async function GET(request: NextRequest) {
     const startIndex = (pageNum - 1) * limitNum;
     const pagedItems = visibleItems.slice(startIndex, startIndex + limitNum);
 
-    const postIds = pagedItems.filter(i => i.type === 'post').map(i => i.id);
+    const postIds = pagedItems.filter((i) => i.type === "post").map((i) => i.id);
     const likedPostIds = new Set<number>();
     const retweetedPostIds = new Set<number>();
-    
+
     if (postIds.length > 0) {
-      const placeholders = postIds.map(() => '?').join(',');
+      const placeholders = postIds.map(() => "?").join(",");
       const likesResult = db.exec(
         `SELECT post_id FROM likes WHERE user_id = ? AND post_id IN (${placeholders})`,
-        [userIdNum, ...postIds]
+        [userIdNum, ...postIds],
       );
       if (likesResult.length > 0) {
-        likesResult[0].values.forEach(v => likedPostIds.add(v[0] as number));
+        likesResult[0].values.forEach((v) => likedPostIds.add(v[0] as number));
       }
-      
+
       const retweetsResult = db.exec(
         `SELECT post_id FROM retweets WHERE user_id = ? AND post_id IN (${placeholders})`,
-        [userIdNum, ...postIds]
+        [userIdNum, ...postIds],
       );
       if (retweetsResult.length > 0) {
-        retweetsResult[0].values.forEach(v => retweetedPostIds.add(v[0] as number));
+        retweetsResult[0].values.forEach((v) => retweetedPostIds.add(v[0] as number));
       }
     }
 
-    const commentIds = pagedItems.filter(i => i.type === 'comment').map(i => i.id);
+    const commentIds = pagedItems.filter((i) => i.type === "comment").map((i) => i.id);
     const likedCommentIds = new Set<number>();
     const retweetedCommentIds = new Set<number>();
-    
+
     if (commentIds.length > 0) {
-      const placeholders = commentIds.map(() => '?').join(',');
+      const placeholders = commentIds.map(() => "?").join(",");
       const likesResult = db.exec(
         `SELECT comment_id FROM comment_likes WHERE user_id = ? AND comment_id IN (${placeholders})`,
-        [userIdNum, ...commentIds]
+        [userIdNum, ...commentIds],
       );
       if (likesResult.length > 0) {
-        likesResult[0].values.forEach(v => likedCommentIds.add(v[0] as number));
+        likesResult[0].values.forEach((v) => likedCommentIds.add(v[0] as number));
       }
-      
+
       const retweetsResult = db.exec(
         `SELECT comment_id FROM comment_retweets WHERE user_id = ? AND comment_id IN (${placeholders})`,
-        [userIdNum, ...commentIds]
+        [userIdNum, ...commentIds],
       );
       if (retweetsResult.length > 0) {
-        retweetsResult[0].values.forEach(v => retweetedCommentIds.add(v[0] as number));
+        retweetsResult[0].values.forEach((v) => retweetedCommentIds.add(v[0] as number));
       }
     }
 
-    const itemsWithStatus = pagedItems.map(item => ({
+    const itemsWithStatus = pagedItems.map((item) => ({
       ...item,
-      isLiked: item.type === 'post' ? likedPostIds.has(item.id as number) : likedCommentIds.has(item.id as number),
+      isLiked:
+        item.type === "post"
+          ? likedPostIds.has(item.id as number)
+          : likedCommentIds.has(item.id as number),
       isBookmarked: true,
-      isRetweeted: item.type === 'post' ? retweetedPostIds.has(item.id as number) : retweetedCommentIds.has(item.id as number),
+      isRetweeted:
+        item.type === "post"
+          ? retweetedPostIds.has(item.id as number)
+          : retweetedCommentIds.has(item.id as number),
     }));
 
     return NextResponse.json(itemsWithStatus);
   } catch (error) {
-    console.error('Get bookmarks error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error("Get bookmarks error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

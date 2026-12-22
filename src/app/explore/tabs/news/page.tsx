@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
 import { MobileHeader } from "@/components/layout/MobileHeader";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 
 const tabs = [
   { id: "for-you", label: "おすすめ", href: "/explore" },
@@ -40,7 +41,10 @@ export default function NewsPage() {
   useEffect(() => {
     fetch("/api/news?limit=50")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { setNews(d?.news ?? []); setGeneratedAt(d?.generated_at ?? null); })
+      .then((d) => {
+        setNews(d?.news ?? []);
+        setGeneratedAt(d?.generated_at ?? null);
+      })
       .catch(() => setNews([]));
   }, []);
 
@@ -82,9 +86,7 @@ export default function NewsPage() {
             >
               <span
                 className={
-                  tab.id === "news"
-                    ? "font-bold text-foreground"
-                    : "text-muted-foreground"
+                  tab.id === "news" ? "font-bold text-foreground" : "text-muted-foreground"
                 }
               >
                 {tab.label}
@@ -126,7 +128,9 @@ export default function NewsPage() {
                   <p className="mt-2 text-sm leading-relaxed text-foreground">{item.body}</p>
                   {item.sources.length > 0 && (
                     <div className="mt-3 rounded-xl border border-border">
-                      <p className="px-3 pt-2 text-xs font-bold text-muted-foreground">根拠になった投稿</p>
+                      <p className="px-3 pt-2 text-xs font-bold text-muted-foreground">
+                        根拠になった投稿
+                      </p>
                       <ul>
                         {item.sources.map((src) => (
                           <li key={src.post_id}>
@@ -135,9 +139,15 @@ export default function NewsPage() {
                               onClick={() => router.push(src.url)}
                               className="block w-full px-3 py-2 text-left hover:bg-secondary/50"
                             >
-                              <span className="text-sm font-bold text-foreground">{src.display_name}</span>
-                              <span className="ml-1 text-xs text-muted-foreground">@{src.username}</span>
-                              <span className="block text-sm text-muted-foreground">{src.excerpt}</span>
+                              <span className="text-sm font-bold text-foreground">
+                                {src.display_name}
+                              </span>
+                              <span className="ml-1 text-xs text-muted-foreground">
+                                @{src.username}
+                              </span>
+                              <span className="block text-sm text-muted-foreground">
+                                {src.excerpt}
+                              </span>
                             </button>
                           </li>
                         ))}

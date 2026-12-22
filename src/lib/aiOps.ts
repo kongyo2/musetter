@@ -1,20 +1,30 @@
-import { getDb, saveDb } from "./db";
 import { aiError } from "./aiAuth";
+import { getDb, saveDb } from "./db";
 import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, postCardSql } from "./models/shop";
 import { parseStrictId } from "./queryParams";
 
 type Db = Awaited<ReturnType<typeof getDb>>;
 
-export function rows(db: Db, sql: string, params: (string|number|null)[] = []): Record<string, unknown>[] {
+export function rows(
+  db: Db,
+  sql: string,
+  params: (string | number | null)[] = [],
+): Record<string, unknown>[] {
   const r = db.exec(sql, params);
   if (!r.length) return [];
   return r[0].values.map((row) => {
     const o: Record<string, unknown> = {};
-    r[0].columns.forEach((c, i) => { o[c] = row[i]; });
+    r[0].columns.forEach((c, i) => {
+      o[c] = row[i];
+    });
     return o;
   });
 }
-export function one(db: Db, sql: string, params: (string|number|null)[] = []): Record<string, unknown> | null {
+export function one(
+  db: Db,
+  sql: string,
+  params: (string | number | null)[] = [],
+): Record<string, unknown> | null {
   return rows(db, sql, params)[0] ?? null;
 }
 export function parseId(id: string): number | null {
@@ -25,23 +35,48 @@ export async function requirePost(postId: number) {
   const post = one(db, "SELECT * FROM posts WHERE id = ?", [postId]);
   return post;
 }
-export function notFound(what = "投稿") { return aiError(`${what}が見つかりません`, 404); }
+export function notFound(what = "投稿") {
+  return aiError(`${what}が見つかりません`, 404);
+}
 
 export async function toggleRelation(opts: {
-  table: string; userId: number; targetColumn: string; targetId: number; add: boolean;
-  countTable?: string; countColumn?: string;
+  table: string;
+  userId: number;
+  targetColumn: string;
+  targetId: number;
+  add: boolean;
+  countTable?: string;
+  countColumn?: string;
 }): Promise<boolean> {
   const db = await getDb();
-  const existing = one(db, `SELECT 1 AS x FROM ${opts.table} WHERE user_id = ? AND ${opts.targetColumn} = ?`, [opts.userId, opts.targetId]);
+  const existing = one(
+    db,
+    `SELECT 1 AS x FROM ${opts.table} WHERE user_id = ? AND ${opts.targetColumn} = ?`,
+    [opts.userId, opts.targetId],
+  );
   let changed = false;
   if (opts.add && !existing) {
-    db.run(`INSERT INTO ${opts.table} (user_id, ${opts.targetColumn}) VALUES (?, ?)`, [opts.userId, opts.targetId]);
+    db.run(`INSERT INTO ${opts.table} (user_id, ${opts.targetColumn}) VALUES (?, ?)`, [
+      opts.userId,
+      opts.targetId,
+    ]);
     changed = true;
-    if (opts.countTable && opts.countColumn) db.run(`UPDATE ${opts.countTable} SET ${opts.countColumn} = ${opts.countColumn} + 1 WHERE id = ?`, [opts.targetId]);
+    if (opts.countTable && opts.countColumn)
+      db.run(
+        `UPDATE ${opts.countTable} SET ${opts.countColumn} = ${opts.countColumn} + 1 WHERE id = ?`,
+        [opts.targetId],
+      );
   } else if (!opts.add && existing) {
-    db.run(`DELETE FROM ${opts.table} WHERE user_id = ? AND ${opts.targetColumn} = ?`, [opts.userId, opts.targetId]);
+    db.run(`DELETE FROM ${opts.table} WHERE user_id = ? AND ${opts.targetColumn} = ?`, [
+      opts.userId,
+      opts.targetId,
+    ]);
     changed = true;
-    if (opts.countTable && opts.countColumn) db.run(`UPDATE ${opts.countTable} SET ${opts.countColumn} = CASE WHEN ${opts.countColumn} > 0 THEN ${opts.countColumn} - 1 ELSE 0 END WHERE id = ?`, [opts.targetId]);
+    if (opts.countTable && opts.countColumn)
+      db.run(
+        `UPDATE ${opts.countTable} SET ${opts.countColumn} = CASE WHEN ${opts.countColumn} > 0 THEN ${opts.countColumn} - 1 ELSE 0 END WHERE id = ?`,
+        [opts.targetId],
+      );
   }
   if (changed) await saveDb();
   return changed;

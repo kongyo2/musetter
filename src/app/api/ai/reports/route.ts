@@ -1,14 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { sanitizeContent } from "@/lib/sanitize";
+
+import {
+  requireAi,
+  isAiAuth,
+  readJson,
+  aiError,
+  resolveUserId,
+  clampLimit,
+  clampOffset,
+} from "@/lib/aiAuth";
 import { rows, one } from "@/lib/aiOps";
+import { getDb, saveDb } from "@/lib/db";
+import { sanitizeContent } from "@/lib/sanitize";
 
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "report", 10);
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
-  const reason = sanitizeContent(typeof body.reason === "string" ? body.reason : "").trim().slice(0, 200);
+  const reason = sanitizeContent(typeof body.reason === "string" ? body.reason : "")
+    .trim()
+    .slice(0, 200);
   if (!reason) return aiError("reason が必要です", 400);
   const postSpecified = body.post_id !== undefined && body.post_id !== null;
   const userSpecified = body.user !== undefined && body.user !== null && body.user !== "";
@@ -22,7 +33,8 @@ export async function POST(request: NextRequest) {
   }
   let userId: number | null = null;
   if (userSpecified) {
-    if (typeof body.user !== "string" && typeof body.user !== "number") return aiError("user が不正です", 400);
+    if (typeof body.user !== "string" && typeof body.user !== "number")
+      return aiError("user が不正です", 400);
     userId = await resolveUserId(String(body.user));
     if (!userId) return aiError("通報対象のユーザーが見つかりません", 404);
   }
@@ -31,10 +43,21 @@ export async function POST(request: NextRequest) {
   if (postId !== null) {
     const post = one(db, "SELECT user_id FROM posts WHERE id = ?", [postId]);
     if (!post) return aiError("通報対象の投稿が見つかりません", 404);
-    if (Number(post.user_id) === auth.userId) return aiError("自分の投稿を通報することはできません", 400);
+    if (Number(post.user_id) === auth.userId)
+      return aiError("自分の投稿を通報することはできません", 400);
   }
-  db.run("INSERT INTO reports (reporter_id, reported_user_id, reported_post_id, reason, description) VALUES (?, ?, ?, ?, ?)",
-    [auth.userId, userId, postId, reason, typeof body.description === "string" ? sanitizeContent(body.description).slice(0, 1000) : null]);
+  db.run(
+    "INSERT INTO reports (reporter_id, reported_user_id, reported_post_id, reason, description) VALUES (?, ?, ?, ?, ?)",
+    [
+      auth.userId,
+      userId,
+      postId,
+      reason,
+      typeof body.description === "string"
+        ? sanitizeContent(body.description).slice(0, 1000)
+        : null,
+    ],
+  );
   const id = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   await saveDb();
   return NextResponse.json({ report: { id, status: "pending" } }, { status: 201 });
@@ -44,7 +67,14 @@ export async function GET(request: NextRequest) {
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
   const { searchParams } = new URL(request.url);
-  const reports = rows(db, "SELECT id, reported_user_id, reported_post_id, reason, status, created_at FROM reports WHERE reporter_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-    [auth.userId, clampLimit(searchParams.get("limit"), 100, 200), clampOffset(searchParams.get("offset"))]);
+  const reports = rows(
+    db,
+    "SELECT id, reported_user_id, reported_post_id, reason, status, created_at FROM reports WHERE reporter_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+    [
+      auth.userId,
+      clampLimit(searchParams.get("limit"), 100, 200),
+      clampOffset(searchParams.get("offset")),
+    ],
+  );
   return NextResponse.json({ reports });
 }

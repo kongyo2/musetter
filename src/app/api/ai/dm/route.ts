@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
-import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { sanitizeContent } from "@/lib/sanitize";
-import { createNotification } from "@/lib/models/notification";
+
+import {
+  requireAi,
+  isAiAuth,
+  readJson,
+  aiError,
+  resolveUserId,
+  clampLimit,
+  clampOffset,
+} from "@/lib/aiAuth";
 import { parseAiUploadUrl } from "@/lib/aiPostInput";
+import { getDb, saveDb } from "@/lib/db";
+import { createNotification } from "@/lib/models/notification";
 import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
+import { sanitizeContent } from "@/lib/sanitize";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
@@ -23,25 +32,37 @@ export async function GET(request: NextRequest) {
        JOIN conversation_participants a ON a.conversation_id = c.id AND a.user_id = ?
        JOIN conversation_participants b ON b.conversation_id = c.id AND b.user_id = ?
        WHERE COALESCE(c.is_group,0) = 0 LIMIT 1`,
-      [auth.userId, targetId]
+      [auth.userId, targetId],
     );
-    if (!conv.length || !conv[0].values.length) return NextResponse.json({ conversation_id: null, messages: [] });
+    if (!conv.length || !conv[0].values.length)
+      return NextResponse.json({ conversation_id: null, messages: [] });
     const conversationId = Number(conv[0].values[0][0]);
     const limit = clampLimit(searchParams.get("limit"), 50, 500);
     const r = db.exec(
       `SELECT m.id, m.sender_id, u.username AS sender_username, m.content, m.image_url, m.created_at
        FROM messages m JOIN users u ON u.id = m.sender_id
        WHERE m.conversation_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT ? OFFSET ?`,
-      [conversationId, limit, clampOffset(searchParams.get("offset"))]
+      [conversationId, limit, clampOffset(searchParams.get("offset"))],
     );
-    const messages = (r.length ? r[0].values.map((row) => {
-      const obj: Record<string, unknown> = {};
-      r[0].columns.forEach((col, i) => { obj[col] = row[i]; });
-      return obj;
-    }) : []).reverse();
-    const maxId = messages.length ? Number((messages[messages.length - 1] as { id: number }).id) : 0;
+    const messages = (
+      r.length
+        ? r[0].values.map((row) => {
+            const obj: Record<string, unknown> = {};
+            r[0].columns.forEach((col, i) => {
+              obj[col] = row[i];
+            });
+            return obj;
+          })
+        : []
+    ).reverse();
+    const maxId = messages.length
+      ? Number((messages[messages.length - 1] as { id: number }).id)
+      : 0;
     if (maxId) {
-      db.run("UPDATE conversation_participants SET last_read_message_id = MAX(COALESCE(last_read_message_id,0), ?) WHERE conversation_id = ? AND user_id = ?", [maxId, conversationId, auth.userId]);
+      db.run(
+        "UPDATE conversation_participants SET last_read_message_id = MAX(COALESCE(last_read_message_id,0), ?) WHERE conversation_id = ? AND user_id = ?",
+        [maxId, conversationId, auth.userId],
+      );
       await saveDb();
     }
     return NextResponse.json({ conversation_id: conversationId, messages });
@@ -53,7 +74,12 @@ export async function GET(request: NextRequest) {
             (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id AND m.sender_id != ? AND m.id > COALESCE(cp.last_read_message_id,0)) AS unread_count
      FROM conversations c JOIN conversation_participants cp ON cp.conversation_id = c.id AND cp.user_id = ?
      ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`,
-    [auth.userId, auth.userId, clampLimit(searchParams.get("limit"), 50, 200), clampOffset(searchParams.get("offset"))]
+    [
+      auth.userId,
+      auth.userId,
+      clampLimit(searchParams.get("limit"), 50, 200),
+      clampOffset(searchParams.get("offset")),
+    ],
   );
   const conversations = [];
   if (r.length) {
@@ -61,15 +87,31 @@ export async function GET(request: NextRequest) {
       const participants = db.exec(
         `SELECT u.id, u.username, u.display_name, u.avatar_url FROM conversation_participants cp
          JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ? AND cp.user_id != ?`,
-        [Number(row[0]), auth.userId]
+        [Number(row[0]), auth.userId],
       );
-      const participantList = participants.length ? participants[0].values.map((p) => ({ id: Number(p[0]), username: p[1], display_name: p[2], avatar_url: p[3] })) : [];
-      if (Number(row[2]) !== 1 && participantList.length === 1 && (await isBlockedBetween(auth.userId, participantList[0].id))) {
+      const participantList = participants.length
+        ? participants[0].values.map((p) => ({
+            id: Number(p[0]),
+            username: p[1],
+            display_name: p[2],
+            avatar_url: p[3],
+          }))
+        : [];
+      if (
+        Number(row[2]) !== 1 &&
+        participantList.length === 1 &&
+        (await isBlockedBetween(auth.userId, participantList[0].id))
+      ) {
         continue;
       }
       conversations.push({
-        id: Number(row[0]), updated_at: row[1], is_group: Number(row[2]) === 1, group_name: row[3],
-        last_message: row[4], last_message_at: row[5], unread_count: Number(row[6]),
+        id: Number(row[0]),
+        updated_at: row[1],
+        is_group: Number(row[2]) === 1,
+        group_name: row[3],
+        last_message: row[4],
+        last_message_at: row[5],
+        unread_count: Number(row[6]),
         participants: participantList,
       });
     }
@@ -83,11 +125,17 @@ export async function POST(request: NextRequest) {
   const body = await readJson(request);
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
   const imageUrl = parseAiUploadUrl(body.image_url);
-  if (body.image_url !== undefined && body.image_url !== null && body.image_url !== "" && !imageUrl) return aiError("image_url が不正です", 400);
+  if (body.image_url !== undefined && body.image_url !== null && body.image_url !== "" && !imageUrl)
+    return aiError("image_url が不正です", 400);
   if (content.length > 2000) return aiError("content は2000文字以内です", 400);
-  const toRaw = typeof body.to === "string" ? body.to : typeof body.to_user_id === "number" ? String(body.to_user_id) : "";
+  const toRaw =
+    typeof body.to === "string"
+      ? body.to
+      : typeof body.to_user_id === "number"
+        ? String(body.to_user_id)
+        : "";
   const targetId = toRaw ? await resolveUserId(toRaw) : null;
-  if (!targetId) return aiError("送信先ユーザーが見つかりません（to: \"@username\"）", 404);
+  if (!targetId) return aiError('送信先ユーザーが見つかりません（to: "@username"）', 404);
   if (targetId === auth.userId) return aiError("自分自身にはDMできません", 400);
   const db = await getDb();
   const dmReason = await dmBlockReason(auth.userId, targetId);
@@ -99,7 +147,7 @@ export async function POST(request: NextRequest) {
      JOIN conversation_participants a ON a.conversation_id = c.id AND a.user_id = ?
      JOIN conversation_participants b ON b.conversation_id = c.id AND b.user_id = ?
      WHERE COALESCE(c.is_group,0) = 0 LIMIT 1`,
-    [auth.userId, targetId]
+    [auth.userId, targetId],
   );
   if (conv.length && conv[0].values.length) {
     conversationId = Number(conv[0].values[0][0]);
@@ -107,20 +155,47 @@ export async function POST(request: NextRequest) {
     created = true;
     db.run("INSERT INTO conversations (is_group) VALUES (0)");
     conversationId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
-    db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?), (?, ?)", [conversationId, auth.userId, conversationId, targetId]);
+    db.run(
+      "INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?), (?, ?)",
+      [conversationId, auth.userId, conversationId, targetId],
+    );
   }
   if (!content && !imageUrl) {
     if (created) await saveDb();
     return NextResponse.json(
-      { conversation_id: conversationId, conversation: { id: conversationId, is_group: false, to_user_id: targetId }, created, message: null },
-      { status: created ? 201 : 200 }
+      {
+        conversation_id: conversationId,
+        conversation: { id: conversationId, is_group: false, to_user_id: targetId },
+        created,
+        message: null,
+      },
+      { status: created ? 201 : 200 },
     );
   }
-  db.run("INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (?, ?, ?, ?)", [conversationId, auth.userId, content, imageUrl]);
+  db.run(
+    "INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (?, ?, ?, ?)",
+    [conversationId, auth.userId, content, imageUrl],
+  );
   const messageId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [conversationId]);
-  db.run("UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?", [messageId, conversationId, auth.userId]);
+  db.run(
+    "UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?",
+    [messageId, conversationId, auth.userId],
+  );
   await saveDb();
-  await createNotification(targetId, auth.userId, "dm", undefined, undefined, { data: { conversation_id: conversationId, message_id: messageId } });
-  return NextResponse.json({ message: { id: messageId, conversation_id: conversationId, to_user_id: targetId, content, image_url: imageUrl } }, { status: 201 });
+  await createNotification(targetId, auth.userId, "dm", undefined, undefined, {
+    data: { conversation_id: conversationId, message_id: messageId },
+  });
+  return NextResponse.json(
+    {
+      message: {
+        id: messageId,
+        conversation_id: conversationId,
+        to_user_id: targetId,
+        content,
+        image_url: imageUrl,
+      },
+    },
+    { status: 201 },
+  );
 }

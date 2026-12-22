@@ -1,5 +1,6 @@
-import { getDb } from '../db';
-import { parseDbDate } from '@/lib/utils/date';
+import { parseDbDate } from "@/lib/utils/date";
+
+import { getDb } from "../db";
 
 interface PollOption {
   id: number;
@@ -22,8 +23,8 @@ export async function getPollByPostId(postId: number, userId?: number): Promise<
   const db = await getDb();
 
   const pollResult = db.exec(
-    'SELECT id, post_id, duration_minutes, ends_at FROM polls WHERE post_id = ?',
-    [postId]
+    "SELECT id, post_id, duration_minutes, ends_at FROM polls WHERE post_id = ?",
+    [postId],
   );
 
   if (pollResult.length === 0 || pollResult[0].values.length === 0) {
@@ -34,17 +35,18 @@ export async function getPollByPostId(postId: number, userId?: number): Promise<
   const pollId = pollRow[0] as number;
 
   const optionsResult = db.exec(
-    'SELECT id, option_text, votes_count FROM poll_options WHERE poll_id = ? ORDER BY id',
-    [pollId]
+    "SELECT id, option_text, votes_count FROM poll_options WHERE poll_id = ? ORDER BY id",
+    [pollId],
   );
 
-  const options: PollOption[] = optionsResult.length > 0
-    ? optionsResult[0].values.map((row) => ({
-        id: row[0] as number,
-        option_text: row[1] as string,
-        votes_count: row[2] as number,
-      }))
-    : [];
+  const options: PollOption[] =
+    optionsResult.length > 0
+      ? optionsResult[0].values.map((row) => ({
+          id: row[0] as number,
+          option_text: row[1] as string,
+          votes_count: row[2] as number,
+        }))
+      : [];
 
   const totalVotes = options.reduce((sum, opt) => sum + opt.votes_count, 0);
 
@@ -53,8 +55,8 @@ export async function getPollByPostId(postId: number, userId?: number): Promise<
 
   if (userId) {
     const voteResult = db.exec(
-      'SELECT option_id FROM poll_votes WHERE poll_id = ? AND user_id = ?',
-      [pollId, userId]
+      "SELECT option_id FROM poll_votes WHERE poll_id = ? AND user_id = ?",
+      [pollId, userId],
     );
 
     if (voteResult.length > 0 && voteResult[0].values.length > 0) {
@@ -78,17 +80,20 @@ export async function getPollByPostId(postId: number, userId?: number): Promise<
   };
 }
 
-export async function getPollsByPostIds(postIds: number[], userId?: number): Promise<Map<number, Poll>> {
+export async function getPollsByPostIds(
+  postIds: number[],
+  userId?: number,
+): Promise<Map<number, Poll>> {
   if (postIds.length === 0) return new Map();
 
   const db = await getDb();
   const pollsMap = new Map<number, Poll>();
 
-  const placeholders = postIds.map(() => '?').join(',');
+  const placeholders = postIds.map(() => "?").join(",");
 
   const pollsResult = db.exec(
     `SELECT id, post_id, duration_minutes, ends_at FROM polls WHERE post_id IN (${placeholders})`,
-    postIds
+    postIds,
   );
 
   if (pollsResult.length === 0 || pollsResult[0].values.length === 0) {
@@ -96,7 +101,10 @@ export async function getPollsByPostIds(postIds: number[], userId?: number): Pro
   }
 
   const pollIds: number[] = [];
-  const pollDataMap = new Map<number, { id: number; post_id: number; duration_minutes: number; ends_at: string }>();
+  const pollDataMap = new Map<
+    number,
+    { id: number; post_id: number; duration_minutes: number; ends_at: string }
+  >();
 
   for (const row of pollsResult[0].values) {
     const pollId = row[0] as number;
@@ -109,10 +117,10 @@ export async function getPollsByPostIds(postIds: number[], userId?: number): Pro
     });
   }
 
-  const optPlaceholders = pollIds.map(() => '?').join(',');
+  const optPlaceholders = pollIds.map(() => "?").join(",");
   const optionsResult = db.exec(
     `SELECT id, poll_id, option_text, votes_count FROM poll_options WHERE poll_id IN (${optPlaceholders}) ORDER BY id`,
-    pollIds
+    pollIds,
   );
 
   const optionsByPollId = new Map<number, PollOption[]>();
@@ -134,7 +142,7 @@ export async function getPollsByPostIds(postIds: number[], userId?: number): Pro
   if (userId && pollIds.length > 0) {
     const votesResult = db.exec(
       `SELECT poll_id, option_id FROM poll_votes WHERE poll_id IN (${optPlaceholders}) AND user_id = ?`,
-      [...pollIds, userId]
+      [...pollIds, userId],
     );
 
     if (votesResult.length > 0) {

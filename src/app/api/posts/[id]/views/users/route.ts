@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDbSoon } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -21,10 +19,10 @@ export async function POST(
     if (postId === null) {
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
-    const { getPostVisibility } = await import('@/lib/privacy');
+    const { getPostVisibility } = await import("@/lib/privacy");
     const postVisibility = await getPostVisibility(request, postId);
     if (!postVisibility.exists || !postVisibility.visible) {
-      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
     if (postId === null) {
       return NextResponse.json({ success: false });
@@ -45,17 +43,17 @@ export async function POST(
       `SELECT id FROM post_views 
        WHERE post_id = ? AND viewer_user_id = ? 
        AND viewed_at > datetime('now', '-1 hour')`,
-      [postId, authUser.userId]
+      [postId, authUser.userId],
     );
 
     if (recentView.length > 0 && recentView[0].values.length > 0) {
       return NextResponse.json({ success: true });
     }
 
-    db.run(
-      "INSERT INTO post_views (post_id, viewer_user_id) VALUES (?, ?)",
-      [postId, authUser.userId]
-    );
+    db.run("INSERT INTO post_views (post_id, viewer_user_id) VALUES (?, ?)", [
+      postId,
+      authUser.userId,
+    ]);
 
     void saveDbSoon();
     return NextResponse.json({ success: true });
@@ -65,10 +63,7 @@ export async function POST(
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -107,9 +102,13 @@ export async function GET(
        GROUP BY pv.viewer_user_id
        ORDER BY last_viewed_at DESC, pv.viewer_user_id DESC
        LIMIT ? OFFSET ?`,
-      [postId, authUser.userId, authUser.userId,
-       parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
-       parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000)]
+      [
+        postId,
+        authUser.userId,
+        authUser.userId,
+        parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
+        parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000),
+      ],
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

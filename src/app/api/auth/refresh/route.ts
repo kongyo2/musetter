@@ -1,61 +1,51 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { verifyToken, generateCSRFToken } from "@/lib/jwt";
+import { isUserSuspended } from "@/lib/middleware/auth";
 import { getSessionByToken } from "@/lib/session";
 import { rotateSessionTokens } from "@/lib/tokenIssue";
 import { parseDbDate } from "@/lib/utils/date";
-import { isUserSuspended } from "@/lib/middleware/auth";
 
 export async function POST(request: NextRequest) {
   try {
     const refreshToken = request.cookies.get("refreshToken")?.value;
-    
+
     if (!refreshToken) {
-      return NextResponse.json(
-        { error: "リフレッシュトークンがありません" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "リフレッシュトークンがありません" }, { status: 401 });
     }
 
     const payload = await verifyToken(refreshToken);
     if (!payload || payload.type !== "refresh") {
-      return NextResponse.json(
-        { error: "無効なリフレッシュトークンです" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "無効なリフレッシュトークンです" }, { status: 401 });
     }
 
     const session = await getSessionByToken(refreshToken);
     if (!session || parseDbDate(session.expires_at) < new Date()) {
-      return NextResponse.json(
-        { error: "セッションが期限切れです" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "セッションが期限切れです" }, { status: 401 });
     }
 
     if (await isUserSuspended(payload.userId)) {
       return NextResponse.json(
         { error: "このアカウントは停止されています。管理者にお問い合わせください。" },
-        { status: 403 }
+        { status: 403 },
       );
     }
     const { getDb } = await import("@/lib/db");
     const db = await getDb();
     const nameResult = db.exec("SELECT username FROM users WHERE id = ?", [payload.userId]);
-    const currentUsername = nameResult.length > 0 && nameResult[0].values.length > 0
-      ? String(nameResult[0].values[0][0])
-      : payload.username;
+    const currentUsername =
+      nameResult.length > 0 && nameResult[0].values.length > 0
+        ? String(nameResult[0].values[0][0])
+        : payload.username;
 
     const rotated = await rotateSessionTokens(
       session.id,
       payload.userId,
       currentUsername,
-      refreshToken
+      refreshToken,
     );
     if (!rotated) {
-      return NextResponse.json(
-        { error: "無効なリフレッシュトークンです" },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: "無効なリフレッシュトークンです" }, { status: 401 });
     }
     const { accessToken, refreshToken: newRefreshToken } = rotated;
 
@@ -96,9 +86,6 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Token refresh error:", error);
-    return NextResponse.json(
-      { error: "トークンの更新に失敗しました" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "トークンの更新に失敗しました" }, { status: 500 });
   }
 }

@@ -1,15 +1,15 @@
-import { Database as SqlJsDatabase } from 'sql.js';
+import { Database as SqlJsDatabase } from "sql.js";
 
 export function createAiTables(db: SqlJsDatabase) {
-  const userColumns = [
-    "is_ai INTEGER DEFAULT 0",
-    "risk_label TEXT",
-    "badge_label TEXT",
-  ];
+  const userColumns = ["is_ai INTEGER DEFAULT 0", "risk_label TEXT", "badge_label TEXT"];
   userColumns.forEach((col) => {
-    try { db.run(`ALTER TABLE users ADD COLUMN ${col}`); } catch {}
+    try {
+      db.run(`ALTER TABLE users ADD COLUMN ${col}`);
+    } catch {}
   });
-  try { db.run("ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0"); } catch {}
+  try {
+    db.run("ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0");
+  } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS ai_tokens (

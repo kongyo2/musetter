@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 
 async function readBytesLimited(
   request: NextRequest,
-  maxBytes: number
+  maxBytes: number,
 ): Promise<Uint8Array | null> {
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > maxBytes) return null;
@@ -19,8 +19,7 @@ async function readBytesLimited(
     if (total > maxBytes) {
       try {
         await reader.cancel();
-      } catch {
-      }
+      } catch {}
       return null;
     }
     chunks.push(value);
@@ -37,7 +36,7 @@ async function readBytesLimited(
 
 export async function readFormDataLimited(
   request: NextRequest,
-  maxBytes: number
+  maxBytes: number,
 ): Promise<FormData | null> {
   const bytes = await readBytesLimited(request, maxBytes);
   if (bytes === null) return null;

@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { parseStrictId } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -37,7 +35,7 @@ export async function GET(
       FROM posts p
       JOIN users u ON p.user_id = u.id
       WHERE p.id = ?`,
-      [postId]
+      [postId],
     );
 
     if (postResult.length === 0 || postResult[0].values.length === 0) {

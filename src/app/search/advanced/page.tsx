@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Search } from "lucide-react";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
 import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 
 export default function AdvancedSearchPage() {
   const router = useRouter();
@@ -24,12 +25,24 @@ export default function AdvancedSearchPage() {
 
   const handleSearch = () => {
     const parts: string[] = [];
-    
+
     if (allWords) parts.push(allWords);
     if (exactPhrase) parts.push(`"${exactPhrase}"`);
     if (anyWords) parts.push(`(${anyWords.split(" ").join(" OR ")})`);
-    if (noneWords) parts.push(noneWords.split(" ").map(w => `-${w}`).join(" "));
-    if (hashtags) parts.push(hashtags.split(" ").map(h => h.startsWith("#") ? h : `#${h}`).join(" "));
+    if (noneWords)
+      parts.push(
+        noneWords
+          .split(" ")
+          .map((w) => `-${w}`)
+          .join(" "),
+      );
+    if (hashtags)
+      parts.push(
+        hashtags
+          .split(" ")
+          .map((h) => (h.startsWith("#") ? h : `#${h}`))
+          .join(" "),
+      );
     if (fromAccount) parts.push(`from:${fromAccount.replace("@", "")}`);
     if (toAccount) parts.push(`to:${toAccount.replace("@", "")}`);
     if (mentioning) parts.push(`@${mentioning.replace("@", "")}`);
@@ -38,7 +51,7 @@ export default function AdvancedSearchPage() {
     if (minRetweets) parts.push(`min_retweets:${minRetweets}`);
     if (startDate) parts.push(`since:${startDate}`);
     if (endDate) parts.push(`until:${endDate}`);
-    
+
     const query = parts.join(" ");
     if (query) {
       router.push(`/search?q=${encodeURIComponent(query)}`);
@@ -67,7 +80,7 @@ export default function AdvancedSearchPage() {
         <div className="p-4 space-y-6">
           <section className="space-y-4">
             <h2 className="text-lg font-bold border-b border-border pb-2">キーワード</h2>
-            
+
             <div>
               <label className="block text-sm text-muted-foreground mb-1">
                 次のキーワードをすべて含む
@@ -82,9 +95,7 @@ export default function AdvancedSearchPage() {
             </div>
 
             <div>
-              <label className="block text-sm text-muted-foreground mb-1">
-                次のフレーズを含む
-              </label>
+              <label className="block text-sm text-muted-foreground mb-1">次のフレーズを含む</label>
               <input
                 type="text"
                 value={exactPhrase}
@@ -121,9 +132,7 @@ export default function AdvancedSearchPage() {
             </div>
 
             <div>
-              <label className="block text-sm text-muted-foreground mb-1">
-                ハッシュタグ
-              </label>
+              <label className="block text-sm text-muted-foreground mb-1">ハッシュタグ</label>
               <input
                 type="text"
                 value={hashtags}
@@ -136,11 +145,9 @@ export default function AdvancedSearchPage() {
 
           <section className="space-y-4">
             <h2 className="text-lg font-bold border-b border-border pb-2">アカウント</h2>
-            
+
             <div>
-              <label className="block text-sm text-muted-foreground mb-1">
-                次のアカウントから
-              </label>
+              <label className="block text-sm text-muted-foreground mb-1">次のアカウントから</label>
               <input
                 type="text"
                 value={fromAccount}
@@ -151,9 +158,7 @@ export default function AdvancedSearchPage() {
             </div>
 
             <div>
-              <label className="block text-sm text-muted-foreground mb-1">
-                次のアカウント宛て
-              </label>
+              <label className="block text-sm text-muted-foreground mb-1">次のアカウント宛て</label>
               <input
                 type="text"
                 value={toAccount}
@@ -179,12 +184,10 @@ export default function AdvancedSearchPage() {
 
           <section className="space-y-4">
             <h2 className="text-lg font-bold border-b border-border pb-2">エンゲージメント</h2>
-            
+
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm text-muted-foreground mb-1">
-                  最小返信数
-                </label>
+                <label className="block text-sm text-muted-foreground mb-1">最小返信数</label>
                 <input
                   type="number"
                   value={minReplies}
@@ -196,9 +199,7 @@ export default function AdvancedSearchPage() {
               </div>
 
               <div>
-                <label className="block text-sm text-muted-foreground mb-1">
-                  最小いいね数
-                </label>
+                <label className="block text-sm text-muted-foreground mb-1">最小いいね数</label>
                 <input
                   type="number"
                   value={minLikes}
@@ -210,9 +211,7 @@ export default function AdvancedSearchPage() {
               </div>
 
               <div>
-                <label className="block text-sm text-muted-foreground mb-1">
-                  最小リポスト数
-                </label>
+                <label className="block text-sm text-muted-foreground mb-1">最小リポスト数</label>
                 <input
                   type="number"
                   value={minRetweets}
@@ -227,7 +226,7 @@ export default function AdvancedSearchPage() {
 
           <section className="space-y-4">
             <h2 className="text-lg font-bold border-b border-border pb-2">日付</h2>
-            
+
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label htmlFor="start-date" className="block text-sm text-muted-foreground mb-1">

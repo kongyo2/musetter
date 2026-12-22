@@ -1,15 +1,39 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import { authHeaders } from "@/lib/apiAuth";
-import { clearLocalAccount, clearSavedAccounts, clearViewCaches, fetchKeptViewAccounts, reconcileViewAccount, storeViewAccount, switchViewAccount, type KeptViewAccount } from "@/lib/viewAccount";
-import { ViewLoginModal } from "@/components/common/ViewLoginModal";
-import { useI18n } from "@/lib/context/I18nContext";
-import Link from "next/link";
 import {
-  Home, Search, Bell, Mail, User, Bookmark, List, Settings,
-  Coins, Megaphone, ShoppingBag, X, Plus, BookOpen, HelpCircle, Info
+  Home,
+  Search,
+  Bell,
+  Mail,
+  User,
+  Bookmark,
+  List,
+  Settings,
+  Coins,
+  Megaphone,
+  ShoppingBag,
+  X,
+  Plus,
+  BookOpen,
+  HelpCircle,
+  Info,
 } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState, useRef } from "react";
+
+import { ViewLoginModal } from "@/components/common/ViewLoginModal";
+import { authHeaders } from "@/lib/apiAuth";
+import { useI18n } from "@/lib/context/I18nContext";
+import {
+  clearLocalAccount,
+  clearSavedAccounts,
+  clearViewCaches,
+  fetchKeptViewAccounts,
+  reconcileViewAccount,
+  storeViewAccount,
+  switchViewAccount,
+  type KeptViewAccount,
+} from "@/lib/viewAccount";
 
 interface MobileDrawerProps {
   isOpen: boolean;
@@ -41,23 +65,27 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     }
 
     clearSavedAccounts();
-    fetchKeptViewAccounts().then(setKeptAccounts).catch(() => {});
-    reconcileViewAccount().then((account) => {
-      if (account === null && !localStorage.getItem("accessToken")) {
-        setUserInfo(null);
-      } else if (account) {
-        setUserInfo((prev) => ({
-          userId: account.userId,
-          displayName: account.displayName,
-          username: account.username,
-          avatarUrl: prev && prev.username === account.username ? prev.avatarUrl : null,
-        }));
-      }
-    }).catch(() => {});
+    fetchKeptViewAccounts()
+      .then(setKeptAccounts)
+      .catch(() => {});
+    reconcileViewAccount()
+      .then((account) => {
+        if (account === null && !localStorage.getItem("accessToken")) {
+          setUserInfo(null);
+        } else if (account) {
+          setUserInfo((prev) => ({
+            userId: account.userId,
+            displayName: account.displayName,
+            username: account.username,
+            avatarUrl: prev && prev.username === account.username ? prev.avatarUrl : null,
+          }));
+        }
+      })
+      .catch(() => {});
 
     if (userId) {
       fetch(`/api/users/${userId}`)
-        .then((r) => r.ok ? r.json() : null)
+        .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (data) {
             setFollowStats({
@@ -65,7 +93,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               followers: data.followers_count || 0,
             });
             if (data.avatar_url) {
-              setUserInfo((prev) => prev ? { ...prev, avatarUrl: data.avatar_url } : null);
+              setUserInfo((prev) => (prev ? { ...prev, avatarUrl: data.avatar_url } : null));
               sessionStorage.setItem("user_avatar", data.avatar_url);
             }
           }
@@ -91,7 +119,11 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
       const res = await fetch("/api/ai/session", { method: "DELETE" });
       const data = await res.json().catch(() => ({}));
       if (data?.user?.userId && data?.user?.username) remaining = data.user;
-      await fetch("/api/auth/logout", { method: "POST", credentials: "include", headers: authHeaders() });
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+        headers: authHeaders(),
+      });
     } catch {}
     if (remaining) {
       storeViewAccount({
@@ -132,7 +164,10 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { icon: Info, label: t("nav.operator"), href: "/about" },
   ];
 
-  if (!isOpen) return <ViewLoginModal isOpen={showViewLoginModal} onClose={() => setShowViewLoginModal(false)} />;
+  if (!isOpen)
+    return (
+      <ViewLoginModal isOpen={showViewLoginModal} onClose={() => setShowViewLoginModal(false)} />
+    );
 
   return (
     <div className="fixed inset-0 z-50 md:hidden">
@@ -179,11 +214,19 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               <span className="text-sm text-muted-foreground">@{userInfo.username}</span>
             </Link>
             <div className="flex gap-4 mt-3 text-sm">
-              <Link href={`/${userInfo.username}/following`} onClick={onClose} className="hover:underline">
+              <Link
+                href={`/${userInfo.username}/following`}
+                onClick={onClose}
+                className="hover:underline"
+              >
                 <span className="font-bold">{followStats.following}</span>
                 <span className="text-muted-foreground ml-1">{t("common.following")}</span>
               </Link>
-              <Link href={`/${userInfo.username}/followers`} onClick={onClose} className="hover:underline">
+              <Link
+                href={`/${userInfo.username}/followers`}
+                onClick={onClose}
+                className="hover:underline"
+              >
                 <span className="font-bold">{followStats.followers}</span>
                 <span className="text-muted-foreground ml-1">{t("common.followers")}</span>
               </Link>
@@ -191,21 +234,29 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </div>
         )}
 
-        {keptAccounts.filter(a => !a.active).map(account => (
-          <div key={account.userId} className="border-b border-border">
-            <button
-              type="button"
-              onClick={() => switchViewAccount(account.userId)}
-              className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 text-left"
-            >
-              <img src={account.avatarUrl || "/default-avatar-v3.png"} alt={account.displayName} className="w-10 h-10 rounded-full object-cover" />
-              <div className="flex-1 min-w-0">
-                <p className="font-bold truncate">{account.displayName}</p>
-                <p className="text-sm text-muted-foreground truncate">{t("nav.switchTo", { username: account.username })}</p>
-              </div>
-            </button>
-          </div>
-        ))}
+        {keptAccounts
+          .filter((a) => !a.active)
+          .map((account) => (
+            <div key={account.userId} className="border-b border-border">
+              <button
+                type="button"
+                onClick={() => switchViewAccount(account.userId)}
+                className="w-full px-4 py-3 flex items-center gap-3 hover:bg-secondary/50 text-left"
+              >
+                <img
+                  src={account.avatarUrl || "/default-avatar-v3.png"}
+                  alt={account.displayName}
+                  className="w-10 h-10 rounded-full object-cover"
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold truncate">{account.displayName}</p>
+                  <p className="text-sm text-muted-foreground truncate">
+                    {t("nav.switchTo", { username: account.username })}
+                  </p>
+                </div>
+              </button>
+            </div>
+          ))}
 
         {userInfo && (
           <div className="border-b border-border">

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { parseBoundedInt } from "@/lib/queryParams";
@@ -10,10 +11,7 @@ function validateId(id: string): number | null {
   return num;
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -26,10 +24,10 @@ export async function GET(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
-    const { getPostVisibility } = await import('@/lib/privacy');
+    const { getPostVisibility } = await import("@/lib/privacy");
     const postVisibility = await getPostVisibility(request, postId);
     if (!postVisibility.exists || !postVisibility.visible) {
-      return NextResponse.json({ error: 'Post not found' }, { status: 404 });
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
     const db = await getDb();
@@ -52,7 +50,8 @@ export async function GET(
     if (sort !== "latest") queryParams.push(authUser.userId);
     queryParams.push(
       parseBoundedInt(request.nextUrl.searchParams.get("limit"), 100, 1, 200),
-      parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000));
+      parseBoundedInt(request.nextUrl.searchParams.get("offset"), 0, 0, 1000000),
+    );
 
     const result = db.exec(
       "SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio" +
@@ -64,8 +63,10 @@ export async function GET(
         "   WHERE (b.user_id = ? AND b.blocked_user_id = u.id)" +
         "      OR (b.user_id = u.id AND b.blocked_user_id = ?)" +
         " )" +
-        " " + orderClause + ", u.id DESC LIMIT ? OFFSET ?",
-      queryParams
+        " " +
+        orderClause +
+        ", u.id DESC LIMIT ? OFFSET ?",
+      queryParams,
     );
 
     if (result.length === 0 || result[0].values.length === 0) {

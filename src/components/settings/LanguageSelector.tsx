@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { Check, Globe } from "lucide-react";
-import { LOCALES, type Locale, type MessageKey } from "@/lib/i18n";
+import { useState } from "react";
+
 import { useI18n } from "@/lib/context/I18nContext";
+import { LOCALES, type Locale, type MessageKey } from "@/lib/i18n";
 
 export function LanguageSelector() {
   const { locale, setLocale, t } = useI18n();
@@ -24,7 +25,11 @@ export function LanguageSelector() {
           <p className="text-sm text-muted-foreground">{t("settings.languageDesc")}</p>
         </div>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" role="listbox" aria-label={t("settings.language")}>
+      <div
+        className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
+        role="listbox"
+        aria-label={t("settings.language")}
+      >
         {LOCALES.map((code) => {
           const selected = code === locale;
           return (
@@ -47,7 +52,10 @@ export function LanguageSelector() {
         })}
       </div>
       {status !== "idle" && (
-        <p className={`mt-2 text-sm ${status === "saved" ? "text-muted-foreground" : "text-destructive"}`} role="status">
+        <p
+          className={`mt-2 text-sm ${status === "saved" ? "text-muted-foreground" : "text-destructive"}`}
+          role="status"
+        >
           {status === "saved" ? t("settings.languageSaved") : t("settings.languageSaveFailed")}
         </p>
       )}

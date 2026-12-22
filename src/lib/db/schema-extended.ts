@@ -1,4 +1,4 @@
-import { Database as SqlJsDatabase } from 'sql.js';
+import { Database as SqlJsDatabase } from "sql.js";
 
 export function createPollTables(db: SqlJsDatabase) {
   db.run(`
@@ -13,7 +13,9 @@ export function createPollTables(db: SqlJsDatabase) {
   `);
   try {
     db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME");
-    db.run("UPDATE polls SET notified_at = CURRENT_TIMESTAMP WHERE datetime(ends_at) <= datetime('now')");
+    db.run(
+      "UPDATE polls SET notified_at = CURRENT_TIMESTAMP WHERE datetime(ends_at) <= datetime('now')",
+    );
   } catch {}
 
   db.run(`
@@ -91,7 +93,9 @@ export function createListTables(db: SqlJsDatabase) {
     )
   `);
 
-  try { db.run("ALTER TABLE lists ADD COLUMN cover_image_url TEXT"); } catch {}
+  try {
+    db.run("ALTER TABLE lists ADD COLUMN cover_image_url TEXT");
+  } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS list_members (
@@ -142,8 +146,10 @@ export function createMessageTables(db: SqlJsDatabase) {
     )
   `);
 
-  ["is_group INTEGER DEFAULT 0", "group_name TEXT", "group_avatar_url TEXT"].forEach(col => {
-    try { db.run(`ALTER TABLE conversations ADD COLUMN ${col}`); } catch {}
+  ["is_group INTEGER DEFAULT 0", "group_name TEXT", "group_avatar_url TEXT"].forEach((col) => {
+    try {
+      db.run(`ALTER TABLE conversations ADD COLUMN ${col}`);
+    } catch {}
   });
 
   db.run(`
@@ -172,7 +178,9 @@ export function createMessageTables(db: SqlJsDatabase) {
     )
   `);
 
-  try { db.run("ALTER TABLE messages ADD COLUMN image_url TEXT"); } catch {}
+  try {
+    db.run("ALTER TABLE messages ADD COLUMN image_url TEXT");
+  } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS message_reactions (
@@ -223,7 +231,9 @@ export function createSocialTables(db: SqlJsDatabase) {
     )
   `);
 
-  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch {}
+  try {
+    db.run("ALTER TABLE notifications ADD COLUMN data TEXT");
+  } catch {}
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(user_id, is_read)");
@@ -253,8 +263,21 @@ export function createSocialTables(db: SqlJsDatabase) {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
-  for (const col of ["comment_likes","comment_retweets","tips","quotes","gifts","handle_sales","transfers","dms","bet_results","poll_ended"]) {
-    try { db.run(`ALTER TABLE notification_settings ADD COLUMN ${col} INTEGER DEFAULT 1`); } catch {}
+  for (const col of [
+    "comment_likes",
+    "comment_retweets",
+    "tips",
+    "quotes",
+    "gifts",
+    "handle_sales",
+    "transfers",
+    "dms",
+    "bet_results",
+    "poll_ended",
+  ]) {
+    try {
+      db.run(`ALTER TABLE notification_settings ADD COLUMN ${col} INTEGER DEFAULT 1`);
+    } catch {}
   }
 
   db.run(`
@@ -415,8 +438,12 @@ export function createProfileViewsTable(db: SqlJsDatabase) {
   `);
 
   try {
-    db.run("CREATE INDEX IF NOT EXISTS idx_profile_views_profile ON profile_views(profile_user_id, viewed_at DESC)");
-    db.run("CREATE INDEX IF NOT EXISTS idx_profile_views_viewer ON profile_views(viewer_user_id, viewed_at DESC)");
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_profile_views_profile ON profile_views(profile_user_id, viewed_at DESC)",
+    );
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_profile_views_viewer ON profile_views(viewer_user_id, viewed_at DESC)",
+    );
   } catch {}
 
   db.run(`
@@ -432,7 +459,9 @@ export function createProfileViewsTable(db: SqlJsDatabase) {
 
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_post_views_post ON post_views(post_id, viewed_at DESC)");
-    db.run("CREATE INDEX IF NOT EXISTS idx_post_views_viewer ON post_views(viewer_user_id, viewed_at DESC)");
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_post_views_viewer ON post_views(viewer_user_id, viewed_at DESC)",
+    );
   } catch {}
 }
 
@@ -441,10 +470,16 @@ export function createIndexes(db: SqlJsDatabase) {
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_created_at ON posts(created_at DESC)");
-    db.run("CREATE INDEX IF NOT EXISTS idx_posts_scheduled ON posts(scheduled_at) WHERE is_published = 0");
-    db.run("CREATE INDEX IF NOT EXISTS idx_posts_published_created ON posts(is_published, created_at DESC)");
-    db.run("CREATE INDEX IF NOT EXISTS idx_posts_feed ON posts(is_published, user_id, created_at DESC)");
-    
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_posts_scheduled ON posts(scheduled_at) WHERE is_published = 0",
+    );
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_posts_published_created ON posts(is_published, created_at DESC)",
+    );
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_posts_feed ON posts(is_published, user_id, created_at DESC)",
+    );
+
     db.run("CREATE INDEX IF NOT EXISTS idx_likes_post_id ON likes(post_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_likes_user_id ON likes(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_likes_user_post ON likes(user_id, post_id)");
@@ -455,23 +490,27 @@ export function createIndexes(db: SqlJsDatabase) {
     db.run("CREATE INDEX IF NOT EXISTS idx_retweets_user_post ON retweets(user_id, post_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_retweets_created ON retweets(created_at DESC)");
     db.run("CREATE INDEX IF NOT EXISTS idx_dislikes_user_post ON dislikes(user_id, post_id)");
-    
+
     db.run("CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_comments_user_id ON comments(user_id)");
-    
+
     db.run("CREATE INDEX IF NOT EXISTS idx_user_mutes_user ON user_mutes(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_user_blocks_user ON user_blocks(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks(blocked_user_id)");
-    
-    db.run("CREATE INDEX IF NOT EXISTS idx_follows_follower_following ON follows(follower_id, following_id)");
-    
+
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_follows_follower_following ON follows(follower_id, following_id)",
+    );
+
     db.run("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)");
     db.run("CREATE INDEX IF NOT EXISTS idx_users_verified ON users(is_verified DESC)");
-    
+
     db.run("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_search_history_user ON search_history(user_id)");
-    
-    db.run("CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, created_at DESC)");
+
+    db.run(
+      "CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, created_at DESC)",
+    );
   } catch {}
 }

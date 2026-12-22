@@ -1,11 +1,18 @@
 "use client";
 
 import Link from "next/link";
+
 import { RomShell, RomNote } from "@/components/rom/RomPage";
 import { useI18n } from "@/lib/context/I18nContext";
 import type { MessageKey } from "@/lib/i18n";
 
-const CATEGORIES: MessageKey[] = ["contact.catBug", "contact.catFeature", "contact.catAccount", "contact.catAbuse", "contact.catOther"];
+const CATEGORIES: MessageKey[] = [
+  "contact.catBug",
+  "contact.catFeature",
+  "contact.catAccount",
+  "contact.catAbuse",
+  "contact.catOther",
+];
 
 const inputClass =
   "w-full rounded-lg border border-border px-4 py-3 bg-background opacity-60 cursor-not-allowed";
@@ -52,9 +59,7 @@ export default function ContactPage() {
         {t("about.seePlease")}
       </RomNote>
       <div className="space-y-6 p-4" aria-disabled="true">
-        <p className="text-sm text-muted-foreground">
-          {t("contact.categoriesNote")}
-        </p>
+        <p className="text-sm text-muted-foreground">{t("contact.categoriesNote")}</p>
         <div>
           <label htmlFor="contact-category" className="mb-2 block text-sm font-medium">
             {t("contact.category")}
@@ -72,13 +77,25 @@ export default function ContactPage() {
           <label htmlFor="contact-email" className="mb-2 block text-sm font-medium">
             {t("contact.email")}
           </label>
-          <input id="contact-email" type="email" disabled placeholder={t("contact.emailPlaceholder")} className={inputClass} />
+          <input
+            id="contact-email"
+            type="email"
+            disabled
+            placeholder={t("contact.emailPlaceholder")}
+            className={inputClass}
+          />
         </div>
         <div>
           <label htmlFor="contact-subject" className="mb-2 block text-sm font-medium">
             {t("contact.subject")}
           </label>
-          <input id="contact-subject" type="text" disabled placeholder={t("contact.subjectPlaceholder")} className={inputClass} />
+          <input
+            id="contact-subject"
+            type="text"
+            disabled
+            placeholder={t("contact.subjectPlaceholder")}
+            className={inputClass}
+          />
         </div>
         <div>
           <label htmlFor="contact-message" className="mb-2 block text-sm font-medium">

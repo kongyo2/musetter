@@ -1,38 +1,39 @@
+import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
-import { generateSecret, generateOTPAuthURI, generateBackupCodes } from "@/lib/totp";
-import { getDb, saveDb } from "@/lib/db";
+
 import { logAudit } from "@/lib/audit";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { getDb, saveDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import bcrypt from "bcryptjs";
 import { getUserByIdForAuth } from "@/lib/models/user";
+import { checkRateLimit } from "@/lib/rateLimit";
+import { generateSecret, generateOTPAuthURI, generateBackupCodes } from "@/lib/totp";
 
 export async function POST(request: NextRequest) {
   try {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const payload = await verifyAccessToken(request);
     if (!payload) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    const rateLimit = checkRateLimit(`2fa-setup:${payload.userId}`, { windowMs: 60 * 60 * 1000, maxRequests: 5 });
+    const rateLimit = checkRateLimit(`2fa-setup:${payload.userId}`, {
+      windowMs: 60 * 60 * 1000,
+      maxRequests: 5,
+    });
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "セットアップ試行回数が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
     const { password } = await readJsonSafe(request);
     if (typeof password !== "string" || !password) {
-      return NextResponse.json(
-        { error: "パスワードを入力してください" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "パスワードを入力してください" }, { status: 400 });
     }
 
     const user = await getUserByIdForAuth(payload.userId);
@@ -49,26 +50,19 @@ export async function POST(request: NextRequest) {
       isPasswordValid = await bcrypt.compare(password, user.password);
     }
     if (!isPasswordValid) {
-      return NextResponse.json(
-        { error: "パスワードが正しくありません" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "パスワードが正しくありません" }, { status: 400 });
     }
 
     const db = await getDb();
 
-    const userResult = db.exec(
-      "SELECT totp_secret, totp_enabled FROM users WHERE id = ?",
-      [payload.userId]
-    );
-    
+    const userResult = db.exec("SELECT totp_secret, totp_enabled FROM users WHERE id = ?", [
+      payload.userId,
+    ]);
+
     if (userResult.length > 0 && userResult[0].values.length > 0) {
       const totpEnabled = userResult[0].values[0][1];
       if (totpEnabled === 1) {
-        return NextResponse.json(
-          { error: "2要素認証は既に有効です" },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "2要素認証は既に有効です" }, { status: 400 });
       }
     }
 
@@ -76,23 +70,25 @@ export async function POST(request: NextRequest) {
     const backupCodes = generateBackupCodes();
 
     const { encrypt, isEncryptionConfigured } = await import("@/lib/crypto");
-    const backupCodesData = isEncryptionConfigured() 
+    const backupCodesData = isEncryptionConfigured()
       ? encrypt(JSON.stringify(backupCodes))
       : JSON.stringify(backupCodes);
 
     const { protectTotpSecret } = await import("@/lib/twoFactor");
     const protectedSecret = protectTotpSecret(secret);
 
-    db.run(
-      "UPDATE users SET totp_secret_temp = ?, backup_codes_temp = ? WHERE id = ?",
-      [protectedSecret, backupCodesData, payload.userId]
-    );
+    db.run("UPDATE users SET totp_secret_temp = ?, backup_codes_temp = ? WHERE id = ?", [
+      protectedSecret,
+      backupCodesData,
+      payload.userId,
+    ]);
     await saveDb();
 
     const nameRow = db.exec("SELECT username FROM users WHERE id = ?", [payload.userId]);
-    const currentUsername = nameRow.length > 0 && nameRow[0].values.length > 0
-      ? String(nameRow[0].values[0][0])
-      : payload.username;
+    const currentUsername =
+      nameRow.length > 0 && nameRow[0].values.length > 0
+        ? String(nameRow[0].values[0][0])
+        : payload.username;
     const otpAuthUri = generateOTPAuthURI(secret, currentUsername);
 
     await logAudit("2FA_SETUP_STARTED", {
@@ -107,9 +103,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("2FA setup error:", error);
-    return NextResponse.json(
-      { error: "2FAのセットアップに失敗しました" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "2FAのセットアップに失敗しました" }, { status: 500 });
   }
 }

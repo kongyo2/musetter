@@ -22,15 +22,13 @@ export function getProxiedImageUrl(url: string | null | undefined): string {
     ];
 
     const needsProxy = externalDomains.some(
-      (domain) =>
-        urlObj.hostname === domain || urlObj.hostname.endsWith(`.${domain}`)
+      (domain) => urlObj.hostname === domain || urlObj.hostname.endsWith(`.${domain}`),
     );
 
     if (needsProxy) {
       return `/api/proxy/image?url=${encodeURIComponent(url)}`;
     }
-  } catch {
-  }
+  } catch {}
 
   return url;
 }

@@ -1,14 +1,36 @@
-import initSqlJs, { Database as SqlJsDatabase, SqlJsStatic } from 'sql.js';
-import path from 'path';
-import fs from 'fs';
-import { createBackup, getPendingRestoreFileName, clearPendingRestore } from '../backup';
-import { hashOpaqueToken } from '../tokenHash';
-import { createUsersTable, createSessionsTable, createPostsTable, createEngagementTables, createPushSubscriptionsTable } from './schema';
-import { createPollTables, createAuditTables, createListTables, createMessageTables, createSocialTables, createMiscTables, createProfileViewsTable, createIndexes } from './schema-extended';
-import { createEconomyTables, createAdTables, createShopTables, createHandleMarketTables } from './schema-economy';
-import { createAiTables } from './schema-ai';
+import fs from "fs";
+import path from "path";
 
-const dbPath = path.join(process.cwd(), 'data', 'app.db');
+import initSqlJs, { Database as SqlJsDatabase, SqlJsStatic } from "sql.js";
+
+import { createBackup, getPendingRestoreFileName, clearPendingRestore } from "../backup";
+import { hashOpaqueToken } from "../tokenHash";
+import {
+  createUsersTable,
+  createSessionsTable,
+  createPostsTable,
+  createEngagementTables,
+  createPushSubscriptionsTable,
+} from "./schema";
+import { createAiTables } from "./schema-ai";
+import {
+  createEconomyTables,
+  createAdTables,
+  createShopTables,
+  createHandleMarketTables,
+} from "./schema-economy";
+import {
+  createPollTables,
+  createAuditTables,
+  createListTables,
+  createMessageTables,
+  createSocialTables,
+  createMiscTables,
+  createProfileViewsTable,
+  createIndexes,
+} from "./schema-extended";
+
+const dbPath = path.join(process.cwd(), "data", "app.db");
 
 const globalForDb = globalThis as unknown as {
   db: SqlJsDatabase | null;
@@ -23,7 +45,7 @@ export async function getDb(): Promise<SqlJsDatabase> {
 
   if (!SQL) {
     const wasmBinary = fs.readFileSync(
-      path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm')
+      path.join(process.cwd(), "node_modules", "sql.js", "dist", "sql-wasm.wasm"),
     );
     SQL = await initSqlJs({ wasmBinary: wasmBinary.buffer as ArrayBuffer });
   }
@@ -39,13 +61,13 @@ export async function getDb(): Promise<SqlJsDatabase> {
     currentDb = new SQL.Database(buffer);
     const pendingRestore = getPendingRestoreFileName();
     if (pendingRestore) {
-      const restorePath = path.join(process.cwd(), 'data', 'backups', pendingRestore);
+      const restorePath = path.join(process.cwd(), "data", "backups", pendingRestore);
       if (fs.existsSync(restorePath)) {
         const restoreBuffer = fs.readFileSync(restorePath);
         currentDb = new SQL.Database(restoreBuffer);
-        console.log('[Backup] Applied scheduled restore: ' + pendingRestore);
+        console.log("[Backup] Applied scheduled restore: " + pendingRestore);
       } else {
-        console.error('[Backup] Scheduled restore file missing: ' + pendingRestore);
+        console.error("[Backup] Scheduled restore file missing: " + pendingRestore);
       }
       clearPendingRestore();
     }
@@ -79,9 +101,13 @@ function saveDatabase(database: SqlJsDatabase) {
     fs.renameSync(tmpPath, dbPath);
   } catch (error) {
     if (fd !== null) {
-      try { fs.closeSync(fd); } catch {}
+      try {
+        fs.closeSync(fd);
+      } catch {}
     }
-    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {}
     throw error;
   }
 }
@@ -97,11 +123,16 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   createListTables(database);
   createMessageTables(database);
   const participantColumns = database.exec("PRAGMA table_info(conversation_participants)");
-  const hasLastReadColumn = participantColumns.length > 0
-    && participantColumns[0].values.some((row) => String(row[1]) === "last_read_message_id");
+  const hasLastReadColumn =
+    participantColumns.length > 0 &&
+    participantColumns[0].values.some((row) => String(row[1]) === "last_read_message_id");
   if (!hasLastReadColumn) {
-    database.run("ALTER TABLE conversation_participants ADD COLUMN last_read_message_id INTEGER DEFAULT 0");
-    database.run("UPDATE conversation_participants SET last_read_message_id = COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.conversation_id = conversation_participants.conversation_id AND m.is_read = 1 AND m.sender_id != conversation_participants.user_id), 0)");
+    database.run(
+      "ALTER TABLE conversation_participants ADD COLUMN last_read_message_id INTEGER DEFAULT 0",
+    );
+    database.run(
+      "UPDATE conversation_participants SET last_read_message_id = COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.conversation_id = conversation_participants.conversation_id AND m.is_read = 1 AND m.sender_id != conversation_participants.user_id), 0)",
+    );
     migrated = true;
   }
   createSocialTables(database);
@@ -113,7 +144,7 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   createProfileViewsTable(database);
   createAiTables(database);
   const setlogTables = database.exec(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('setlog_entries','setlog_invites','setlog_members','setlog_rooms')"
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('setlog_entries','setlog_invites','setlog_members','setlog_rooms')",
   );
   if (setlogTables.length && setlogTables[0].values.length) {
     for (const row of setlogTables[0].values) {
@@ -126,12 +157,12 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
       "path TEXT PRIMARY KEY, " +
       "user_id INTEGER NOT NULL, " +
       "bytes INTEGER NOT NULL, " +
-      "created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
+      "created_at TEXT DEFAULT CURRENT_TIMESTAMP)",
   );
   createIndexes(database);
 
   const legacyTokenRows = database.exec(
-    "SELECT id, reset_token FROM users WHERE reset_token IS NOT NULL AND reset_token NOT LIKE 'sha256:%'"
+    "SELECT id, reset_token FROM users WHERE reset_token IS NOT NULL AND reset_token NOT LIKE 'sha256:%'",
   );
   if (legacyTokenRows.length > 0) {
     for (const row of legacyTokenRows[0].values) {
@@ -144,13 +175,13 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   }
 
   const legacyVerifyRows = database.exec(
-    "SELECT id, verification_token FROM users WHERE verification_token IS NOT NULL AND verification_token NOT LIKE 'sha256:%'"
+    "SELECT id, verification_token FROM users WHERE verification_token IS NOT NULL AND verification_token NOT LIKE 'sha256:%'",
   );
   if (legacyVerifyRows.length > 0) {
     for (const row of legacyVerifyRows[0].values) {
       database.run(
         "UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?",
-        [hashOpaqueToken(String(row[1])), row[0]]
+        [hashOpaqueToken(String(row[1])), row[0]],
       );
       migrated = true;
     }
@@ -192,7 +223,7 @@ export function saveDbSoon(): Promise<void> {
       try {
         await saveDb();
       } catch (error) {
-        console.error('Deferred saveDb failed:', error);
+        console.error("Deferred saveDb failed:", error);
       } finally {
         for (const waiter of waiters) waiter();
       }

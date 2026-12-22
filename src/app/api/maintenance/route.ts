@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+
 import { isMaintenanceMode } from "@/lib/settings";
 
 export async function GET() {

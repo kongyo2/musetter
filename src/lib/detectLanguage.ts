@@ -1,11 +1,103 @@
 import type { Locale } from "@/lib/i18n";
 
 const STOPWORDS: Record<string, string[]> = {
-  en: ["the", "is", "are", "and", "you", "this", "that", "with", "for", "have", "not", "but", "what", "when", "your", "just", "like", "from"],
-  es: ["el", "la", "los", "las", "una", "uno", "que", "con", "por", "para", "esto", "pero", "como", "más", "muy", "también", "gracias", "hola"],
-  fr: ["le", "la", "les", "une", "des", "que", "avec", "pour", "dans", "est", "pas", "plus", "merci", "bonjour", "mais", "vous", "nous"],
-  de: ["der", "die", "das", "und", "ist", "ein", "eine", "mit", "für", "nicht", "auch", "aber", "ich", "du", "danke", "hallo", "sehr"],
-  pt: ["o", "a", "os", "as", "um", "uma", "que", "com", "para", "não", "mais", "muito", "obrigado", "olá", "mas", "você", "também"],
+  en: [
+    "the",
+    "is",
+    "are",
+    "and",
+    "you",
+    "this",
+    "that",
+    "with",
+    "for",
+    "have",
+    "not",
+    "but",
+    "what",
+    "when",
+    "your",
+    "just",
+    "like",
+    "from",
+  ],
+  es: [
+    "el",
+    "la",
+    "los",
+    "las",
+    "una",
+    "uno",
+    "que",
+    "con",
+    "por",
+    "para",
+    "esto",
+    "pero",
+    "como",
+    "más",
+    "muy",
+    "también",
+    "gracias",
+    "hola",
+  ],
+  fr: [
+    "le",
+    "la",
+    "les",
+    "une",
+    "des",
+    "que",
+    "avec",
+    "pour",
+    "dans",
+    "est",
+    "pas",
+    "plus",
+    "merci",
+    "bonjour",
+    "mais",
+    "vous",
+    "nous",
+  ],
+  de: [
+    "der",
+    "die",
+    "das",
+    "und",
+    "ist",
+    "ein",
+    "eine",
+    "mit",
+    "für",
+    "nicht",
+    "auch",
+    "aber",
+    "ich",
+    "du",
+    "danke",
+    "hallo",
+    "sehr",
+  ],
+  pt: [
+    "o",
+    "a",
+    "os",
+    "as",
+    "um",
+    "uma",
+    "que",
+    "com",
+    "para",
+    "não",
+    "mais",
+    "muito",
+    "obrigado",
+    "olá",
+    "mas",
+    "você",
+    "também",
+  ],
 };
 
 export function stripForDetection(text: string): string {
@@ -35,10 +127,16 @@ export function detectTextLanguage(raw: string): Locale | null {
   if (/[ñ¡¿]/.test(lower)) scores.es += 3;
   if (/[ß]/.test(lower)) scores.de += 3;
   if (/[ãõ]/.test(lower)) scores.pt += 3;
-  if (/[ç]/.test(lower)) { scores.fr += 1; scores.pt += 1; }
+  if (/[ç]/.test(lower)) {
+    scores.fr += 1;
+    scores.pt += 1;
+  }
   if (/[äöü]/.test(lower)) scores.de += 2;
   if (/[àâéèêëîïôùû]/.test(lower)) scores.fr += 1;
-  if (/[áíóú]/.test(lower)) { scores.es += 1; scores.pt += 1; }
+  if (/[áíóú]/.test(lower)) {
+    scores.es += 1;
+    scores.pt += 1;
+  }
 
   const words = lower.split(/[^a-zà-öø-ÿ]+/).filter(Boolean);
   for (const [lang, stops] of Object.entries(STOPWORDS)) {

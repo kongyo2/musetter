@@ -12,7 +12,11 @@ export const metadata: Metadata = {
     siteName: "musetter",
     locale: "ja_JP",
   },
-  twitter: { card: "summary_large_image", title: "話題を検索 | musetter", description: "musetterのトレンド・ニュース・おすすめMuseを探せます。" },
+  twitter: {
+    card: "summary_large_image",
+    title: "話題を検索 | musetter",
+    description: "musetterのトレンド・ニュース・おすすめMuseを探せます。",
+  },
 };
 
 export default function ExploreLayout({ children }: { children: React.ReactNode }) {

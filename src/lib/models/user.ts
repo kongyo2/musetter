@@ -1,13 +1,9 @@
-import { getDb, saveDb } from "../db";
 import type { Database as SqlJsDatabase } from "sql.js";
-import {
-  encrypt,
-  decrypt,
-  hashEmail,
-  isEncryptionConfigured,
-} from "../crypto";
-import { logAudit } from "../audit";
+
 import { normalizeAccountNumber } from "../accountNumber";
+import { logAudit } from "../audit";
+import { encrypt, decrypt, hashEmail, isEncryptionConfigured } from "../crypto";
+import { getDb, saveDb } from "../db";
 import { hashOpaqueToken } from "../tokenHash";
 
 export interface UserInternal {
@@ -62,10 +58,7 @@ function rowToObject<T>(columns: string[], row: unknown[]): T {
   return obj as unknown as T;
 }
 
-async function decryptEmail(
-  user: UserInternal,
-  requesterId?: number
-): Promise<string> {
+async function decryptEmail(user: UserInternal, requesterId?: number): Promise<string> {
   if (user.email_encrypted && isEncryptionConfigured()) {
     await logAudit("EMAIL_DECRYPTED", {
       userId: requesterId,
@@ -77,19 +70,16 @@ async function decryptEmail(
   return user.email;
 }
 
-
 export async function getUserById(id: number): Promise<User | undefined> {
   const db = await getDb();
   const result = db.exec(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = ?`, [id]);
-  
+
   if (result.length === 0 || result[0].values.length === 0) return undefined;
-  
+
   return rowToObject<User>(result[0].columns, result[0].values[0]);
 }
 
-export async function getUserByEmailForAuth(
-  email: string
-): Promise<UserInternal | undefined> {
+export async function getUserByEmailForAuth(email: string): Promise<UserInternal | undefined> {
   const db = await getDb();
 
   const emailHash = hashEmail(email);
@@ -110,9 +100,7 @@ export async function getUserByEmailForAuth(
   return user;
 }
 
-export async function getUserByIdForAuth(
-  id: number
-): Promise<UserInternal | undefined> {
+export async function getUserByIdForAuth(id: number): Promise<UserInternal | undefined> {
   const db = await getDb();
   const result = db.exec("SELECT * FROM users WHERE id = ?", [id]);
 
@@ -128,7 +116,7 @@ export async function getUserByIdForAuth(
 }
 
 export async function getUserByUsernameForAuth(
-  username: string
+  username: string,
 ): Promise<UserInternal | undefined> {
   const db = await getDb();
   const result = db.exec("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", [username]);
@@ -144,15 +132,14 @@ export async function getUserByUsernameForAuth(
   return user;
 }
 
-
 function getEmailClaims(
   db: SqlJsDatabase,
   emailHash: string,
-  email: string
+  email: string,
 ): Array<{ id: number; emailVerified: boolean }> {
   const result = db.exec(
     "SELECT id, email_verified FROM users WHERE email_hash = ? OR LOWER(email) = LOWER(?)",
-    [emailHash, email]
+    [emailHash, email],
   );
   if (result.length === 0) return [];
   return result[0].values.map((row) => ({
@@ -164,13 +151,13 @@ function getEmailClaims(
 function releaseUnverifiedEmailClaim(db: SqlJsDatabase, userId: number): void {
   db.run(
     "UPDATE users SET email = ?, email_hash = NULL, email_encrypted = NULL, email_verified = 0, verification_token = NULL, verification_token_expiry = NULL, reset_token = NULL, reset_token_expiry = NULL WHERE id = ?",
-    ["released_" + userId + "@musetter.local", userId]
+    ["released_" + userId + "@musetter.local", userId],
   );
 }
 
 function releaseUnverifiedEmailClaims(
   db: SqlJsDatabase,
-  claims: Array<{ id: number; emailVerified: boolean }>
+  claims: Array<{ id: number; emailVerified: boolean }>,
 ): void {
   if (claims.some((claim) => claim.emailVerified)) {
     throw new Error("このメールアドレスは既に使用されています");
@@ -189,7 +176,7 @@ export async function createUser(
   bio?: string,
   verificationToken?: string,
   birthDate?: string,
-  accountNumber?: string
+  accountNumber?: string,
 ): Promise<UserAuthResponse> {
   const db = await getDb();
 
@@ -202,10 +189,9 @@ export async function createUser(
     emailToStore = `encrypted_${emailHash.substring(0, 8)}`;
   }
 
-  const existingUsername = db.exec(
-    "SELECT id FROM users WHERE LOWER(username) = LOWER(?)",
-    [username]
-  );
+  const existingUsername = db.exec("SELECT id FROM users WHERE LOWER(username) = LOWER(?)", [
+    username,
+  ]);
   if (existingUsername.length > 0 && existingUsername[0].values.length > 0) {
     throw new Error("このメールアドレスまたはユーザー名は既に使用されています");
   }
@@ -232,7 +218,7 @@ export async function createUser(
       storedVerificationToken,
       birthDate || null,
       accountNumber || null,
-    ]
+    ],
   );
 
   await saveDb();
@@ -259,7 +245,7 @@ export async function verifyUserEmail(token: string): Promise<boolean> {
 
   const result = db.exec(
     "SELECT id FROM users WHERE verification_token = ? AND verification_token_expiry IS NOT NULL AND verification_token_expiry > datetime('now')",
-    [hashOpaqueToken(token)]
+    [hashOpaqueToken(token)],
   );
   if (result.length === 0 || result[0].values.length === 0) {
     return false;
@@ -268,7 +254,7 @@ export async function verifyUserEmail(token: string): Promise<boolean> {
   const userId = result[0].values[0][0] as number;
   db.run(
     "UPDATE users SET email_verified = 1, verification_token = NULL, verification_token_expiry = NULL WHERE id = ?",
-    [userId]
+    [userId],
   );
 
   await saveDb();
@@ -283,10 +269,7 @@ export async function verifyUserEmail(token: string): Promise<boolean> {
 
 export async function getUserOwnEmail(userId: number): Promise<string | null> {
   const db = await getDb();
-  const result = db.exec(
-    "SELECT email, email_encrypted FROM users WHERE id = ?",
-    [userId]
-  );
+  const result = db.exec("SELECT email, email_encrypted FROM users WHERE id = ?", [userId]);
   if (result.length === 0 || result[0].values.length === 0) return null;
 
   const email = result[0].values[0][0] as string | null;
@@ -312,32 +295,30 @@ export function publicEmail(user: { email?: string | null }): string | null {
 }
 
 export async function getUserByAccountNumberForAuth(
-  input: string
+  input: string,
 ): Promise<UserInternal | undefined> {
   const normalized = normalizeAccountNumber(input);
   if (!normalized) return undefined;
   const db = await getDb();
   const result = db.exec(
     "SELECT * FROM users WHERE REPLACE(REPLACE(UPPER(account_number), '-', ''), ' ', '') = ?",
-    [normalized]
+    [normalized],
   );
   if (result.length === 0 || result[0].values.length === 0) return undefined;
   return rowToObject<UserInternal>(result[0].columns, result[0].values[0]);
 }
 
-export async function getUserByLoginKeyHash(
-  hash: string
-): Promise<UserInternal | undefined> {
+export async function getUserByLoginKeyHash(hash: string): Promise<UserInternal | undefined> {
   const db = await getDb();
-  const result = db.exec("SELECT * FROM users WHERE login_key_hash = ? AND login_key_issued_at IS NOT NULL AND login_key_issued_at > datetime('now', '-365 days')", [hash]);
+  const result = db.exec(
+    "SELECT * FROM users WHERE login_key_hash = ? AND login_key_issued_at IS NOT NULL AND login_key_issued_at > datetime('now', '-365 days')",
+    [hash],
+  );
   if (result.length === 0 || result[0].values.length === 0) return undefined;
   return rowToObject<UserInternal>(result[0].columns, result[0].values[0]);
 }
 
-export async function attachEmailToUser(
-  userId: number,
-  email: string
-): Promise<void> {
+export async function attachEmailToUser(userId: number, email: string): Promise<void> {
   const db = await getDb();
   const emailHash = hashEmail(email);
   const emailClaims = getEmailClaims(db, emailHash, email).filter((claim) => claim.id !== userId);
@@ -350,7 +331,7 @@ export async function attachEmailToUser(
   }
   db.run(
     "UPDATE users SET email = ?, email_hash = ?, email_encrypted = ?, email_verified = 0, verification_token = NULL, verification_token_expiry = NULL, reset_token = NULL, reset_token_expiry = NULL WHERE id = ?",
-    [emailToStore, emailHash, emailEncrypted, userId]
+    [emailToStore, emailHash, emailEncrypted, userId],
   );
   await saveDb();
 }

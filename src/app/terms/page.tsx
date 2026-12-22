@@ -5,7 +5,7 @@ export default function TermsPage() {
     <div className="min-h-screen bg-black text-white p-8">
       <div className="max-w-4xl mx-auto">
         <h1 className="text-4xl font-bold mb-8">利用規約</h1>
-        
+
         <div className="space-y-6 text-gray-300">
           <section>
             <h2 className="text-2xl font-bold text-white mb-4">第1条（適用）</h2>
@@ -25,12 +25,16 @@ export default function TermsPage() {
 
           <section>
             <h2 className="text-2xl font-bold text-white mb-4">第3条（禁止事項）</h2>
-            <p className="mb-2">ユーザーは、本サービスの利用にあたり、以下の行為をしてはなりません。</p>
+            <p className="mb-2">
+              ユーザーは、本サービスの利用にあたり、以下の行為をしてはなりません。
+            </p>
             <ul className="list-disc list-inside space-y-2 ml-4">
               <li>法令または公序良俗に違反する行為</li>
               <li>犯罪行為に関連する行為</li>
               <li>当社、本サービスの他のユーザー、または第三者の知的財産権を侵害する行為</li>
-              <li>当社、本サービスの他のユーザー、または第三者の名誉、信用、プライバシー等を侵害する行為</li>
+              <li>
+                当社、本サービスの他のユーザー、または第三者の名誉、信用、プライバシー等を侵害する行為
+              </li>
               <li>本サービスのネットワークまたはシステム等に過度な負荷をかける行為</li>
               <li>本サービスの運営を妨害するおそれのある行為</li>
               <li>不正アクセスをし、またはこれを試みる行為</li>
@@ -41,7 +45,9 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-2xl font-bold text-white mb-4">第4条（本サービスの提供の停止等）</h2>
+            <h2 className="text-2xl font-bold text-white mb-4">
+              第4条（本サービスの提供の停止等）
+            </h2>
             <p>
               当社は、以下のいずれかの事由があると判断した場合、ユーザーに事前に通知することなく本サービスの全部または一部の提供を停止または中断することができるものとします。
             </p>
@@ -55,7 +61,9 @@ export default function TermsPage() {
           </section>
 
           <div className="mt-12 pt-8 border-t border-border">
-            <Link href="/" className="text-blue-400 hover:underline">← トップページに戻る</Link>
+            <Link href="/" className="text-blue-400 hover:underline">
+              ← トップページに戻る
+            </Link>
           </div>
         </div>
       </div>

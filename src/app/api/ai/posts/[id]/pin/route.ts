@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, saveDb } from "@/lib/db";
+
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { parseId, requirePost, notFound } from "@/lib/aiOps";
+import { getDb, saveDb } from "@/lib/db";
 import { pinLimit } from "@/lib/models/shop";
 
 async function handle(request: NextRequest, params: Promise<{ id: string }>, pin: boolean) {
@@ -16,7 +17,10 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, pin
   const unpinnedPostIds: number[] = [];
   if (pin) {
     const limit = pinLimit(db, auth.userId);
-    const pinned = db.exec("SELECT id FROM posts WHERE user_id = ? AND is_pinned = 1 AND id != ? ORDER BY id ASC", [auth.userId, postId]);
+    const pinned = db.exec(
+      "SELECT id FROM posts WHERE user_id = ? AND is_pinned = 1 AND id != ? ORDER BY id ASC",
+      [auth.userId, postId],
+    );
     const pinnedIds = pinned.length ? pinned[0].values.map((r) => Number(r[0])) : [];
     for (const oldId of pinnedIds.slice(0, Math.max(0, pinnedIds.length - (limit - 1)))) {
       db.run("UPDATE posts SET is_pinned = 0 WHERE id = ?", [oldId]);
@@ -25,7 +29,19 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, pin
   }
   db.run("UPDATE posts SET is_pinned = ? WHERE id = ?", [pin ? 1 : 0, postId]);
   await saveDb();
-  return NextResponse.json({ post_id: postId, pinned: pin, pin_limit: pinLimit(db, auth.userId), unpinned_post_ids: unpinnedPostIds });
+  return NextResponse.json({
+    post_id: postId,
+    pinned: pin,
+    pin_limit: pinLimit(db, auth.userId),
+    unpinned_post_ids: unpinnedPostIds,
+  });
 }
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  return handle(request, params, true);
+}
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  return handle(request, params, false);
+}

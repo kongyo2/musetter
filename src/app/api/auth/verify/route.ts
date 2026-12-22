@@ -1,12 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { verifyUserEmail } from '@/lib/models/user';
-import { getSiteBaseUrl } from '@/lib/siteUrl';
-import { readFormDataLimited } from '@/lib/middleware/readBodyLimited';
+import { NextRequest, NextResponse } from "next/server";
+
+import { readFormDataLimited } from "@/lib/middleware/readBodyLimited";
+import { verifyUserEmail } from "@/lib/models/user";
+import { getSiteBaseUrl } from "@/lib/siteUrl";
 
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/i;
 
 function redirectToLogin(request: NextRequest, query: string, status = 307) {
-  return NextResponse.redirect(new URL('/?modal=login&' + query, getSiteBaseUrl(request)), status);
+  return NextResponse.redirect(new URL("/?modal=login&" + query, getSiteBaseUrl(request)), status);
 }
 
 function confirmationPage(token: string) {
@@ -39,23 +40,23 @@ function confirmationPage(token: string) {
   return new NextResponse(html, {
     status: 200,
     headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
-      'x-frame-options': 'DENY',
-      'referrer-policy': 'no-referrer',
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer",
     },
   });
 }
 
 export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get('token');
+  const token = request.nextUrl.searchParams.get("token");
 
   if (!token) {
-    return redirectToLogin(request, 'verify_error=missing_token');
+    return redirectToLogin(request, "verify_error=missing_token");
   }
 
   if (!TOKEN_PATTERN.test(token)) {
-    return redirectToLogin(request, 'verify_error=invalid_token');
+    return redirectToLogin(request, "verify_error=invalid_token");
   }
 
   return confirmationPage(token);
@@ -65,27 +66,27 @@ export async function POST(request: NextRequest) {
   try {
     const form = await readFormDataLimited(request, 16 * 1024);
     if (!form) {
-      return redirectToLogin(request, 'verify_error=invalid_token', 303);
+      return redirectToLogin(request, "verify_error=invalid_token", 303);
     }
-    const token = form.get('token');
+    const token = form.get("token");
 
-    if (typeof token !== 'string' || !token) {
-      return redirectToLogin(request, 'verify_error=missing_token', 303);
+    if (typeof token !== "string" || !token) {
+      return redirectToLogin(request, "verify_error=missing_token", 303);
     }
 
     if (!TOKEN_PATTERN.test(token)) {
-      return redirectToLogin(request, 'verify_error=invalid_token', 303);
+      return redirectToLogin(request, "verify_error=invalid_token", 303);
     }
 
     const success = await verifyUserEmail(token);
 
     if (!success) {
-      return redirectToLogin(request, 'verify_error=expired_token', 303);
+      return redirectToLogin(request, "verify_error=expired_token", 303);
     }
 
-    return redirectToLogin(request, 'verified=true', 303);
+    return redirectToLogin(request, "verified=true", 303);
   } catch (error: unknown) {
-    console.error('Verification error:', error);
-    return redirectToLogin(request, 'verify_error=server_error', 303);
+    console.error("Verification error:", error);
+    return redirectToLogin(request, "verify_error=server_error", 303);
   }
 }

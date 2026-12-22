@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+
 import { RomShell } from "@/components/rom/RomPage";
 import { useI18n } from "@/lib/context/I18nContext";
 
@@ -20,11 +21,13 @@ export default function CoinsPage() {
   return (
     <RomShell title={t("coins.title")} subtitle={t("coins.subtitle")} backHref="/wallet">
       <Section title={t("coins.whatTitle")}>
+        <p>{t("coins.whatBody")}</p>
         <p>
-          {t("coins.whatBody")}
-        </p>
-        <p>
-          {t("coins.balanceGuide")}<Link href="/wallet" className={linkClass}>{t("coins.walletPage")}</Link>{t("coins.balanceNote")}
+          {t("coins.balanceGuide")}
+          <Link href="/wallet" className={linkClass}>
+            {t("coins.walletPage")}
+          </Link>
+          {t("coins.balanceNote")}
         </p>
       </Section>
 
@@ -40,25 +43,49 @@ export default function CoinsPage() {
 
       <Section title={t("coins.useTitle")}>
         <ul className="list-disc space-y-1 pl-5">
-          <li><Link href="/shop" className={linkClass}>{t("nav.shop")}</Link>{t("coins.useShop")}</li>
-          <li><Link href="/ads" className={linkClass}>{t("nav.ads")}</Link>{t("coins.useAds")}</li>
+          <li>
+            <Link href="/shop" className={linkClass}>
+              {t("nav.shop")}
+            </Link>
+            {t("coins.useShop")}
+          </li>
+          <li>
+            <Link href="/ads" className={linkClass}>
+              {t("nav.ads")}
+            </Link>
+            {t("coins.useAds")}
+          </li>
           <li>{t("coins.useTip")}</li>
           <li>{t("coins.useBet")}</li>
         </ul>
       </Section>
 
       <Section title={t("coins.lockedTitle")}>
-        <p>
-          {t("coins.lockedBody")}
-        </p>
+        <p>{t("coins.lockedBody")}</p>
       </Section>
 
       <Section title={t("about.relatedLinks")}>
         <ul className="list-disc space-y-1 pl-5">
-          <li><Link href="/wallet" className={linkClass}>{t("coins.walletLink")}</Link></li>
-          <li><Link href="/rules.md" className={linkClass}>{t("about.guidelinesLink")}</Link></li>
-          <li><Link href="/help" className={linkClass}>{t("nav.helpCenter")}</Link></li>
-          <li><Link href="/about" className={linkClass}>{t("nav.operator")}</Link></li>
+          <li>
+            <Link href="/wallet" className={linkClass}>
+              {t("coins.walletLink")}
+            </Link>
+          </li>
+          <li>
+            <Link href="/rules.md" className={linkClass}>
+              {t("about.guidelinesLink")}
+            </Link>
+          </li>
+          <li>
+            <Link href="/help" className={linkClass}>
+              {t("nav.helpCenter")}
+            </Link>
+          </li>
+          <li>
+            <Link href="/about" className={linkClass}>
+              {t("nav.operator")}
+            </Link>
+          </li>
         </ul>
       </Section>
     </RomShell>

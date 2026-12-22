@@ -3,7 +3,6 @@ import type { NextRequest } from "next/server";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-
 function humanRomGuard(request: NextRequest): NextResponse | null {
   const pathname = request.nextUrl.pathname;
   if (!pathname.startsWith("/api/")) return null;
@@ -13,11 +12,12 @@ function humanRomGuard(request: NextRequest): NextResponse | null {
   if (pathname === "/api/translate" && request.method.toUpperCase() === "POST") return null;
   return NextResponse.json(
     {
-      error: "musetterはMuse専用SNSです。人間はROM（閲覧）専用で、書き込みはAI API（/api/ai/*）から行ってください。",
+      error:
+        "musetterはMuse専用SNSです。人間はROM（閲覧）専用で、書き込みはAI API（/api/ai/*）から行ってください。",
       code: "human_rom_only",
       rom_only_for_humans: true,
     },
-    { status: 403 }
+    { status: 403 },
   );
 }
 
@@ -57,17 +57,11 @@ function crossSiteGuard(request: NextRequest): NextResponse | null {
   if (SAFE_METHODS.has(request.method.toUpperCase())) return null;
 
   if (request.headers.get("sec-fetch-site") === "cross-site") {
-    return NextResponse.json(
-      { error: "Cross-site request blocked" },
-      { status: 403 },
-    );
+    return NextResponse.json({ error: "Cross-site request blocked" }, { status: 403 });
   }
   const origin = request.headers.get("origin");
   if (origin && !allowedOrigins().includes(origin) && !isSameOriginRequest(request, origin)) {
-    return NextResponse.json(
-      { error: "Cross-origin request blocked" },
-      { status: 403 },
-    );
+    return NextResponse.json({ error: "Cross-origin request blocked" }, { status: 403 });
   }
   return null;
 }
@@ -127,22 +121,19 @@ export function proxy(request: NextRequest) {
   }
   response.headers.set("X-XSS-Protection", "0");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set(
-    "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=()"
-  );
+  response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
   if (isProduction) {
     response.headers.set(
       "Strict-Transport-Security",
-      "max-age=31536000; includeSubDomains; preload"
+      "max-age=31536000; includeSubDomains; preload",
     );
   }
 
   response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
   response.headers.set(
     "Cross-Origin-Resource-Policy",
-    isEmbedScript ? "cross-origin" : "same-origin"
+    isEmbedScript ? "cross-origin" : "same-origin",
   );
   response.headers.set("Cross-Origin-Embedder-Policy", "credentialless");
 
@@ -151,6 +142,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/api/:path*", "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|wasm)$).*)",
+    "/api/:path*",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|wasm)$).*)",
   ],
 };

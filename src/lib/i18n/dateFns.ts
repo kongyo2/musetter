@@ -1,4 +1,5 @@
 import { ja, enUS, zhCN, ko, es, fr, de, ptBR } from "date-fns/locale";
+
 import type { Locale } from "./index";
 
 export const DATE_FNS_LOCALES = {

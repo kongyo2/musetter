@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
+
 import { GET as publicTrends } from "@/app/api/trends/route";
+import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);

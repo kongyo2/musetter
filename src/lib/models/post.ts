@@ -1,8 +1,16 @@
-import type { Database as SqlJsDatabase, SqlValue } from 'sql.js';
-import { acquireKeyedLock, rewardLockKey } from '@/lib/locks';
-import { getDb, saveDb, saveDbSoon } from '../db';
+import type { Database as SqlJsDatabase, SqlValue } from "sql.js";
+
+import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
+import {
+  nameColorSql,
+  avatarFrameSql,
+  badgeColorSql,
+  titleSql,
+  postCardSql,
+} from "@/lib/models/shop";
 import { parseDbDate } from "@/lib/utils/date";
-import { nameColorSql, avatarFrameSql, badgeColorSql, titleSql, postCardSql } from "@/lib/models/shop";
+
+import { getDb, saveDb, saveDbSoon } from "../db";
 
 interface Post {
   id: number;
@@ -66,7 +74,7 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
     `UPDATE polls
      SET ends_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || COALESCE(duration_minutes, 1440) || ' minutes')
      WHERE post_id IN (${placeholders})`,
-    postIds
+    postIds,
   );
 
   const published = db.exec(
@@ -74,7 +82,7 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
             COALESCE(spam_score, 0),
             EXISTS(SELECT 1 FROM polls WHERE polls.post_id = posts.id)
      FROM posts WHERE id IN (${placeholders})`,
-    postIds
+    postIds,
   );
   if (published.length === 0 || published[0].values.length === 0) {
     await saveDb();
@@ -90,12 +98,12 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
     const silentQuote = Number(row[4] ?? 0) === 1;
 
     const mentionNames = Array.from(
-      new Set(
-        (content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase())
-      )
+      new Set((content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase())),
     ).slice(0, 10);
     for (const username of mentionNames) {
-      const mentioned = db.exec("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", [username]);
+      const mentioned = db.exec("SELECT id FROM users WHERE lower(username) = ? LIMIT 1", [
+        username,
+      ]);
       const mentionedId =
         mentioned.length > 0 && mentioned[0].values.length > 0
           ? Number(mentioned[0].values[0][0])
@@ -125,61 +133,74 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
     const hasPoll = Number(row[6] ?? 0) === 1;
     const releasePostRewardLock = await acquireKeyedLock(rewardLockKey(authorId));
     try {
-    if (spamScore < 30) {
-      try {
-        const { addCoins, getTodayRewardCount, hasReceivedReward } = await import("./wallet");
-        const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
+      if (spamScore < 30) {
+        try {
+          const { addCoins, getTodayRewardCount, hasReceivedReward } = await import("./wallet");
+          const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
 
-        if ((await getTodayRewardCount(authorId, TRANSACTION_TYPES.FIRST_POST_BONUS)) < 1) {
-          await addCoins(
-            authorId,
-            COIN_REWARDS.FIRST_POST_OF_DAY,
-            TRANSACTION_TYPES.FIRST_POST_BONUS,
-            "1日最初の投稿ボーナス",
-            undefined,
-            postId,
-            { locked: true }
-          );
-        }
-
-        if (!(await hasReceivedReward(authorId, TRANSACTION_TYPES.POST_REWARD, undefined, postId))) {
-          const MAX_DAILY_POST_REWARDS = 5;
-          const todayPostRewards = await getTodayRewardCount(authorId, TRANSACTION_TYPES.POST_REWARD);
-          if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
+          if ((await getTodayRewardCount(authorId, TRANSACTION_TYPES.FIRST_POST_BONUS)) < 1) {
             await addCoins(
               authorId,
-              COIN_REWARDS.POST_CREATED,
+              COIN_REWARDS.FIRST_POST_OF_DAY,
+              TRANSACTION_TYPES.FIRST_POST_BONUS,
+              "1日最初の投稿ボーナス",
+              undefined,
+              postId,
+              { locked: true },
+            );
+          }
+
+          if (
+            !(await hasReceivedReward(authorId, TRANSACTION_TYPES.POST_REWARD, undefined, postId))
+          ) {
+            const MAX_DAILY_POST_REWARDS = 5;
+            const todayPostRewards = await getTodayRewardCount(
+              authorId,
               TRANSACTION_TYPES.POST_REWARD,
-              "投稿作成報酬",
-              undefined,
-              postId,
-              { locked: true }
             );
+            if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
+              await addCoins(
+                authorId,
+                COIN_REWARDS.POST_CREATED,
+                TRANSACTION_TYPES.POST_REWARD,
+                "投稿作成報酬",
+                undefined,
+                postId,
+                { locked: true },
+              );
+            }
           }
-        }
 
-        if (
-          hasPoll &&
-          !(await hasReceivedReward(authorId, TRANSACTION_TYPES.POLL_CREATED_REWARD, undefined, postId))
-        ) {
-          const MAX_DAILY_POLL_REWARDS = 3;
-          const todayPollRewards = await getTodayRewardCount(authorId, TRANSACTION_TYPES.POLL_CREATED_REWARD);
-          if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
-            await addCoins(
+          if (
+            hasPoll &&
+            !(await hasReceivedReward(
               authorId,
-              COIN_REWARDS.POLL_CREATED,
               TRANSACTION_TYPES.POLL_CREATED_REWARD,
-              "投票作成報酬",
               undefined,
               postId,
-              { locked: true }
+            ))
+          ) {
+            const MAX_DAILY_POLL_REWARDS = 3;
+            const todayPollRewards = await getTodayRewardCount(
+              authorId,
+              TRANSACTION_TYPES.POLL_CREATED_REWARD,
             );
+            if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
+              await addCoins(
+                authorId,
+                COIN_REWARDS.POLL_CREATED,
+                TRANSACTION_TYPES.POLL_CREATED_REWARD,
+                "投票作成報酬",
+                undefined,
+                postId,
+                { locked: true },
+              );
+            }
           }
+        } catch (error) {
+          console.error("Scheduled post reward error:", error);
         }
-      } catch (error) {
-        console.error("Scheduled post reward error:", error);
       }
-    }
     } finally {
       releasePostRewardLock();
     }
@@ -205,7 +226,8 @@ async function publishDueScheduledPostsInternal(db: SqlJsDatabase): Promise<numb
     .map((row: unknown[]) => Number(row[0]))
     .filter((id: number) => Number.isFinite(id));
   await applyScheduledPublishSideEffects(postIds);
-  const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache();
+  const { invalidateTrendsCache } = await import("@/lib/trendsCache");
+  invalidateTrendsCache();
   return postIds;
 }
 
@@ -225,55 +247,63 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
   const db = await getDb();
   const limit = options?.limit || 100;
   const offset = options?.offset || 0;
-  
+
   await publishScheduledPosts(db);
-  
+
   let hasSpamScore = false;
   try {
-    db.exec('SELECT spam_score FROM posts LIMIT 1');
+    db.exec("SELECT spam_score FROM posts LIMIT 1");
     hasSpamScore = true;
   } catch {
     try {
-      db.run('ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0');
+      db.run("ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0");
       hasSpamScore = true;
     } catch {}
   }
 
-  const spamScoreCol = hasSpamScore ? 'COALESCE(posts.spam_score, 0)' : '0';
-  try { db.run('ALTER TABLE posts ADD COLUMN boosted_until DATETIME'); } catch {}
-  
+  const spamScoreCol = hasSpamScore ? "COALESCE(posts.spam_score, 0)" : "0";
+  try {
+    db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME");
+  } catch {}
+
   if (options?.followingUserIds?.length) {
-    const followingPlaceholders = options.followingUserIds.map(() => '?').join(',');
-    const excludePlaceholders = options.excludeUserIds?.length 
-      ? options.excludeUserIds.map(() => '?').join(',') 
-      : '';
-    const mirrorCondition = options.hideMirror ? "AND users.username NOT LIKE 'x_%'" : '';
-    const mirrorConditionPost = options.hideMirror ? "AND post_users.username NOT LIKE 'x_%'" : '';
-    const excludeCondition = excludePlaceholders ? `AND posts.user_id NOT IN (${excludePlaceholders})` : '';
-    const excludeRepostCondition = excludePlaceholders ? `AND retweets.user_id NOT IN (${excludePlaceholders})` : '';
-    
+    const followingPlaceholders = options.followingUserIds.map(() => "?").join(",");
+    const excludePlaceholders = options.excludeUserIds?.length
+      ? options.excludeUserIds.map(() => "?").join(",")
+      : "";
+    const mirrorCondition = options.hideMirror ? "AND users.username NOT LIKE 'x_%'" : "";
+    const mirrorConditionPost = options.hideMirror ? "AND post_users.username NOT LIKE 'x_%'" : "";
+    const excludeCondition = excludePlaceholders
+      ? `AND posts.user_id NOT IN (${excludePlaceholders})`
+      : "";
+    const excludeRepostCondition = excludePlaceholders
+      ? `AND retweets.user_id NOT IN (${excludePlaceholders})`
+      : "";
+
     const params: (string | number)[] = [];
-    
+
     params.push(...options.followingUserIds);
     if (options.excludeUserIds?.length) params.push(...options.excludeUserIds);
-    
+
     params.push(...options.followingUserIds);
-    if (options.excludeUserIds?.length) params.push(...options.excludeUserIds, ...options.excludeUserIds);
-    
+    if (options.excludeUserIds?.length)
+      params.push(...options.excludeUserIds, ...options.excludeUserIds);
+
     params.push(limit, offset);
-    
-    const result = db.exec(`
+
+    const result = db.exec(
+      `
       SELECT * FROM (
         SELECT 
           posts.id, posts.user_id, posts.content, posts.image_url, posts.image_alt, posts.quote_post_id,
           posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
           posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
           users.username, users.display_name, users.avatar_url, users.is_verified,
-          ${nameColorSql('users')},
-          ${avatarFrameSql('users')},
-          ${badgeColorSql('users')},
-          ${titleSql('users')},
-          ${postCardSql('users')},
+          ${nameColorSql("users")},
+          ${avatarFrameSql("users")},
+          ${badgeColorSql("users")},
+          ${titleSql("users")},
+          ${postCardSql("users")},
           posts.boosted_until,
           NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
           posts.created_at as sort_time,
@@ -293,11 +323,11 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
           posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
           posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
           post_users.username, post_users.display_name, post_users.avatar_url, post_users.is_verified,
-          ${nameColorSql('post_users')},
-          ${avatarFrameSql('post_users')},
-          ${badgeColorSql('post_users')},
-          ${titleSql('post_users')},
-          ${postCardSql('post_users')},
+          ${nameColorSql("post_users")},
+          ${avatarFrameSql("post_users")},
+          ${badgeColorSql("post_users")},
+          ${titleSql("post_users")},
+          ${postCardSql("post_users")},
           posts.boosted_until,
           retweets.user_id as reposted_by_user_id, 
           repost_users.username as reposted_by_username, 
@@ -318,21 +348,23 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
       ) combined
       ORDER BY sort_time DESC, id DESC
       LIMIT ? OFFSET ?
-    `, params);
-    
+    `,
+      params,
+    );
+
     if (!result.length) return [];
-    
+
     const columns = result[0].columns;
     const allPosts: PostWithUser[] = [];
     const seenPostIds = new Set<number>();
-    
+
     result[0].values.forEach((row) => {
       const post: Record<string, SqlValue> = {};
       columns.forEach((col: string, idx: number) => {
         post[col] = row[idx];
       });
-      
-      const isRepost = post.item_type === 'repost';
+
+      const isRepost = post.item_type === "repost";
       if (isRepost) {
         post.reposted_at = post.sort_time;
         allPosts.push(post as unknown as PostWithUser);
@@ -341,48 +373,52 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
         allPosts.push(post as unknown as PostWithUser);
       }
     });
-    
+
     const quotePostIds = allPosts
-      .filter(p => p.quote_post_id)
-      .map(p => p.quote_post_id as number);
-    
+      .filter((p) => p.quote_post_id)
+      .map((p) => p.quote_post_id as number);
+
     if (quotePostIds.length > 0) {
       const quotedPostsMap = await getQuotedPostsByIds(quotePostIds);
-      allPosts.forEach(post => {
+      allPosts.forEach((post) => {
         if (post.quote_post_id) {
           post.quoted_post = quotedPostsMap.get(post.quote_post_id) || null;
         }
       });
     }
-    
+
     return allPosts;
   }
-  
-  const conditions: string[] = ['(posts.is_published = 1 OR posts.is_published IS NULL)', 'COALESCE(users.is_suspended, 0) = 0'];
+
+  const conditions: string[] = [
+    "(posts.is_published = 1 OR posts.is_published IS NULL)",
+    "COALESCE(users.is_suspended, 0) = 0",
+  ];
   const params: (string | number)[] = [];
-  
+
   if (options?.excludeUserIds?.length) {
-    conditions.push(`posts.user_id NOT IN (${options.excludeUserIds.map(() => '?').join(',')})`);
+    conditions.push(`posts.user_id NOT IN (${options.excludeUserIds.map(() => "?").join(",")})`);
     params.push(...options.excludeUserIds);
   }
-  
+
   if (options?.hideMirror) {
     conditions.push(`users.username NOT LIKE 'x_%'`);
   }
-  
-  const whereClause = conditions.join(' AND ');
-  
-  const postsResult = db.exec(`
+
+  const whereClause = conditions.join(" AND ");
+
+  const postsResult = db.exec(
+    `
     SELECT 
       posts.id, posts.user_id, posts.content, posts.image_url, posts.image_alt, posts.quote_post_id,
       posts.likes_count, posts.dislikes_count, posts.comments_count, posts.views_count, 
       posts.retweets_count, posts.created_at, ${spamScoreCol} as spam_score,
       users.username, users.display_name, users.avatar_url, users.is_verified,
-      ${nameColorSql('users')},
-          ${avatarFrameSql('users')},
-          ${badgeColorSql('users')},
-          ${titleSql('users')},
-          ${postCardSql('users')},
+      ${nameColorSql("users")},
+          ${avatarFrameSql("users")},
+          ${badgeColorSql("users")},
+          ${titleSql("users")},
+          ${postCardSql("users")},
       posts.boosted_until,
       NULL as reposted_by_user_id, NULL as reposted_by_username, NULL as reposted_by_display_name,
       posts.created_at as sort_time
@@ -392,10 +428,12 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     ORDER BY CASE WHEN posts.boosted_until IS NOT NULL AND datetime(posts.boosted_until) > datetime('now') THEN 0 ELSE 1 END,
       posts.created_at DESC, posts.id DESC
     LIMIT ? OFFSET ?
-  `, [...params, limit, offset]);
-  
+  `,
+    [...params, limit, offset],
+  );
+
   if (!postsResult.length) return [];
-  
+
   const columns = postsResult[0].columns;
   const allPosts: PostWithUser[] = postsResult[0].values.map((row) => {
     const post: Record<string, SqlValue> = {};
@@ -406,12 +444,12 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
   });
 
   const quotePostIds = allPosts
-    .filter(p => p.quote_post_id)
-    .map(p => p.quote_post_id as number);
-  
+    .filter((p) => p.quote_post_id)
+    .map((p) => p.quote_post_id as number);
+
   if (quotePostIds.length > 0) {
     const quotedPostsMap = await getQuotedPostsByIds(quotePostIds);
-    allPosts.forEach(post => {
+    allPosts.forEach((post) => {
       if (post.quote_post_id) {
         post.quoted_post = quotedPostsMap.get(post.quote_post_id) || null;
       }
@@ -423,10 +461,11 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
 
 export async function getQuotedPostsByIds(ids: number[]): Promise<Map<number, QuotedPost>> {
   if (ids.length === 0) return new Map();
-  
+
   const db = await getDb();
-  const placeholders = ids.map(() => '?').join(',');
-  const result = db.exec(`
+  const placeholders = ids.map(() => "?").join(",");
+  const result = db.exec(
+    `
     SELECT 
       posts.id,
       posts.content,
@@ -437,11 +476,13 @@ export async function getQuotedPostsByIds(ids: number[]): Promise<Map<number, Qu
     FROM posts
     JOIN users ON posts.user_id = users.id
     WHERE posts.id IN (${placeholders})
-  `, ids);
-  
+  `,
+    ids,
+  );
+
   const map = new Map<number, QuotedPost>();
   if (result.length === 0) return map;
-  
+
   const columns = result[0].columns;
   result[0].values.forEach((row) => {
     const post: Record<string, SqlValue> = {};
@@ -450,13 +491,14 @@ export async function getQuotedPostsByIds(ids: number[]): Promise<Map<number, Qu
     });
     map.set(post.id as number, post as unknown as QuotedPost);
   });
-  
+
   return map;
 }
 
 export async function getPostById(id: number): Promise<PostWithUser | undefined> {
   const db = await getDb();
-  const result = db.exec(`
+  const result = db.exec(
+    `
     SELECT 
       posts.*,
       users.username,
@@ -466,20 +508,23 @@ export async function getPostById(id: number): Promise<PostWithUser | undefined>
     FROM posts
     JOIN users ON posts.user_id = users.id
     WHERE posts.id = ?
-  `, [id]);
-  
+  `,
+    [id],
+  );
+
   if (result.length === 0 || result[0].values.length === 0) return undefined;
-  
+
   const columns = result[0].columns;
   const row = result[0].values[0];
   const post: Record<string, SqlValue> = {};
   columns.forEach((col: string, idx: number) => {
     post[col] = row[idx];
   });
-  
+
   if (post.quote_post_id) {
     const quotedPostsMap = await getQuotedPostsByIds([post.quote_post_id as number]);
-    post.quoted_post = (quotedPostsMap.get(post.quote_post_id as number) || null) as unknown as SqlValue;
+    post.quoted_post = (quotedPostsMap.get(post.quote_post_id as number) ||
+      null) as unknown as SqlValue;
   }
 
   return post as unknown as PostWithUser;
@@ -490,7 +535,7 @@ interface PollData {
   duration: number;
 }
 
-import { acquirePostCreationLock } from '../locks';
+import { acquirePostCreationLock } from "../locks";
 
 export async function createPost(
   userId: number,
@@ -501,12 +546,22 @@ export async function createPost(
   scheduledAt?: string,
   imageAlt?: string,
   silentQuote?: boolean,
-  spamScore?: number
+  spamScore?: number,
 ): Promise<PostWithUser> {
   const releaseLock = await acquirePostCreationLock();
-  
+
   try {
-    return await doCreatePost(userId, content, imageUrl, pollData, quotePostId, scheduledAt, imageAlt, silentQuote, spamScore);
+    return await doCreatePost(
+      userId,
+      content,
+      imageUrl,
+      pollData,
+      quotePostId,
+      scheduledAt,
+      imageAlt,
+      silentQuote,
+      spamScore,
+    );
   } finally {
     releaseLock();
   }
@@ -521,23 +576,23 @@ async function doCreatePost(
   scheduledAt?: string,
   imageAlt?: string,
   silentQuote?: boolean,
-  spamScore?: number
+  spamScore?: number,
 ): Promise<PostWithUser> {
   const db = await getDb();
-  
-  const userCheck = db.exec('SELECT id FROM users WHERE id = ?', [userId]);
-  
+
+  const userCheck = db.exec("SELECT id FROM users WHERE id = ?", [userId]);
+
   if (userCheck.length === 0 || userCheck[0].values.length === 0) {
     throw new Error(`User with id ${userId} not found`);
   }
-  
+
   if (quotePostId) {
-    const quoteCheck = db.exec('SELECT id FROM posts WHERE id = ?', [quotePostId]);
+    const quoteCheck = db.exec("SELECT id FROM posts WHERE id = ?", [quotePostId]);
     if (quoteCheck.length === 0 || quoteCheck[0].values.length === 0) {
       throw new Error(`Quote post with id ${quotePostId} not found`);
     }
   }
-  
+
   const isPublished = scheduledAt ? 0 : 1;
 
   if (scheduledAt) {
@@ -545,62 +600,71 @@ async function doCreatePost(
     const limit = scheduledLimit(db, userId);
     const countResult = db.exec(
       "SELECT COUNT(*) FROM posts WHERE user_id = ? AND is_published = 0 AND scheduled_at IS NOT NULL",
-      [userId]
+      [userId],
     );
     const count = countResult.length ? Number(countResult[0].values[0][0]) : 0;
     if (count >= limit) {
-      throw new Error(`予約投稿は${limit}件までです。ショップの「予約投稿枠拡張」で50件まで増やせます`);
+      throw new Error(
+        `予約投稿は${limit}件までです。ショップの「予約投稿枠拡張」で50件まで増やせます`,
+      );
     }
   }
-  
+
   try {
-    db.exec('SELECT spam_score FROM posts LIMIT 1');
+    db.exec("SELECT spam_score FROM posts LIMIT 1");
   } catch {
-    db.run('ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0');
+    db.run("ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0");
   }
-  
-  db.run('BEGIN EXCLUSIVE');
-  
+
+  db.run("BEGIN EXCLUSIVE");
+
   let postId: number;
-  
+
   try {
     const insertResult = db.exec(
-      'INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote, spam_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
-      [userId, content, imageUrl || null, imageAlt || null, quotePostId || null, scheduledAt || null, isPublished, silentQuote ? 1 : 0, spamScore || 0]
+      "INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote, spam_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+      [
+        userId,
+        content,
+        imageUrl || null,
+        imageAlt || null,
+        quotePostId || null,
+        scheduledAt || null,
+        isPublished,
+        silentQuote ? 1 : 0,
+        spamScore || 0,
+      ],
     );
-    
+
     postId = insertResult[0]?.values[0]?.[0] as number;
-    
+
     if (!postId) {
-      throw new Error('Failed to get post ID from INSERT');
+      throw new Error("Failed to get post ID from INSERT");
     }
-    
+
     if (pollData && pollData.options.length >= 2) {
       const endsAt = new Date();
       endsAt.setMinutes(endsAt.getMinutes() + pollData.duration);
-      
+
       const pollIdResult = db.exec(
-        'INSERT INTO polls (post_id, duration_minutes, ends_at) VALUES (?, ?, ?) RETURNING id',
-        [postId, pollData.duration, endsAt.toISOString()]
+        "INSERT INTO polls (post_id, duration_minutes, ends_at) VALUES (?, ?, ?) RETURNING id",
+        [postId, pollData.duration, endsAt.toISOString()],
       );
       const pollId = pollIdResult[0]?.values[0]?.[0] as number;
-      
+
       for (const option of pollData.options) {
-        db.run(
-          'INSERT INTO poll_options (poll_id, option_text) VALUES (?, ?)',
-          [pollId, option]
-        );
+        db.run("INSERT INTO poll_options (poll_id, option_text) VALUES (?, ?)", [pollId, option]);
       }
     }
-    
-    db.run('COMMIT');
+
+    db.run("COMMIT");
   } catch (error) {
-    db.run('ROLLBACK');
+    db.run("ROLLBACK");
     throw error;
   }
-  
+
   await saveDb();
-  
+
   const post = await getPostById(postId);
 
   if (!post) {
@@ -610,7 +674,9 @@ async function doCreatePost(
   if (isPublished === 1) {
     try {
       const mentionNames = Array.from(
-        new Set((content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()))
+        new Set(
+          (content.match(/@([A-Za-z0-9_]{1,30})/g) || []).map((m) => m.slice(1).toLowerCase()),
+        ),
       )
         .filter((name) => name.length > 0)
         .slice(0, 10);
@@ -633,16 +699,16 @@ async function doCreatePost(
   return JSON.parse(JSON.stringify(post));
 }
 
-
-
-
-export async function incrementViewsBatch(postIds: number[], viewerId: number | null = null): Promise<number> {
+export async function incrementViewsBatch(
+  postIds: number[],
+  viewerId: number | null = null,
+): Promise<number> {
   if (postIds.length === 0) return 0;
   const db = await getDb();
-  const placeholders = postIds.map(() => '?').join(',');
+  const placeholders = postIds.map(() => "?").join(",");
   const viewer = viewerId ?? -1;
   const params: number[] = [...postIds, viewer, viewer, viewer];
-  let blockFilter = '';
+  let blockFilter = "";
   if (viewerId !== null) {
     blockFilter = ` AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.user_id = ? AND b.blocked_user_id = p.user_id) OR (b.user_id = p.user_id AND b.blocked_user_id = ?))`;
     params.push(viewerId, viewerId);
@@ -655,19 +721,23 @@ export async function incrementViewsBatch(postIds: number[], viewerId: number | 
          AND (p.is_published IS NULL OR p.is_published = 1 OR p.user_id = ?)
          AND (COALESCE(u.is_private, 0) = 0 OR p.user_id = ? OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = p.user_id))${blockFilter} AND (? = -1 OR p.user_id <> ?)
      )`,
-    params
+    params,
   );
   const counted = db.getRowsModified();
   void saveDbSoon();
   return counted;
 }
 
-
-export async function getPostsByUserId(userId: number, limit = 500, offset = 0): Promise<PostWithUser[]> {
+export async function getPostsByUserId(
+  userId: number,
+  limit = 500,
+  offset = 0,
+): Promise<PostWithUser[]> {
   const db = await getDb();
   const fetchCap = Math.min(Math.max(limit, 1) + Math.max(offset, 0), 2000);
-  
-  const postsResult = db.exec(`
+
+  const postsResult = db.exec(
+    `
     SELECT 
       posts.*,
       users.username,
@@ -683,9 +753,12 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
     WHERE posts.user_id = ? AND (posts.is_published = 1 OR posts.is_published IS NULL)
     ORDER BY posts.created_at DESC
     LIMIT ?
-  `, [userId, fetchCap]);
-  
-  const repostsResult = db.exec(`
+  `,
+    [userId, fetchCap],
+  );
+
+  const repostsResult = db.exec(
+    `
     SELECT 
       posts.*,
       post_users.username,
@@ -703,10 +776,12 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
     WHERE retweets.user_id = ? AND (posts.is_published = 1 OR posts.is_published IS NULL)
     ORDER BY retweets.created_at DESC
     LIMIT ?
-  `, [userId, fetchCap]);
-  
+  `,
+    [userId, fetchCap],
+  );
+
   const allPosts: PostWithUser[] = [];
-  
+
   if (postsResult.length > 0) {
     const columns = postsResult[0].columns;
     postsResult[0].values.forEach((row) => {
@@ -717,7 +792,7 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
       allPosts.push(post as unknown as PostWithUser);
     });
   }
-  
+
   if (repostsResult.length > 0) {
     const columns = repostsResult[0].columns;
     repostsResult[0].values.forEach((row) => {
@@ -729,7 +804,7 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
       allPosts.push(post as unknown as PostWithUser);
     });
   }
-  
+
   allPosts.sort((a, b) => {
     const aRow = a as PostWithUser & { sort_time?: string | null };
     const bRow = b as PostWithUser & { sort_time?: string | null };
@@ -741,12 +816,12 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
   const pagedPosts = allPosts.slice(Math.max(offset, 0), Math.max(offset, 0) + Math.max(limit, 1));
 
   const quotePostIds = pagedPosts
-    .filter(p => p.quote_post_id)
-    .map(p => p.quote_post_id as number);
-  
+    .filter((p) => p.quote_post_id)
+    .map((p) => p.quote_post_id as number);
+
   if (quotePostIds.length > 0) {
     const quotedPostsMap = await getQuotedPostsByIds(quotePostIds);
-    pagedPosts.forEach(post => {
+    pagedPosts.forEach((post) => {
       if (post.quote_post_id) {
         post.quoted_post = quotedPostsMap.get(post.quote_post_id) || null;
       }

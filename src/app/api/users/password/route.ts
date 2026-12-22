@@ -1,11 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getDb, saveDb } from "@/lib/db";
 import bcrypt from "bcryptjs";
-import { verifyAccessToken } from "@/lib/middleware/auth";
-import { addPepper, isPepperConfigured } from "@/lib/crypto";
+import { NextRequest, NextResponse } from "next/server";
+
 import { logAudit } from "@/lib/audit";
+import { addPepper, isPepperConfigured } from "@/lib/crypto";
+import { getDb, saveDb } from "@/lib/db";
+import { verifyAccessToken } from "@/lib/middleware/auth";
 import { getClientIp } from "@/lib/middleware/auth";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { deleteOtherUserSessions } from "@/lib/session";
 
@@ -14,7 +15,7 @@ export async function PATCH(request: NextRequest) {
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -27,11 +28,12 @@ export async function PATCH(request: NextRequest) {
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "試行回数が多すぎます。しばらく待ってから再試行してください" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
-    const { userId, currentPassword, newPassword, isSettingNewPassword } = await readJsonSafe(request);
+    const { userId, currentPassword, newPassword, isSettingNewPassword } =
+      await readJsonSafe(request);
 
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
@@ -58,12 +60,14 @@ export async function PATCH(request: NextRequest) {
 
     if (isSettingNewPassword) {
       if (storedPassword && storedPassword !== "") {
-        return NextResponse.json({ error: "既にパスワードが設定されています。現在のパスワードを入力してください。" }, { status: 400 });
+        return NextResponse.json(
+          { error: "既にパスワードが設定されています。現在のパスワードを入力してください。" },
+          { status: 400 },
+        );
       }
-      const oauthResult = db.exec(
-        "SELECT provider FROM oauth_accounts WHERE user_id = ? LIMIT 1",
-        [userId]
-      );
+      const oauthResult = db.exec("SELECT provider FROM oauth_accounts WHERE user_id = ? LIMIT 1", [
+        userId,
+      ]);
       if (oauthResult.length === 0 || oauthResult[0].values.length === 0) {
         return NextResponse.json({ error: "不正なリクエストです" }, { status: 400 });
       }
@@ -79,7 +83,7 @@ export async function PATCH(request: NextRequest) {
       if (!isValid) {
         isValid = await bcrypt.compare(currentPassword, storedPassword || "");
       }
-      
+
       if (!isValid) {
         return NextResponse.json({ error: "現在のパスワードが正しくありません" }, { status: 400 });
       }
@@ -88,7 +92,10 @@ export async function PATCH(request: NextRequest) {
     const passwordToHash = isPepperConfigured() ? addPepper(newPassword) : newPassword;
     const hashedPassword = await bcrypt.hash(passwordToHash, 12);
 
-    db.run("UPDATE users SET password = ?, login_key_hash = NULL, login_key_issued_at = NULL WHERE id = ?", [hashedPassword, userId]);
+    db.run(
+      "UPDATE users SET password = ?, login_key_hash = NULL, login_key_issued_at = NULL WHERE id = ?",
+      [hashedPassword, userId],
+    );
     await saveDb();
 
     const currentSessionId = Number(authUser.sid);

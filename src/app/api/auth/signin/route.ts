@@ -1,18 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import bcrypt from "bcryptjs";
+import { NextRequest, NextResponse } from "next/server";
+
+import { logAudit } from "@/lib/audit";
+import { addPepper, isPepperConfigured } from "@/lib/crypto";
+import { issueLoginResponse } from "@/lib/loginSession";
+import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import {
   getUserByEmailForAuth,
   getUserByUsernameForAuth,
   getUserByAccountNumberForAuth,
 } from "@/lib/models/user";
-import { addPepper, isPepperConfigured } from "@/lib/crypto";
-import { logAudit } from "@/lib/audit";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
-import { issueLoginResponse } from "@/lib/loginSession";
 
-const DUMMY_PASSWORD_HASH =
-  "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
+const DUMMY_PASSWORD_HASH = "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
 
 import { getClientIp, isUserSuspended } from "@/lib/middleware/auth";
 
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "ログイン試行回数が多すぎます。しばらく待ってから再試行してください。" },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -38,14 +38,12 @@ export async function POST(request: NextRequest) {
           : "";
     const password = body.password;
 
-    if (
-      !identifier ||
-      !password ||
-      typeof password !== "string"
-    ) {
+    if (!identifier || !password || typeof password !== "string") {
       return NextResponse.json(
-        { error: "アカウント番号（またはメールアドレス・ユーザー名）とパスワードを入力してください" },
-        { status: 400 }
+        {
+          error: "アカウント番号（またはメールアドレス・ユーザー名）とパスワードを入力してください",
+        },
+        { status: 400 },
       );
     }
 
@@ -71,17 +69,14 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json(
         { error: "アカウント情報またはパスワードが正しくありません" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     let isPasswordValid = false;
 
     if (isPepperConfigured()) {
-      isPasswordValid = await bcrypt.compare(
-        addPepper(password),
-        user.password
-      );
+      isPasswordValid = await bcrypt.compare(addPepper(password), user.password);
     }
 
     if (!isPasswordValid) {
@@ -102,14 +97,17 @@ export async function POST(request: NextRequest) {
 
       if (!accountLimit.allowed) {
         return NextResponse.json(
-          { error: "このアカウントへのログイン試行が多すぎます。15分ほど待ってから再試行してください。" },
-          { status: 429 }
+          {
+            error:
+              "このアカウントへのログイン試行が多すぎます。15分ほど待ってから再試行してください。",
+          },
+          { status: 429 },
         );
       }
 
       return NextResponse.json(
         { error: "アカウント情報またはパスワードが正しくありません" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -122,14 +120,17 @@ export async function POST(request: NextRequest) {
       });
       return NextResponse.json(
         { error: "このアカウントは停止されています。管理者にお問い合わせください。" },
-        { status: 403 }
+        { status: 403 },
       );
-}
+    }
     if (Number((user as { totp_enabled?: number | string | null }).totp_enabled) === 1) {
       const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
       const { verifySecondFactor } = await import("@/lib/twoFactor");
       if (!code) {
-        return NextResponse.json({ error: "2段階認証コードを入力してください", requires2FA: true }, { status: 401 });
+        return NextResponse.json(
+          { error: "2段階認証コードを入力してください", requires2FA: true },
+          { status: 401 },
+        );
       }
       if (!(await verifySecondFactor(user.id, code))) {
         await logAudit("USER_LOGIN_FAILED", {
@@ -138,7 +139,10 @@ export async function POST(request: NextRequest) {
           userAgent,
           details: "Login failed: invalid 2FA code",
         });
-        return NextResponse.json({ error: "2段階認証コードが正しくありません", requires2FA: true }, { status: 401 });
+        return NextResponse.json(
+          { error: "2段階認証コードが正しくありません", requires2FA: true },
+          { status: 401 },
+        );
       }
     }
 
@@ -149,9 +153,6 @@ export async function POST(request: NextRequest) {
     } else {
       console.error("Signin error:", error);
     }
-    return NextResponse.json(
-      { error: "認証処理中にエラーが発生しました" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "認証処理中にエラーが発生しました" }, { status: 500 });
   }
 }

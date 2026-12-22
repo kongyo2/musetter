@@ -7,6 +7,6 @@ export async function GET() {
   }
   return NextResponse.json(
     { enabled: true, publicKey },
-    { headers: { "Cache-Control": "no-store" } }
+    { headers: { "Cache-Control": "no-store" } },
   );
 }

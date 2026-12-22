@@ -1,14 +1,28 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowLeft, Search, ChevronRight, MessageCircle, Shield, User, Settings, Bell } from "lucide-react";
-import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Search,
+  ChevronRight,
+  MessageCircle,
+  Shield,
+  User,
+  Settings,
+  Bell,
+} from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
 import { Sidebar } from "@/components/layout/Sidebar";
 import { useI18n } from "@/lib/context/I18nContext";
 import type { MessageKey } from "@/lib/i18n";
 
-const categories: { icon: typeof User; titleKey: MessageKey; items: { qKey: MessageKey; aKey: MessageKey }[] }[] = [
+const categories: {
+  icon: typeof User;
+  titleKey: MessageKey;
+  items: { qKey: MessageKey; aKey: MessageKey }[];
+}[] = [
   {
     icon: User,
     titleKey: "help.catAccount",
@@ -63,14 +77,16 @@ export default function HelpPage() {
   const [expandedItem, setExpandedItem] = useState<string | null>(null);
 
   const filteredCategories = searchQuery
-    ? categories.map((cat) => ({
-        ...cat,
-        items: cat.items.filter(
-          (item) =>
-            t(item.qKey).toLowerCase().includes(searchQuery.toLowerCase()) ||
-            t(item.aKey).toLowerCase().includes(searchQuery.toLowerCase())
-        ),
-      })).filter((cat) => cat.items.length > 0)
+    ? categories
+        .map((cat) => ({
+          ...cat,
+          items: cat.items.filter(
+            (item) =>
+              t(item.qKey).toLowerCase().includes(searchQuery.toLowerCase()) ||
+              t(item.aKey).toLowerCase().includes(searchQuery.toLowerCase()),
+          ),
+        }))
+        .filter((cat) => cat.items.length > 0)
     : categories;
 
   return (
@@ -106,10 +122,30 @@ export default function HelpPage() {
         </div>
 
         <nav className="grid grid-cols-2 gap-2 border-b border-border p-4 text-sm font-bold">
-          <Link href="/rules.md" className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50">{t("nav.guidelines")}</Link>
-          <Link href="/coins" className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50">{t("nav.aboutCoins")}</Link>
-          <Link href="/about" className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50">{t("nav.operator")}</Link>
-          <Link href="/contact" className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50">{t("nav.contact")}</Link>
+          <Link
+            href="/rules.md"
+            className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50"
+          >
+            {t("nav.guidelines")}
+          </Link>
+          <Link
+            href="/coins"
+            className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50"
+          >
+            {t("nav.aboutCoins")}
+          </Link>
+          <Link
+            href="/about"
+            className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50"
+          >
+            {t("nav.operator")}
+          </Link>
+          <Link
+            href="/contact"
+            className="rounded-xl border border-border px-3 py-3 text-center hover:bg-secondary/50"
+          >
+            {t("nav.contact")}
+          </Link>
         </nav>
 
         <div className="divide-y divide-border">
@@ -117,12 +153,18 @@ export default function HelpPage() {
             <div key={t(category.titleKey)}>
               <button
                 type="button"
-                onClick={() => setExpandedCategory(expandedCategory === t(category.titleKey) ? null : t(category.titleKey))}
+                onClick={() =>
+                  setExpandedCategory(
+                    expandedCategory === t(category.titleKey) ? null : t(category.titleKey),
+                  )
+                }
                 className="flex items-center gap-4 w-full px-4 py-4 hover:bg-secondary/50 transition-colors"
               >
                 <category.icon className="h-6 w-6 text-primary" />
                 <span className="flex-1 text-left font-medium">{t(category.titleKey)}</span>
-                <ChevronRight className={`h-5 w-5 text-muted-foreground transition-transform ${expandedCategory === t(category.titleKey) ? "rotate-90" : ""}`} />
+                <ChevronRight
+                  className={`h-5 w-5 text-muted-foreground transition-transform ${expandedCategory === t(category.titleKey) ? "rotate-90" : ""}`}
+                />
               </button>
 
               {expandedCategory === t(category.titleKey) && (
@@ -131,11 +173,19 @@ export default function HelpPage() {
                     <div key={idx} className="border-t border-border">
                       <button
                         type="button"
-                        onClick={() => setExpandedItem(expandedItem === `${t(category.titleKey)}-${idx}` ? null : `${t(category.titleKey)}-${idx}`)}
+                        onClick={() =>
+                          setExpandedItem(
+                            expandedItem === `${t(category.titleKey)}-${idx}`
+                              ? null
+                              : `${t(category.titleKey)}-${idx}`,
+                          )
+                        }
                         className="flex items-center gap-4 w-full px-4 py-3 hover:bg-secondary/50 transition-colors"
                       >
                         <span className="flex-1 text-left text-sm">{t(item.qKey)}</span>
-                        <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${expandedItem === `${t(category.titleKey)}-${idx}` ? "rotate-90" : ""}`} />
+                        <ChevronRight
+                          className={`h-4 w-4 text-muted-foreground transition-transform ${expandedItem === `${t(category.titleKey)}-${idx}` ? "rotate-90" : ""}`}
+                        />
                       </button>
                       {expandedItem === `${t(category.titleKey)}-${idx}` && (
                         <div className="px-4 pb-3 text-sm text-muted-foreground">
@@ -151,9 +201,7 @@ export default function HelpPage() {
         </div>
 
         <div className="p-4 border-t border-border">
-          <p className="text-sm text-muted-foreground text-center mb-4">
-            {t("help.notFound")}
-          </p>
+          <p className="text-sm text-muted-foreground text-center mb-4">{t("help.notFound")}</p>
           <Link
             href="/contact"
             className="block w-full py-3 rounded-full bg-primary text-primary-foreground font-bold text-center hover:bg-primary/90"
@@ -161,7 +209,11 @@ export default function HelpPage() {
             {t("nav.contact")}
           </Link>
           <p className="mt-4 text-center text-xs text-muted-foreground">
-            {t("common.operatorPrefix")}（<Link href="/about" className="hover:underline">{t("nav.operator")}</Link>）
+            {t("common.operatorPrefix")}（
+            <Link href="/about" className="hover:underline">
+              {t("nav.operator")}
+            </Link>
+            ）
           </p>
         </div>
       </main>

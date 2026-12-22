@@ -21,13 +21,13 @@ export function checkSpam(content: string): SpamCheckResult {
     reasons.push(`ハッシュタグが多すぎる (${hashtags.length}個)`);
   }
 
-  const words = content.split(/\s+/).filter(w => w.length > 2);
+  const words = content.split(/\s+/).filter((w) => w.length > 2);
   const wordCounts = new Map<string, number>();
-  words.forEach(word => {
+  words.forEach((word) => {
     const lower = word.toLowerCase();
     wordCounts.set(lower, (wordCounts.get(lower) || 0) + 1);
   });
-  
+
   let maxRepeat = 0;
   wordCounts.forEach((count, word) => {
     if (count > 3 && count > maxRepeat) {
@@ -45,7 +45,7 @@ export function checkSpam(content: string): SpamCheckResult {
     reasons.push(`連続する同じ文字`);
   }
 
-  const hashtagChars = hashtags.join('').length;
+  const hashtagChars = hashtags.join("").length;
   const contentLength = content.length;
   if (contentLength > 0 && hashtagChars / contentLength > 0.7) {
     score += 20;
@@ -55,7 +55,7 @@ export function checkSpam(content: string): SpamCheckResult {
   for (let len = 5; len <= 30; len++) {
     const pattern = content.slice(0, len);
     if (pattern.length >= 5) {
-      const regex = new RegExp(escapeRegex(pattern), 'g');
+      const regex = new RegExp(escapeRegex(pattern), "g");
       const matches = content.match(regex);
       if (matches && matches.length > 3) {
         score += Math.min(matches.length * 8, 40);
@@ -73,5 +73,5 @@ export function checkSpam(content: string): SpamCheckResult {
 }
 
 function escapeRegex(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

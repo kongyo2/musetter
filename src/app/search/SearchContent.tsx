@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, MoreHorizontal, Search, X, Clock } from "lucide-react";
 import Link from "next/link";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
-import { MobileHeader } from "@/components/layout/MobileHeader";
+import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+
 import { PostCard } from "@/components/feed/PostCard";
-import { parseDbDate } from "@/lib/utils/date";
+import { MobileHeader } from "@/components/layout/MobileHeader";
+import { RightSidebar } from "@/components/layout/RightSidebar";
+import { Sidebar } from "@/components/layout/Sidebar";
 import { authHeaders } from "@/lib/apiAuth";
+import { parseDbDate } from "@/lib/utils/date";
 
 interface SearchHistoryItem {
   query: string;
@@ -30,7 +31,8 @@ interface Post {
   display_name: string;
   avatar_url: string | null;
   content: string;
-  image_url: string | null; image_alt?: string | null;
+  image_url: string | null;
+  image_alt?: string | null;
   created_at: string;
   likes_count: number;
   comments_count: number;
@@ -46,7 +48,7 @@ type TabType = "top" | "latest" | "accounts" | "media";
 export default function SearchContent({ q }: { q?: string }) {
   const router = useRouter();
   const query = q || "";
-  
+
   const [searchInput, setSearchInput] = useState(query);
   const [activeTab, setActiveTab] = useState<TabType>("top");
   const [users, setUsers] = useState<User[]>([]);
@@ -91,7 +93,7 @@ export default function SearchContent({ q }: { q?: string }) {
       const url = userId
         ? `/api/search?q=${encodeURIComponent(q)}&type=${type}&userId=${userId}`
         : `/api/search?q=${encodeURIComponent(q)}&type=${type}`;
-      
+
       const res = await fetch(url, { headers: authHeaders() });
       if (res.ok) {
         const data = await res.json();
@@ -129,7 +131,7 @@ export default function SearchContent({ q }: { q?: string }) {
         body: JSON.stringify({ userId: parseInt(userId), query: q }),
       });
       if (q) {
-        setSearchHistory(prev => prev.filter(h => h.query !== q));
+        setSearchHistory((prev) => prev.filter((h) => h.query !== q));
       } else {
         setSearchHistory([]);
       }
@@ -168,7 +170,7 @@ export default function SearchContent({ q }: { q?: string }) {
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
-            
+
             <form onSubmit={handleSearch} className="flex-1 relative">
               <div className="relative">
                 <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
@@ -241,7 +243,9 @@ export default function SearchContent({ q }: { q?: string }) {
                 onClick={() => setActiveTab(tab.id)}
                 className="flex-1 py-3 text-sm font-medium hover:bg-secondary/50 transition-colors relative"
               >
-                <span className={activeTab === tab.id ? "text-foreground" : "text-muted-foreground"}>
+                <span
+                  className={activeTab === tab.id ? "text-foreground" : "text-muted-foreground"}
+                >
                   {tab.label}
                 </span>
                 {activeTab === tab.id && (
@@ -298,7 +302,7 @@ export default function SearchContent({ q }: { q?: string }) {
                                   body: JSON.stringify({ followerId: parseInt(userId) }),
                                 });
                                 if (res.ok) {
-                                  setUsers(prev => prev.filter(u => u.id !== user.id));
+                                  setUsers((prev) => prev.filter((u) => u.id !== user.id));
                                 } else {
                                   const d = await res.json().catch(() => ({}));
                                   alert(d.error || "フォローに失敗しました");
@@ -313,7 +317,9 @@ export default function SearchContent({ q }: { q?: string }) {
                           </button>
                         </div>
                         {user.bio && (
-                          <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{user.bio}</p>
+                          <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                            {user.bio}
+                          </p>
                         )}
                       </div>
                     </Link>
@@ -344,7 +350,8 @@ export default function SearchContent({ q }: { q?: string }) {
                         username={post.display_name}
                         handle={post.username}
                         content={post.content}
-                        imageUrl={post.image_url || undefined} imageAlt={post.image_alt || undefined}
+                        imageUrl={post.image_url || undefined}
+                        imageAlt={post.image_alt || undefined}
                         timestamp={parseDbDate(post.created_at)}
                         likes={post.likes_count}
                         retweets={post.retweets_count || 0}

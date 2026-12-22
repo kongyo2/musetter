@@ -1,16 +1,22 @@
-import { acquireKeyedLock, rewardLockKey } from '@/lib/locks';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
+
+import { getDb } from "@/lib/db";
+import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { getAllPosts, createPost, PostWithUser } from '@/lib/models/post';
-import { getDb } from '@/lib/db';
-import { sanitizeContent, isValidPostContent } from '@/lib/sanitize';
-import { getMaxPostLength } from '@/lib/settings';
-import { getPollsByPostIds } from '@/lib/models/poll';
-import { stripInvisibleQuotedPosts, getViewerId } from '@/lib/privacy';
-import { checkRateLimit, rateLimitPresets } from '@/lib/rateLimit';
+import { getPollsByPostIds } from "@/lib/models/poll";
+import { getAllPosts, createPost, PostWithUser } from "@/lib/models/post";
+import { stripInvisibleQuotedPosts, getViewerId } from "@/lib/privacy";
+import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
+import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
+import { getMaxPostLength } from "@/lib/settings";
 import { parseDbDate, parseClientDateTime } from "@/lib/utils/date";
 
-type UserStatusData = { liked: Set<number>; bookmarked: Set<number>; retweeted: Set<number>; disliked: Set<number> };
+type UserStatusData = {
+  liked: Set<number>;
+  bookmarked: Set<number>;
+  retweeted: Set<number>;
+  disliked: Set<number>;
+};
 const userStatusCache = new Map<string, { data: UserStatusData; timestamp: number }>();
 const USER_STATUS_CACHE_TTL = 2 * 1000;
 
@@ -27,34 +33,40 @@ function mulberry32(seed: number): () => number {
 function calculateSimilarity(str1: string, str2: string): number {
   if (!str1 || !str2) return 0;
   if (str1 === str2) return 1;
-  
+
   const ngrams1 = new Set<string>();
   const ngrams2 = new Set<string>();
-  
+
   for (let i = 0; i < str1.length - 1; i++) {
     ngrams1.add(str1.slice(i, i + 2));
   }
   for (let i = 0; i < str2.length - 1; i++) {
     ngrams2.add(str2.slice(i, i + 2));
   }
-  
+
   if (ngrams1.size === 0 || ngrams2.size === 0) return 0;
-  
+
   let intersection = 0;
-  ngrams1.forEach(ng => {
+  ngrams1.forEach((ng) => {
     if (ngrams2.has(ng)) intersection++;
   });
-  
+
   const union = ngrams1.size + ngrams2.size - intersection;
   return union > 0 ? intersection / union : 0;
 }
 
-function quickScore(post: PostWithUser & { spam_score?: number }, now: number, seenIds: Set<number>, randomSeed: number): number {
+function quickScore(
+  post: PostWithUser & { spam_score?: number },
+  now: number,
+  seenIds: Set<number>,
+  randomSeed: number,
+): number {
   const ageHours = Math.max((now - parseDbDate(post.created_at).getTime()) / 3600000, 0.1);
-  const engagement = (post.likes_count || 0) + (post.comments_count || 0) * 2 + (post.retweets_count || 0);
+  const engagement =
+    (post.likes_count || 0) + (post.comments_count || 0) * 2 + (post.retweets_count || 0);
   const timeDecay = 1 / (1 + ageHours / 12);
-  const isMirror = post.username?.startsWith('x_');
-  const mirrorPenalty = isMirror ? 0.02 : (ageHours < 1 ? 3 : ageHours < 2 ? 2 : 1);
+  const isMirror = post.username?.startsWith("x_");
+  const mirrorPenalty = isMirror ? 0.02 : ageHours < 1 ? 3 : ageHours < 2 ? 2 : 1;
   const seenPenalty = seenIds.has(post.id) ? 0.3 : 1;
   const spamScore = post.spam_score || 0;
   const spamPenalty = spamScore >= 80 ? 0.01 : spamScore >= 50 ? 0.1 : spamScore >= 30 ? 0.5 : 1;
@@ -66,56 +78,59 @@ function quickScore(post: PostWithUser & { spam_score?: number }, now: number, s
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const filter = searchParams.get('filter');
-    const algorithm = searchParams.get('algorithm') || 'unified';
-    const parsedPage = parseInt(searchParams.get('page') || '1', 10);
+    const filter = searchParams.get("filter");
+    const algorithm = searchParams.get("algorithm") || "unified";
+    const parsedPage = parseInt(searchParams.get("page") || "1", 10);
     const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
-    const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '20') || 20, 1), 100);
+    const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "20") || 20, 1), 100);
     const viewerId = await getViewerId(request);
-    const hideMirror = searchParams.get('hideMirror') === 'true';
-    
+    const hideMirror = searchParams.get("hideMirror") === "true";
+
     const now = Date.now();
-    
+
     const db = await getDb();
-    
+
     const excludeUserIds: number[] = [];
     let followingUserIds: number[] | undefined;
-    
+
     if (viewerId) {
-      const relationsResult = db.exec(`
+      const relationsResult = db.exec(
+        `
         SELECT 'muted' as type, muted_user_id as user_id FROM user_mutes WHERE user_id = ?
         UNION ALL
         SELECT 'blocked' as type, blocked_user_id FROM user_blocks WHERE user_id = ?
         UNION ALL
         SELECT 'blocked_by' as type, user_id FROM user_blocks WHERE blocked_user_id = ?
-        ${filter === 'following' ? `UNION ALL SELECT 'following' as type, following_id FROM follows WHERE follower_id = ?` : ''}
-      `, filter === 'following' ? [viewerId, viewerId, viewerId, viewerId] : [viewerId, viewerId, viewerId]);
-      
+        ${filter === "following" ? `UNION ALL SELECT 'following' as type, following_id FROM follows WHERE follower_id = ?` : ""}
+      `,
+        filter === "following"
+          ? [viewerId, viewerId, viewerId, viewerId]
+          : [viewerId, viewerId, viewerId],
+      );
+
       if (relationsResult.length > 0) {
         const followingIds: number[] = [];
         relationsResult[0].values.forEach((row) => {
           const [type, userId] = row as [string, number];
-          if (type === 'following') {
+          if (type === "following") {
             followingIds.push(userId);
           } else {
             excludeUserIds.push(userId);
           }
         });
-        
-        if (filter === 'following') {
+
+        if (filter === "following") {
           followingUserIds = [...followingIds, viewerId];
         }
-      } else if (filter === 'following') {
+      } else if (filter === "following") {
         followingUserIds = [viewerId];
       }
     }
-    
-    const offset = algorithm === 'unified' ? 0 : (page - 1) * limit;
 
-    const fetchLimit = algorithm === 'unified'
-      ? Math.min(limit * page + 40, 400)
-      : limit;
-    
+    const offset = algorithm === "unified" ? 0 : (page - 1) * limit;
+
+    const fetchLimit = algorithm === "unified" ? Math.min(limit * page + 40, 400) : limit;
+
     let posts = await getAllPosts({
       limit: fetchLimit,
       offset,
@@ -125,34 +140,50 @@ export async function GET(request: NextRequest) {
     });
 
     {
-      const privResult = db.exec("SELECT id FROM users WHERE is_private = 1 AND id != COALESCE(?, -1)", [viewerId]);
+      const privResult = db.exec(
+        "SELECT id FROM users WHERE is_private = 1 AND id != COALESCE(?, -1)",
+        [viewerId],
+      );
       if (privResult.length > 0 && privResult[0].values.length > 0) {
         const privateIds = new Set<number>(privResult[0].values.map((v) => Number(v[0])));
         const followedIds = new Set<number>();
         if (viewerId) {
-          const folResult = db.exec("SELECT following_id FROM follows WHERE follower_id = ?", [viewerId]);
-          if (folResult.length > 0) folResult[0].values.forEach((v) => followedIds.add(Number(v[0])));
+          const folResult = db.exec("SELECT following_id FROM follows WHERE follower_id = ?", [
+            viewerId,
+          ]);
+          if (folResult.length > 0)
+            folResult[0].values.forEach((v) => followedIds.add(Number(v[0])));
         }
-        posts = posts.filter((p) => !privateIds.has(Number(p.user_id)) || followedIds.has(Number(p.user_id)));
+        posts = posts.filter(
+          (p) => !privateIds.has(Number(p.user_id)) || followedIds.has(Number(p.user_id)),
+        );
       }
     }
-    
-    const seenIdsParam = searchParams.get('seenIds');
-    const seenPostIds = seenIdsParam 
-      ? new Set(seenIdsParam.split(',').map(id => parseInt(id)).filter(id => !isNaN(id)))
+
+    const seenIdsParam = searchParams.get("seenIds");
+    const seenPostIds = seenIdsParam
+      ? new Set(
+          seenIdsParam
+            .split(",")
+            .map((id) => parseInt(id))
+            .filter((id) => !isNaN(id)),
+        )
       : new Set<number>();
-    
+
     let sortedPosts: PostWithUser[];
-    
-    if (algorithm === 'chronological') {
+
+    if (algorithm === "chronological") {
       sortedPosts = posts;
     } else {
       const daySeed = Math.floor(now / 86400000);
       const randomSeed = ((daySeed * 2654435761) ^ ((viewerId || 0) * 40503)) >>> 0;
       const rng = mulberry32(randomSeed);
-      const scored = posts.map(p => ({ post: p, score: quickScore(p, now, seenPostIds, randomSeed) }));
+      const scored = posts.map((p) => ({
+        post: p,
+        score: quickScore(p, now, seenPostIds, randomSeed),
+      }));
       scored.sort((a, b) => b.score - a.score);
-      
+
       const shuffleRange = Math.min(Math.max(15, Math.floor(scored.length * 0.5)), scored.length);
       const toShuffle = scored.slice(0, shuffleRange);
       for (let i = toShuffle.length - 1; i > 0; i--) {
@@ -160,30 +191,30 @@ export async function GET(request: NextRequest) {
         [toShuffle[i], toShuffle[j]] = [toShuffle[j], toShuffle[i]];
       }
       const shuffledScored = [...toShuffle, ...scored.slice(shuffleRange)];
-      
-      const pageStart = algorithm === 'unified' ? (page - 1) * limit : 0;
-      sortedPosts = shuffledScored.slice(pageStart, pageStart + limit).map(s => s.post);
+
+      const pageStart = algorithm === "unified" ? (page - 1) * limit : 0;
+      sortedPosts = shuffledScored.slice(pageStart, pageStart + limit).map((s) => s.post);
     }
-    
-    const postIds = sortedPosts.map(p => p.id);
-    
+
+    const postIds = sortedPosts.map((p) => p.id);
+
     const pollsMap = await getPollsByPostIds(postIds, viewerId ?? undefined);
-    
+
     if (viewerId && viewerId > 0) {
       let likedPostIds = new Set<number>();
       let bookmarkedPostIds = new Set<number>();
       let retweetedPostIds = new Set<number>();
       let dislikedPostIds = new Set<number>();
-      
+
       if (postIds.length > 0) {
-        const postIdsStr = postIds.join(',');
+        const postIdsStr = postIds.join(",");
         let idsHash = 0;
         for (let i = 0; i < postIdsStr.length; i++) {
           idsHash = (idsHash * 31 + postIdsStr.charCodeAt(i)) | 0;
         }
         const statusCacheKey = `${viewerId}-${postIds.length}-${idsHash >>> 0}`;
         const cachedStatus = userStatusCache.get(statusCacheKey);
-        
+
         if (userStatusCache.size > 500) userStatusCache.clear();
         if (cachedStatus && now - cachedStatus.timestamp < USER_STATUS_CACHE_TTL) {
           likedPostIds = cachedStatus.data.liked;
@@ -191,7 +222,8 @@ export async function GET(request: NextRequest) {
           retweetedPostIds = cachedStatus.data.retweeted;
           dislikedPostIds = cachedStatus.data.disliked;
         } else {
-          const statusResult = db.exec(`
+          const statusResult = db.exec(
+            `
             SELECT 
               'like' as type, post_id FROM likes WHERE user_id = ? AND post_id IN (${postIdsStr})
             UNION ALL
@@ -200,74 +232,84 @@ export async function GET(request: NextRequest) {
             SELECT 'retweet' as type, post_id FROM retweets WHERE user_id = ? AND post_id IN (${postIdsStr})
             UNION ALL
             SELECT 'dislike' as type, post_id FROM dislikes WHERE user_id = ? AND post_id IN (${postIdsStr})
-          `, [viewerId, viewerId, viewerId, viewerId]);
-          
+          `,
+            [viewerId, viewerId, viewerId, viewerId],
+          );
+
           if (statusResult.length > 0) {
             statusResult[0].values.forEach((row) => {
               const [type, postId] = row as [string, number];
-              if (type === 'like') likedPostIds.add(postId);
-              else if (type === 'bookmark') bookmarkedPostIds.add(postId);
-              else if (type === 'retweet') retweetedPostIds.add(postId);
-              else if (type === 'dislike') dislikedPostIds.add(postId);
+              if (type === "like") likedPostIds.add(postId);
+              else if (type === "bookmark") bookmarkedPostIds.add(postId);
+              else if (type === "retweet") retweetedPostIds.add(postId);
+              else if (type === "dislike") dislikedPostIds.add(postId);
             });
           }
-          
+
           userStatusCache.set(statusCacheKey, {
-            data: { liked: likedPostIds, bookmarked: bookmarkedPostIds, retweeted: retweetedPostIds, disliked: dislikedPostIds },
+            data: {
+              liked: likedPostIds,
+              bookmarked: bookmarkedPostIds,
+              retweeted: retweetedPostIds,
+              disliked: dislikedPostIds,
+            },
             timestamp: now,
           });
-          
+
           if (userStatusCache.size > 100) {
             const oldestKey = userStatusCache.keys().next().value;
             if (oldestKey) userStatusCache.delete(oldestKey);
           }
         }
       }
-      
-      const postsWithStatus = await stripInvisibleQuotedPosts(viewerId, sortedPosts.map(post => ({
-        ...post,
-        isLiked: likedPostIds.has(post.id),
-        isDisliked: dislikedPostIds.has(post.id),
-        isBookmarked: bookmarkedPostIds.has(post.id),
-        isRetweeted: retweetedPostIds.has(post.id),
-        poll: pollsMap.get(post.id) || null,
-      })));
+
+      const postsWithStatus = await stripInvisibleQuotedPosts(
+        viewerId,
+        sortedPosts.map((post) => ({
+          ...post,
+          isLiked: likedPostIds.has(post.id),
+          isDisliked: dislikedPostIds.has(post.id),
+          isBookmarked: bookmarkedPostIds.has(post.id),
+          isRetweeted: retweetedPostIds.has(post.id),
+          poll: pollsMap.get(post.id) || null,
+        })),
+      );
 
       await stripInvisibleQuotedPosts(viewerId, postsWithStatus);
-      
+
       return NextResponse.json(postsWithStatus, {
         headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate',
-          'Pragma': 'no-cache',
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+          Pragma: "no-cache",
         },
       });
     }
-    
-    const postsWithPolls = sortedPosts.map(post => ({
+
+    const postsWithPolls = sortedPosts.map((post) => ({
       ...post,
       poll: pollsMap.get(post.id) || null,
     }));
     await stripInvisibleQuotedPosts(viewerId, postsWithPolls);
-    
+
     return NextResponse.json(postsWithPolls, {
       headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        'Pragma': 'no-cache',
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
       },
     });
   } catch (error) {
-    console.error('Error fetching posts:', error);
-    return NextResponse.json({ error: 'Failed to fetch posts' }, { status: 500 });
+    console.error("Error fetching posts:", error);
+    return NextResponse.json({ error: "Failed to fetch posts" }, { status: 500 });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
     const { verifyAccessToken, requireCSRF } = await import("@/lib/middleware/auth");
-    
+
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
-    
+
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -275,7 +317,7 @@ export async function POST(request: NextRequest) {
 
     const body = await readJsonSafe(request);
     const { content, imageUrl, poll, quotePostId, scheduledAt, silentQuote } = body;
-    
+
     console.log("Creating post with imageUrl:", imageUrl);
 
     const userId = authUser.userId;
@@ -283,51 +325,64 @@ export async function POST(request: NextRequest) {
     const rateLimit = checkRateLimit(`post:${userId}`, rateLimitPresets.post);
     if (!rateLimit.allowed) {
       return NextResponse.json(
-        { error: '投稿が多すぎます。しばらく待ってから再試行してください。' },
-        { status: 429, headers: { 'X-RateLimit-Remaining': rateLimit.remaining.toString() } }
+        { error: "投稿が多すぎます。しばらく待ってから再試行してください。" },
+        { status: 429, headers: { "X-RateLimit-Remaining": rateLimit.remaining.toString() } },
       );
     }
 
-    if (quotePostId !== undefined && quotePostId !== null && (typeof quotePostId !== 'number' || !Number.isSafeInteger(quotePostId) || quotePostId <= 0)) {
-      return NextResponse.json({ error: 'Invalid quotePostId' }, { status: 400 });
+    if (
+      quotePostId !== undefined &&
+      quotePostId !== null &&
+      (typeof quotePostId !== "number" || !Number.isSafeInteger(quotePostId) || quotePostId <= 0)
+    ) {
+      return NextResponse.json({ error: "Invalid quotePostId" }, { status: 400 });
     }
 
-    const hasQuote = quotePostId && typeof quotePostId === 'number' && quotePostId > 0;
-    
-    if (!hasQuote && (!content || typeof content !== 'string')) {
-      return NextResponse.json({ error: 'Content is required' }, { status: 400 });
+    const hasQuote = quotePostId && typeof quotePostId === "number" && quotePostId > 0;
+
+    if (!hasQuote && (!content || typeof content !== "string")) {
+      return NextResponse.json({ error: "Content is required" }, { status: 400 });
     }
 
-    const { effectivePostLength, mediaLimit, pollOptionLimit } = await import('@/lib/models/shop');
+    const { effectivePostLength, mediaLimit, pollOptionLimit } = await import("@/lib/models/shop");
     const maxPostLength = effectivePostLength(await getDb(), userId, await getMaxPostLength());
-    const sanitizedContent = content ? sanitizeContent(content) : '';
+    const sanitizedContent = content ? sanitizeContent(content) : "";
     if (!hasQuote && !isValidPostContent(sanitizedContent, maxPostLength)) {
-      return NextResponse.json({ error: '本文は1〜' + maxPostLength + '文字である必要があります' }, { status: 400 });
+      return NextResponse.json(
+        { error: "本文は1〜" + maxPostLength + "文字である必要があります" },
+        { status: 400 },
+      );
     }
-    
+
     if (sanitizedContent && sanitizedContent.length > maxPostLength) {
-      return NextResponse.json({ error: '本文は' + maxPostLength + '文字以内で入力してください' }, { status: 400 });
+      return NextResponse.json(
+        { error: "本文は" + maxPostLength + "文字以内で入力してください" },
+        { status: 400 },
+      );
     }
 
     let spamScore = 0;
     if (sanitizedContent) {
-      const { checkSpam } = await import('@/lib/spam');
+      const { checkSpam } = await import("@/lib/spam");
       const spamResult = checkSpam(sanitizedContent);
       spamScore = spamResult.score;
-      
+
       if (spamResult.score >= 90) {
-        return NextResponse.json({ 
-          error: 'スパムと判定されました。投稿内容を見直してください。',
-          reasons: spamResult.reasons 
-        }, { status: 400 });
+        return NextResponse.json(
+          {
+            error: "スパムと判定されました。投稿内容を見直してください。",
+            reasons: spamResult.reasons,
+          },
+          { status: 400 },
+        );
       }
-      
+
       const db = await getDb();
       const recentPosts = db.exec(
         `SELECT content FROM posts WHERE user_id = ? AND datetime(created_at) > datetime('now', '-5 minutes') ORDER BY created_at DESC LIMIT 5`,
-        [userId]
+        [userId],
       );
-      
+
       if (recentPosts.length > 0 && recentPosts[0].values.length > 0) {
         for (const row of recentPosts[0].values) {
           const recentContent = row[0] as string;
@@ -344,110 +399,153 @@ export async function POST(request: NextRequest) {
     }
 
     let safeImageUrl: string | undefined;
-    if (imageUrl !== undefined && imageUrl !== null && imageUrl !== '') {
-      if (typeof imageUrl !== 'string') {
-        return NextResponse.json({ error: 'Invalid image URL' }, { status: 400 });
+    if (imageUrl !== undefined && imageUrl !== null && imageUrl !== "") {
+      if (typeof imageUrl !== "string") {
+        return NextResponse.json({ error: "Invalid image URL" }, { status: 400 });
       }
       const trimmedImageUrl = imageUrl.trim();
-      const mediaUrls = trimmedImageUrl.split(',').map((u) => u.trim()).filter(Boolean);
+      const mediaUrls = trimmedImageUrl
+        .split(",")
+        .map((u) => u.trim())
+        .filter(Boolean);
       const maxMedia = mediaLimit(await getDb(), userId);
       if (
         mediaUrls.length === 0 ||
         mediaUrls.length > maxMedia ||
-        mediaUrls.some((u) => !u.startsWith('/uploads/') && !u.startsWith('/api/uploads/')) ||
+        mediaUrls.some((u) => !u.startsWith("/uploads/") && !u.startsWith("/api/uploads/")) ||
         trimmedImageUrl.length > 4096 ||
-        trimmedImageUrl.includes('..') ||
-        trimmedImageUrl.includes('\\') ||
+        trimmedImageUrl.includes("..") ||
+        trimmedImageUrl.includes("\\") ||
         /[\u0000-\u001f\u007f]/.test(trimmedImageUrl)
       ) {
         return NextResponse.json({ error: `画像は最大${maxMedia}件までです` }, { status: 400 });
       }
-      safeImageUrl = mediaUrls.join(',');
+      safeImageUrl = mediaUrls.join(",");
     }
 
     let pollData: { options: string[]; duration: number } | undefined;
     if (poll) {
       if (!Array.isArray(poll.options)) {
-        return NextResponse.json({ error: '投票の選択肢が不正です' }, { status: 400 });
+        return NextResponse.json({ error: "投票の選択肢が不正です" }, { status: 400 });
       }
       const cleanedOptions = poll.options
-        .filter((opt: unknown): opt is string => typeof opt === 'string')
+        .filter((opt: unknown): opt is string => typeof opt === "string")
         .map((opt: string) => opt.trim().slice(0, 25))
         .filter((opt: string) => opt.length > 0);
       if (cleanedOptions.length < 2) {
-        return NextResponse.json({ error: '投票の選択肢は2つ以上必要です（空の選択肢は使用できません）' }, { status: 400 });
+        return NextResponse.json(
+          { error: "投票の選択肢は2つ以上必要です（空の選択肢は使用できません）" },
+          { status: 400 },
+        );
       }
       const maxPollOptions = pollOptionLimit(await getDb(), userId);
       if (cleanedOptions.length > maxPollOptions) {
-        return NextResponse.json({ error: `投票の選択肢は${maxPollOptions}つまでです` }, { status: 400 });
+        return NextResponse.json(
+          { error: `投票の選択肢は${maxPollOptions}つまでです` },
+          { status: 400 },
+        );
       }
       const lowered = cleanedOptions.map((opt: string) => opt.toLowerCase());
       if (new Set(lowered).size !== lowered.length) {
-        return NextResponse.json({ error: '投票の選択肢が重複しています' }, { status: 400 });
+        return NextResponse.json({ error: "投票の選択肢が重複しています" }, { status: 400 });
       }
-      const rawDuration = typeof poll.duration === 'number' && Number.isFinite(poll.duration) ? Math.floor(poll.duration) : 1440;
+      const rawDuration =
+        typeof poll.duration === "number" && Number.isFinite(poll.duration)
+          ? Math.floor(poll.duration)
+          : 1440;
       const duration = Math.min(Math.max(rawDuration, 5), 10080);
       pollData = { options: cleanedOptions, duration };
     }
 
     if (hasQuote) {
-      const { canViewUserContent } = await import('@/lib/privacy');
+      const { canViewUserContent } = await import("@/lib/privacy");
       const dbQuote = await getDb();
-      const q = dbQuote.exec('SELECT user_id, is_published FROM posts WHERE id = ?', [quotePostId as number]);
+      const q = dbQuote.exec("SELECT user_id, is_published FROM posts WHERE id = ?", [
+        quotePostId as number,
+      ]);
       const quoteOwner = q.length > 0 && q[0].values.length > 0 ? Number(q[0].values[0][0]) : null;
       const quotePublished = q.length > 0 && q[0].values.length > 0 ? q[0].values[0][1] : null;
       if (quoteOwner === null) {
-        return NextResponse.json({ error: '引用先の投稿が見つかりません' }, { status: 404 });
+        return NextResponse.json({ error: "引用先の投稿が見つかりません" }, { status: 404 });
       }
-      if (quotePublished !== null && quotePublished !== undefined && Number(quotePublished) === 0 && quoteOwner !== userId) {
-        return NextResponse.json({ error: '引用先の投稿が見つかりません' }, { status: 404 });
+      if (
+        quotePublished !== null &&
+        quotePublished !== undefined &&
+        Number(quotePublished) === 0 &&
+        quoteOwner !== userId
+      ) {
+        return NextResponse.json({ error: "引用先の投稿が見つかりません" }, { status: 404 });
       }
       if (!(await canViewUserContent(userId, quoteOwner))) {
-        return NextResponse.json({ error: '引用先の投稿を閲覧できないため引用できません' }, { status: 403 });
+        return NextResponse.json(
+          { error: "引用先の投稿を閲覧できないため引用できません" },
+          { status: 403 },
+        );
       }
     }
     const safeQuotePostId = hasQuote ? quotePostId : undefined;
 
     let safeScheduledAt: string | undefined;
-    if (scheduledAt !== undefined && scheduledAt !== null && scheduledAt !== '') {
-      const scheduledDate = typeof scheduledAt === 'string' ? parseClientDateTime(scheduledAt) : null;
+    if (scheduledAt !== undefined && scheduledAt !== null && scheduledAt !== "") {
+      const scheduledDate =
+        typeof scheduledAt === "string" ? parseClientDateTime(scheduledAt) : null;
       if (!scheduledDate) {
-        return NextResponse.json({ error: '予約日時が不正です' }, { status: 400 });
+        return NextResponse.json({ error: "予約日時が不正です" }, { status: 400 });
       }
       const now = new Date();
       const maxDate = new Date();
       maxDate.setFullYear(maxDate.getFullYear() + 3);
-      
+
       if (scheduledDate <= now) {
-        return NextResponse.json({ error: '予約日時は現在より後である必要があります' }, { status: 400 });
+        return NextResponse.json(
+          { error: "予約日時は現在より後である必要があります" },
+          { status: 400 },
+        );
       }
       if (scheduledDate > maxDate) {
-        return NextResponse.json({ error: '予約は最大3年先までです' }, { status: 400 });
+        return NextResponse.json({ error: "予約は最大3年先までです" }, { status: 400 });
       }
       safeScheduledAt = scheduledDate.toISOString();
     }
 
     let safeImageAlt: string | undefined;
-    if (body.imageAlt !== undefined && body.imageAlt !== null && body.imageAlt !== '') {
-      if (typeof body.imageAlt !== 'string') {
-        return NextResponse.json({ error: '画像の代替テキストが不正です' }, { status: 400 });
+    if (body.imageAlt !== undefined && body.imageAlt !== null && body.imageAlt !== "") {
+      if (typeof body.imageAlt !== "string") {
+        return NextResponse.json({ error: "画像の代替テキストが不正です" }, { status: 400 });
       }
       const trimmedAlt = body.imageAlt.trim();
-      if (trimmedAlt.length > 1000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(trimmedAlt)) {
-        return NextResponse.json({ error: '画像の代替テキストは1000文字以内で入力してください' }, { status: 400 });
+      if (
+        trimmedAlt.length > 1000 ||
+        /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(trimmedAlt)
+      ) {
+        return NextResponse.json(
+          { error: "画像の代替テキストは1000文字以内で入力してください" },
+          { status: 400 },
+        );
       }
       safeImageAlt = trimmedAlt.length > 0 ? trimmedAlt : undefined;
     }
-    
+
     const safeSilentQuote = silentQuote === true;
 
     const replySettingValues = ["everyone", "following", "mentioned"];
-    const requestedReplySetting = typeof body.replySetting === "string" ? body.replySetting : "everyone";
+    const requestedReplySetting =
+      typeof body.replySetting === "string" ? body.replySetting : "everyone";
     const safeReplySetting = replySettingValues.includes(requestedReplySetting)
       ? requestedReplySetting
       : "everyone";
 
-    const post = await createPost(userId, sanitizedContent, safeImageUrl, pollData, safeQuotePostId, safeScheduledAt, safeImageAlt, safeSilentQuote, spamScore);
+    const post = await createPost(
+      userId,
+      sanitizedContent,
+      safeImageUrl,
+      pollData,
+      safeQuotePostId,
+      safeScheduledAt,
+      safeImageAlt,
+      safeSilentQuote,
+      spamScore,
+    );
 
     if (safeReplySetting !== "everyone" && post?.id) {
       const dbReply = await getDb();
@@ -457,71 +555,117 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const { invalidateTrendsCache } = await import('@/lib/trendsCache');
+      const { invalidateTrendsCache } = await import("@/lib/trendsCache");
       invalidateTrendsCache();
     } catch {}
-    
+
     if (safeQuotePostId && !safeSilentQuote && !safeScheduledAt) {
       try {
         const db = await getDb();
-        const quotePostResult = db.exec('SELECT user_id FROM posts WHERE id = ?', [safeQuotePostId]);
+        const quotePostResult = db.exec("SELECT user_id FROM posts WHERE id = ?", [
+          safeQuotePostId,
+        ]);
         if (quotePostResult.length > 0 && quotePostResult[0].values.length > 0) {
           const quotePostUserId = quotePostResult[0].values[0][0] as number;
           if (quotePostUserId !== userId) {
-            const { createNotification } = await import('@/lib/models/notification');
-            await createNotification(quotePostUserId, userId, 'quote', post.id);
+            const { createNotification } = await import("@/lib/models/notification");
+            await createNotification(quotePostUserId, userId, "quote", post.id);
           }
         }
       } catch (e) {
-        console.error('Failed to create quote notification:', e);
+        console.error("Failed to create quote notification:", e);
       }
     }
-    
+
     const releasePostRewardLock = await acquireKeyedLock(rewardLockKey(userId));
     try {
-    if (!safeScheduledAt && spamScore < 30) {
-      try {
-        const { addCoins, getTodayRewardCount, hasReceivedReward } = await import('@/lib/models/wallet');
-        const { COIN_REWARDS, TRANSACTION_TYPES } = await import('@/lib/db/schema-economy');
-        
-        if ((await getTodayRewardCount(userId, TRANSACTION_TYPES.FIRST_POST_BONUS)) < 1) {
-          await addCoins(userId, COIN_REWARDS.FIRST_POST_OF_DAY, TRANSACTION_TYPES.FIRST_POST_BONUS, '1日最初の投稿ボーナス', undefined, post.id, { locked: true });
-        }
+      if (!safeScheduledAt && spamScore < 30) {
+        try {
+          const { addCoins, getTodayRewardCount, hasReceivedReward } =
+            await import("@/lib/models/wallet");
+          const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
 
-        const alreadyRewarded = await hasReceivedReward(userId, TRANSACTION_TYPES.POST_REWARD, undefined, post.id);
-        
-        if (!alreadyRewarded) {
-          const MAX_DAILY_POST_REWARDS = 5;
-          const todayPostRewards = await getTodayRewardCount(userId, TRANSACTION_TYPES.POST_REWARD);
-          
-          if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
-            await addCoins(userId, COIN_REWARDS.POST_CREATED, TRANSACTION_TYPES.POST_REWARD, '投稿作成報酬', undefined, post.id, { locked: true });
+          if ((await getTodayRewardCount(userId, TRANSACTION_TYPES.FIRST_POST_BONUS)) < 1) {
+            await addCoins(
+              userId,
+              COIN_REWARDS.FIRST_POST_OF_DAY,
+              TRANSACTION_TYPES.FIRST_POST_BONUS,
+              "1日最初の投稿ボーナス",
+              undefined,
+              post.id,
+              { locked: true },
+            );
           }
-        }
-        
-        if (pollData) {
-          const alreadyPollRewarded = await hasReceivedReward(userId, TRANSACTION_TYPES.POLL_CREATED_REWARD, undefined, post.id);
-          if (!alreadyPollRewarded) {
-            const MAX_DAILY_POLL_REWARDS = 3;
-            const todayPollRewards = await getTodayRewardCount(userId, TRANSACTION_TYPES.POLL_CREATED_REWARD);
-            if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
-              await addCoins(userId, COIN_REWARDS.POLL_CREATED, TRANSACTION_TYPES.POLL_CREATED_REWARD, '投票作成報酬', undefined, post.id, { locked: true });
+
+          const alreadyRewarded = await hasReceivedReward(
+            userId,
+            TRANSACTION_TYPES.POST_REWARD,
+            undefined,
+            post.id,
+          );
+
+          if (!alreadyRewarded) {
+            const MAX_DAILY_POST_REWARDS = 5;
+            const todayPostRewards = await getTodayRewardCount(
+              userId,
+              TRANSACTION_TYPES.POST_REWARD,
+            );
+
+            if (todayPostRewards < MAX_DAILY_POST_REWARDS) {
+              await addCoins(
+                userId,
+                COIN_REWARDS.POST_CREATED,
+                TRANSACTION_TYPES.POST_REWARD,
+                "投稿作成報酬",
+                undefined,
+                post.id,
+                { locked: true },
+              );
             }
           }
+
+          if (pollData) {
+            const alreadyPollRewarded = await hasReceivedReward(
+              userId,
+              TRANSACTION_TYPES.POLL_CREATED_REWARD,
+              undefined,
+              post.id,
+            );
+            if (!alreadyPollRewarded) {
+              const MAX_DAILY_POLL_REWARDS = 3;
+              const todayPollRewards = await getTodayRewardCount(
+                userId,
+                TRANSACTION_TYPES.POLL_CREATED_REWARD,
+              );
+              if (todayPollRewards < MAX_DAILY_POLL_REWARDS) {
+                await addCoins(
+                  userId,
+                  COIN_REWARDS.POLL_CREATED,
+                  TRANSACTION_TYPES.POLL_CREATED_REWARD,
+                  "投票作成報酬",
+                  undefined,
+                  post.id,
+                  { locked: true },
+                );
+              }
+            }
+          }
+        } catch (e) {
+          console.error("Failed to add post reward:", e);
         }
-      } catch (e) {
-        console.error('Failed to add post reward:', e);
       }
-    }
     } finally {
       releasePostRewardLock();
     }
-    
+
     return NextResponse.json(post, { status: 201 });
   } catch (error) {
-    console.error('Error creating post:', error);
-    return NextResponse.json({ 
-      error: 'Failed to create post'
-    }, { status: 500 });
+    console.error("Error creating post:", error);
+    return NextResponse.json(
+      {
+        error: "Failed to create post",
+      },
+      { status: 500 },
+    );
   }
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getNews } from "@/lib/news";
+
 import { clampLimit, clampOffset } from "@/lib/aiAuth";
+import { getNews } from "@/lib/news";
 
 export async function GET(request: NextRequest) {
   const sp = new URL(request.url).searchParams;

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+
 import { getDb } from "@/lib/db";
 
 export async function getViewerId(request: NextRequest): Promise<number | null> {
@@ -50,12 +51,15 @@ export async function isFollowingUser(followerId: number, followingId: number): 
   const db = await getDb();
   const result = db.exec(
     "SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ? LIMIT 1",
-    [followerId, followingId]
+    [followerId, followingId],
   );
   return result.length > 0 && result[0].values.length > 0;
 }
 
-export async function canViewUserContent(viewerId: number | null, ownerId: number): Promise<boolean> {
+export async function canViewUserContent(
+  viewerId: number | null,
+  ownerId: number,
+): Promise<boolean> {
   if (viewerId && viewerId === ownerId) return true;
   if (await isSuspendedUser(ownerId)) return false;
   if (await isBlockedBetween(viewerId, ownerId)) return false;
@@ -69,7 +73,7 @@ export async function isBlockedBetween(a: number | null, b: number): Promise<boo
   const db = await getDb();
   const result = db.exec(
     "SELECT 1 FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1",
-    [a, b, b, a]
+    [a, b, b, a],
   );
   return result.length > 0 && result[0].values.length > 0;
 }
@@ -86,18 +90,32 @@ export async function canInteractWithPost(viewerId: number, postId: number): Pro
   return canViewUserContent(viewerId, ownerId);
 }
 
-export async function stripInvisibleQuotedPosts<T extends object>(viewerId: number | null, posts: T[]): Promise<T[]> {
+export async function stripInvisibleQuotedPosts<T extends object>(
+  viewerId: number | null,
+  posts: T[],
+): Promise<T[]> {
   const db = await getDb();
   for (const post of posts as Array<Record<string, unknown>>) {
     const quoted = post.quoted_post as Record<string, unknown> | null | undefined;
     if (!quoted || typeof quoted.id !== "number") continue;
-    const ownerRow = db.exec("SELECT user_id, is_published FROM posts WHERE id = ?", [quoted.id as number]);
-    const ownerId = ownerRow.length > 0 && ownerRow[0].values.length > 0
-      ? Number(ownerRow[0].values[0][0])
-      : null;
-    if (ownerId === null) { post.quoted_post = null; continue; }
+    const ownerRow = db.exec("SELECT user_id, is_published FROM posts WHERE id = ?", [
+      quoted.id as number,
+    ]);
+    const ownerId =
+      ownerRow.length > 0 && ownerRow[0].values.length > 0
+        ? Number(ownerRow[0].values[0][0])
+        : null;
+    if (ownerId === null) {
+      post.quoted_post = null;
+      continue;
+    }
     const quotedPublished = ownerRow[0].values[0][1];
-    if (quotedPublished !== null && quotedPublished !== undefined && Number(quotedPublished) === 0 && viewerId !== ownerId) {
+    if (
+      quotedPublished !== null &&
+      quotedPublished !== undefined &&
+      Number(quotedPublished) === 0 &&
+      viewerId !== ownerId
+    ) {
       post.quoted_post = null;
       continue;
     }
@@ -110,7 +128,7 @@ export async function stripInvisibleQuotedPosts<T extends object>(viewerId: numb
 
 export async function getPostVisibilityForViewer(
   viewerId: number | null,
-  postId: number
+  postId: number,
 ): Promise<{ exists: boolean; visible: boolean; ownerId: number | null }> {
   const db = await getDb();
   const result = db.exec("SELECT user_id, is_published FROM posts WHERE id = ?", [postId]);
@@ -119,7 +137,12 @@ export async function getPostVisibilityForViewer(
   }
   const ownerId = Number(result[0].values[0][0]);
   const isPublished = result[0].values[0][1];
-  if (isPublished !== null && isPublished !== undefined && Number(isPublished) === 0 && viewerId !== ownerId) {
+  if (
+    isPublished !== null &&
+    isPublished !== undefined &&
+    Number(isPublished) === 0 &&
+    viewerId !== ownerId
+  ) {
     return { exists: true, visible: false, ownerId };
   }
   const visible = await canViewUserContent(viewerId, ownerId);
@@ -128,14 +151,16 @@ export async function getPostVisibilityForViewer(
 
 export async function getPostVisibility(
   request: NextRequest,
-  postId: number
+  postId: number,
 ): Promise<{ exists: boolean; visible: boolean; ownerId: number | null }> {
   const viewerId = await getViewerId(request);
   return getPostVisibilityForViewer(viewerId, postId);
 }
 
-
-export async function canInteractWithComment(viewerId: number, commentId: number): Promise<boolean> {
+export async function canInteractWithComment(
+  viewerId: number,
+  commentId: number,
+): Promise<boolean> {
   const db = await getDb();
   const result = db.exec("SELECT post_id, user_id FROM comments WHERE id = ? LIMIT 1", [commentId]);
   if (result.length === 0 || result[0].values.length === 0) return false;
@@ -150,7 +175,7 @@ export async function getBlockRelatedUserIds(viewerId: number): Promise<number[]
   const db = await getDb();
   const result = db.exec(
     "SELECT CASE WHEN user_id = ? THEN blocked_user_id ELSE user_id END AS other_id FROM user_blocks WHERE user_id = ? OR blocked_user_id = ?",
-    [viewerId, viewerId, viewerId]
+    [viewerId, viewerId, viewerId],
   );
   if (result.length === 0 || result[0].values.length === 0) return [];
   return result[0].values
@@ -187,7 +212,9 @@ export async function dmBlockReason(senderId: number, recipientId: number): Prom
   if (await isSuspendedUser(recipientId)) return "このユーザーにはDMできません";
   if (await isBlockedBetween(senderId, recipientId)) return "ブロック関係のためDMできません";
   const db = await getDb();
-  const r = db.exec("SELECT COALESCE(dm_setting,'everyone') FROM users WHERE id = ?", [recipientId]);
+  const r = db.exec("SELECT COALESCE(dm_setting,'everyone') FROM users WHERE id = ?", [
+    recipientId,
+  ]);
   const setting = r.length && r[0].values.length ? String(r[0].values[0][0]) : "everyone";
   if (setting === "none") return "相手はDMを受け付けていません";
   if (setting === "following" && !(await isFollowingUser(recipientId, senderId))) {

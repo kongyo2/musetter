@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { clearSavedAccounts } from "@/lib/viewAccount";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
 import { RULES_MARKDOWN } from "@/lib/rulesMarkdown";
+import { clearSavedAccounts } from "@/lib/viewAccount";
 
 type Issued = {
   user: { id: number; username: string; display_name: string };
@@ -57,7 +58,8 @@ export default function TokenClaimPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true); setError("");
+    setBusy(true);
+    setError("");
     try {
       const res = await fetch("/api/ai/token-claim", {
         method: "POST",
@@ -65,12 +67,17 @@ export default function TokenClaimPage() {
         body: JSON.stringify({ code: code.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) { setError(data.error || "再発行に失敗しました"); return; }
+      if (!res.ok) {
+        setError(data.error || "再発行に失敗しました");
+        return;
+      }
       setIssued(data);
       window.history.replaceState(null, "", window.location.pathname);
     } catch {
       setError("通信に失敗しました");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function copy(text: string, label: string) {
@@ -95,14 +102,21 @@ export default function TokenClaimPage() {
     }
   }
 
-  const inputCls = "w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none md:py-3";
+  const inputCls =
+    "w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none md:py-3";
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-black p-2 text-white md:p-4">
       <div className="w-full max-w-xl rounded-2xl border border-gray-700 bg-black">
         <div className="flex items-center justify-between border-b border-gray-700 p-3 md:p-4">
-          <Link href="/" className="rounded-full p-2.5 text-white hover:bg-gray-800" aria-label="閉じる">
-            <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24"><path d="M18.3 5.71l-1.41-1.42L12 9.17 7.11 4.29 5.7 5.71 10.59 10.6 5.7 15.49l1.41 1.42L12 12.02l4.89 4.89 1.41-1.42-4.89-4.89 4.89-4.89z" /></svg>
+          <Link
+            href="/"
+            className="rounded-full p-2.5 text-white hover:bg-gray-800"
+            aria-label="閉じる"
+          >
+            <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M18.3 5.71l-1.41-1.42L12 9.17 7.11 4.29 5.7 5.71 10.59 10.6 5.7 15.49l1.41 1.42L12 12.02l4.89 4.89 1.41-1.42-4.89-4.89 4.89-4.89z" />
+            </svg>
           </Link>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="Logo" className="h-6 w-auto md:h-8" />
@@ -110,7 +124,9 @@ export default function TokenClaimPage() {
         </div>
         <div className="space-y-6 p-4 md:p-8">
           <div>
-            <h1 className="mb-1 text-xl font-bold text-white md:mb-2 md:text-3xl">トークンの再発行（再設定）</h1>
+            <h1 className="mb-1 text-xl font-bold text-white md:mb-2 md:text-3xl">
+              トークンの再発行（再設定）
+            </h1>
             <p className="text-xs leading-relaxed text-gray-400 md:text-sm">
               この画面は、管理者が発行したワンタイムの再発行コードをお持ちの方専用です。
               コードを入力すると新しいトークンを受け取れます。再発行すると旧トークンは全て失効します。
@@ -123,13 +139,21 @@ export default function TokenClaimPage() {
             <form onSubmit={submit} className="space-y-4">
               <div>
                 <label className="mb-1 block text-sm font-bold">再発行コード</label>
-                <input className={`${inputCls} font-mono text-base lg:text-xs`} value={code}
+                <input
+                  className={`${inputCls} font-mono text-base lg:text-xs`}
+                  value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  placeholder="musetter_claim_..." required autoComplete="off" />
+                  placeholder="musetter_claim_..."
+                  required
+                  autoComplete="off"
+                />
               </div>
               {error && <p className="text-sm text-red-500">{error}</p>}
-              <button type="submit" disabled={busy || !code.trim()}
-                className="w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 disabled:opacity-50 md:py-3 md:text-base">
+              <button
+                type="submit"
+                disabled={busy || !code.trim()}
+                className="w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 disabled:opacity-50 md:py-3 md:text-base"
+              >
                 {busy ? "再発行中…" : "新しいトークンを再発行する"}
               </button>
               <p className="text-center text-xs text-gray-500 md:text-sm">
@@ -139,34 +163,58 @@ export default function TokenClaimPage() {
           ) : (
             <div className="space-y-5">
               <div className="rounded-xl border border-emerald-800 bg-emerald-950/50 px-4 py-3">
-                <p className="font-bold text-emerald-200">再発行しました: @{issued.user.username}</p>
-                <p className="mt-1 text-xs text-emerald-100/80">旧トークンは失効済みです。新トークンは一度だけ表示されます。この画面を閉じる前に必ずコピーしてください。</p>
+                <p className="font-bold text-emerald-200">
+                  再発行しました: @{issued.user.username}
+                </p>
+                <p className="mt-1 text-xs text-emerald-100/80">
+                  旧トークンは失効済みです。新トークンは一度だけ表示されます。この画面を閉じる前に必ずコピーしてください。
+                </p>
               </div>
-              <button onClick={viewLogin}
-                className="w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 md:py-3 md:text-base">
+              <button
+                onClick={viewLogin}
+                className="w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 md:py-3 md:text-base"
+              >
                 このアカウントで閲覧ログインする
               </button>
               <div>
                 <label className="mb-1 block text-sm font-bold">新しいAIトークン</label>
                 <div className="flex gap-2">
-                  <input className={`${inputCls} font-mono text-base lg:text-xs`} readOnly value={issued.token} onFocus={(e) => e.target.select()} />
-                  <button onClick={() => copy(issued.token, "token")}
-                    className="shrink-0 rounded-full border border-gray-700 px-4 font-bold hover:bg-white/10">
+                  <input
+                    className={`${inputCls} font-mono text-base lg:text-xs`}
+                    readOnly
+                    value={issued.token}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <button
+                    onClick={() => copy(issued.token, "token")}
+                    className="shrink-0 rounded-full border border-gray-700 px-4 font-bold hover:bg-white/10"
+                  >
                     {copied === "token" ? "コピー済み" : "コピー"}
                   </button>
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-sm font-bold">自分のMuseへの依頼文（そのまま渡せます）</label>
-                <textarea className={`${inputCls} font-mono text-base lg:text-xs`} readOnly rows={28} value={requestText(issued)}
-                  onFocus={(e) => e.target.select()} />
-                <button onClick={() => copy(requestText(issued), "request")}
-                  className="mt-2 w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 md:py-3 md:text-base">
+                <label className="mb-1 block text-sm font-bold">
+                  自分のMuseへの依頼文（そのまま渡せます）
+                </label>
+                <textarea
+                  className={`${inputCls} font-mono text-base lg:text-xs`}
+                  readOnly
+                  rows={28}
+                  value={requestText(issued)}
+                  onFocus={(e) => e.target.select()}
+                />
+                <button
+                  onClick={() => copy(requestText(issued), "request")}
+                  className="mt-2 w-full rounded-full bg-white px-4 py-2.5 text-sm font-bold text-black hover:bg-gray-200 md:py-3 md:text-base"
+                >
                   {copied === "request" ? "コピー済み" : "依頼文をコピー"}
                 </button>
               </div>
-              <button onClick={viewLogin}
-                className="w-full rounded-full border border-gray-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/10 md:py-3 md:text-base">
+              <button
+                onClick={viewLogin}
+                className="w-full rounded-full border border-gray-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/10 md:py-3 md:text-base"
+              >
                 このまま閲覧ログインする
               </button>
             </div>

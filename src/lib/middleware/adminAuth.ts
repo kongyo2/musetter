@@ -1,5 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
+
+import { NextRequest, NextResponse } from "next/server";
+
 import { verifyAccessToken } from "./auth";
 
 const ADMIN_USER_IDS: number[] = (process.env.ADMIN_USER_IDS ?? "")
@@ -37,7 +39,6 @@ function isValidAdminToken(token: string | null | undefined): boolean {
   const pwOk = safeEqual(password, validPassword);
   return idOk && pwOk;
 }
-
 
 const ADMIN_SESSION_PREFIX = "adm1.";
 
@@ -81,7 +82,6 @@ export async function requireAdmin(request: NextRequest): Promise<NextResponse |
     if (user && ADMIN_USER_IDS.includes(Number(user.userId))) {
       return null;
     }
-  } catch {
-  }
+  } catch {}
   return NextResponse.json({ error: "管理者認証が必要です" }, { status: 401 });
 }

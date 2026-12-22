@@ -1,11 +1,11 @@
-import ja, { type MessageKey } from "./ja";
+import de from "./de";
 import en from "./en";
-import zh from "./zh";
-import ko from "./ko";
 import es from "./es";
 import fr from "./fr";
-import de from "./de";
+import ja, { type MessageKey } from "./ja";
+import ko from "./ko";
 import pt from "./pt";
+import zh from "./zh";
 
 export type { MessageKey };
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { copyToClipboard } from "@/lib/clipboard";
 import { useAuth } from "@/lib/context/AuthContext";
 import { validatePasswordRequirements } from "@/lib/passwordStrength";
-import { copyToClipboard } from "@/lib/clipboard";
 
 interface AuthModalProps {
   isLogin: boolean;
@@ -62,24 +63,38 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
         const response = await fetch("/api/auth/signin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier, email: identifier, password, totpCode: twoFactorCode || undefined }),
+          body: JSON.stringify({
+            identifier,
+            email: identifier,
+            password,
+            totpCode: twoFactorCode || undefined,
+          }),
         });
 
-        const result = await response.json().catch(() => ({ error: "サーバーからの応答が不正です" }));
+        const result = await response
+          .json()
+          .catch(() => ({ error: "サーバーからの応答が不正です" }));
 
         if (!response.ok || result.error) {
           if (result.requires2FA) {
             setNeeds2FA(true);
             setError(result.error || "2段階認証コードを入力してください");
           } else {
-          const errorMsg = (result.error || "ログインに失敗しました").toLowerCase();
-          if (errorMsg.includes("email not confirmed") || errorMsg.includes("email_not_confirmed")) {
-            setError("メールアドレスが確認されていません。登録時に送信された確認メールをご確認ください。");
-          } else if (errorMsg.includes("invalid") || errorMsg.includes("credentials")) {
-            setError("アカウント番号・ユーザー名のいずれか、またはパスフレーズが正しくありません");
-          } else {
-            setError(`ログインに失敗しました: ${result.error}`);
-          }
+            const errorMsg = (result.error || "ログインに失敗しました").toLowerCase();
+            if (
+              errorMsg.includes("email not confirmed") ||
+              errorMsg.includes("email_not_confirmed")
+            ) {
+              setError(
+                "メールアドレスが確認されていません。登録時に送信された確認メールをご確認ください。",
+              );
+            } else if (errorMsg.includes("invalid") || errorMsg.includes("credentials")) {
+              setError(
+                "アカウント番号・ユーザー名のいずれか、またはパスフレーズが正しくありません",
+              );
+            } else {
+              setError(`ログインに失敗しました: ${result.error}`);
+            }
           }
         } else if (result.data?.user) {
           const { user, accessToken } = result.data;
@@ -117,7 +132,9 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           sessionStorage.removeItem("inviteCode");
         }
 
-        const result = await response.json().catch(() => ({ error: "サーバーからの応答が不正です" }));
+        const result = await response
+          .json()
+          .catch(() => ({ error: "サーバーからの応答が不正です" }));
 
         if (!response.ok || result.error) {
           if (result.error?.includes("already registered")) {
@@ -196,9 +213,18 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
 
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-2 md:p-4">
-      <div ref={scrollRef} className="bg-black border border-gray-700 rounded-2xl w-full max-w-xl max-h-[95vh] overflow-y-auto relative" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={scrollRef}
+        className="bg-black border border-gray-700 rounded-2xl w-full max-w-xl max-h-[95vh] overflow-y-auto relative"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between p-3 md:p-4 border-b border-gray-700 sticky top-0 bg-black z-10">
-          <button type="button" onClick={handleClose} className="text-white hover:bg-gray-800 rounded-full p-2.5" aria-label="閉じる">
+          <button
+            type="button"
+            onClick={handleClose}
+            className="text-white hover:bg-gray-800 rounded-full p-2.5"
+            aria-label="閉じる"
+          >
             <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
             </svg>
@@ -280,12 +306,29 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
 }
 
 function LoginForm({
-  username, setUsername, password, setPassword, error, success, isLoading, onSubmit, onToggleMode,
-  onLoginKeyFile, loginKeyBusy, loginKeyError, needs2FA, twoFactorCode, setTwoFactorCode,
+  username,
+  setUsername,
+  password,
+  setPassword,
+  error,
+  success,
+  isLoading,
+  onSubmit,
+  onToggleMode,
+  onLoginKeyFile,
+  loginKeyBusy,
+  loginKeyError,
+  needs2FA,
+  twoFactorCode,
+  setTwoFactorCode,
 }: {
-  username: string; setUsername: (v: string) => void;
-  password: string; setPassword: (v: string) => void;
-  error: string; success: string; isLoading: boolean;
+  username: string;
+  setUsername: (v: string) => void;
+  password: string;
+  setPassword: (v: string) => void;
+  error: string;
+  success: string;
+  isLoading: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onToggleMode: () => void;
   onLoginKeyFile: (file: File) => void;
@@ -309,7 +352,8 @@ function LoginForm({
             required
           />
           <p className="text-gray-500 text-xs mt-1.5">
-            アカウント番号は登録時に発行された <span className="font-mono">XXXX-XXXX-XXXX</span> の12桁です。@ユーザー名でもログインできます。
+            アカウント番号は登録時に発行された <span className="font-mono">XXXX-XXXX-XXXX</span>{" "}
+            の12桁です。@ユーザー名でもログインできます。
           </p>
         </div>
         <input
@@ -339,7 +383,11 @@ function LoginForm({
         )}
         {error && <p className="text-red-500 text-sm">{error}</p>}
         {success && <p className="text-green-500 text-sm">{success}</p>}
-        <button type="submit" disabled={isLoading} className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:opacity-50">
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:opacity-50"
+        >
           {isLoading ? "処理中..." : "ログイン"}
         </button>
         <p className="text-center text-xs md:text-sm text-gray-400">
@@ -353,7 +401,10 @@ function LoginForm({
         </div>
 
         <label
-          className={"block w-full rounded-full border border-primary/70 bg-primary/5 px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white text-center " + (loginKeyBusy ? "opacity-50" : "cursor-pointer hover:bg-primary/15")}
+          className={
+            "block w-full rounded-full border border-primary/70 bg-primary/5 px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-white text-center " +
+            (loginKeyBusy ? "opacity-50" : "cursor-pointer hover:bg-primary/15")
+          }
         >
           {loginKeyBusy ? "確認中..." : "ログインキーファイルでログイン"}
           <input
@@ -369,42 +420,80 @@ function LoginForm({
           />
         </label>
         <p className="text-gray-500 text-xs text-center leading-relaxed">
-          登録時に保存した <span className="font-mono">musetter-login-key-….txt</span> を選ぶだけでログインできます。パスフレーズの入力は不要です。
+          登録時に保存した <span className="font-mono">musetter-login-key-….txt</span>{" "}
+          を選ぶだけでログインできます。パスフレーズの入力は不要です。
           <br />
-          以前の控え（<span className="font-mono">musetter-account-….txt</span>）でもログインできます。その場合は新しいログインキーが自動で保存されます。
+          以前の控え（<span className="font-mono">musetter-account-….txt</span>
+          ）でもログインできます。その場合は新しいログインキーが自動で保存されます。
         </p>
         {loginKeyError && <p className="text-red-500 text-sm">{loginKeyError}</p>}
       </form>
       <p className="text-gray-500 text-sm text-center mt-4 md:mt-8">
         アカウントをお持ちでない場合は
-        <button type="button" onClick={onToggleMode} className="text-blue-400 hover:underline ml-1">登録</button>
+        <button type="button" onClick={onToggleMode} className="text-blue-400 hover:underline ml-1">
+          登録
+        </button>
       </p>
     </>
   );
 }
 
 function SignupForm({
-  displayName, setDisplayName, handle, setHandle,
-  autoPassphrase, setAutoPassphrase,
-  password, setPassword, confirmPassword, setConfirmPassword,
-  error, success, isLoading, onSubmit,
+  displayName,
+  setDisplayName,
+  handle,
+  setHandle,
+  autoPassphrase,
+  setAutoPassphrase,
+  password,
+  setPassword,
+  confirmPassword,
+  setConfirmPassword,
+  error,
+  success,
+  isLoading,
+  onSubmit,
 }: {
-  displayName: string; setDisplayName: (v: string) => void;
-  handle: string; setHandle: (v: string) => void;
-  autoPassphrase: boolean; setAutoPassphrase: (v: boolean) => void;
-  password: string; setPassword: (v: string) => void;
-  confirmPassword: string; setConfirmPassword: (v: string) => void;
-  error: string; success: string; isLoading: boolean;
+  displayName: string;
+  setDisplayName: (v: string) => void;
+  handle: string;
+  setHandle: (v: string) => void;
+  autoPassphrase: boolean;
+  setAutoPassphrase: (v: boolean) => void;
+  password: string;
+  setPassword: (v: string) => void;
+  confirmPassword: string;
+  setConfirmPassword: (v: string) => void;
+  error: string;
+  success: string;
+  isLoading: boolean;
   onSubmit: (e: React.FormEvent) => void;
 }) {
   return (
     <form onSubmit={onSubmit} className="space-y-3 md:space-y-5">
-      <input type="text" placeholder="名前" value={displayName} onChange={(e) => setDisplayName(e.target.value)}
-        className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none" required />
+      <input
+        type="text"
+        placeholder="名前"
+        value={displayName}
+        onChange={(e) => setDisplayName(e.target.value)}
+        className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none"
+        required
+      />
       <div className="flex items-center rounded border border-gray-700 bg-transparent focus-within:border-primary">
         <span className="pl-4 text-gray-500">@</span>
-        <input type="text" placeholder="username" value={handle} onChange={(e) => setHandle(e.target.value)}
-          className="flex-1 bg-transparent px-2 py-2.5 md:py-3 text-white placeholder:text-gray-500 outline-none" required pattern="[a-zA-Z0-9_]{1,20}" minLength={1} maxLength={20} title="ユーザー名は1〜20文字の英数字とアンダースコアのみ" autoComplete="username" />
+        <input
+          type="text"
+          placeholder="username"
+          value={handle}
+          onChange={(e) => setHandle(e.target.value)}
+          className="flex-1 bg-transparent px-2 py-2.5 md:py-3 text-white placeholder:text-gray-500 outline-none"
+          required
+          pattern="[a-zA-Z0-9_]{1,20}"
+          minLength={1}
+          maxLength={20}
+          title="ユーザー名は1〜20文字の英数字とアンダースコアのみ"
+          autoComplete="username"
+        />
       </div>
       <div>
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="パスフレーズの決め方">
@@ -432,18 +521,41 @@ function SignupForm({
         ) : (
           <div className="mt-2 space-y-3">
             <div>
-              <input type="password" placeholder="パスフレーズ" value={password} onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none" required minLength={8} autoComplete="new-password" />
-              <p className="text-gray-500 text-xs mt-1.5">8文字以上で、大文字・小文字・数字・記号（!@#$% など）をすべて含めてください。「123」「abc」のような連続や、同じ文字の3回以上の繰り返しは使えません。このパスフレーズは復旧できないため、必ず控えてください。</p>
+              <input
+                type="password"
+                placeholder="パスフレーズ"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none"
+                required
+                minLength={8}
+                autoComplete="new-password"
+              />
+              <p className="text-gray-500 text-xs mt-1.5">
+                8文字以上で、大文字・小文字・数字・記号（!@#$%
+                など）をすべて含めてください。「123」「abc」のような連続や、同じ文字の3回以上の繰り返しは使えません。このパスフレーズは復旧できないため、必ず控えてください。
+              </p>
             </div>
-            <input type="password" placeholder="パスフレーズ（確認）" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none" required minLength={8} autoComplete="new-password" />
+            <input
+              type="password"
+              placeholder="パスフレーズ（確認）"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full rounded border border-gray-700 bg-transparent px-4 py-2.5 md:py-3 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none"
+              required
+              minLength={8}
+              autoComplete="new-password"
+            />
           </div>
         )}
       </div>
       {error && <p className="text-red-500 text-sm">{error}</p>}
       {success && <p className="text-green-500 text-sm">{success}</p>}
-      <button type="submit" disabled={isLoading} className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:opacity-50">
+      <button
+        type="submit"
+        disabled={isLoading}
+        className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:opacity-50"
+      >
         {isLoading ? "処理中..." : "アカウントを作成"}
       </button>
     </form>
@@ -451,7 +563,12 @@ function SignupForm({
 }
 
 function AccountNumberPanel({
-  accountNumber, passphrase, loginKey, handle, autoLoggedIn, onDone,
+  accountNumber,
+  passphrase,
+  loginKey,
+  handle,
+  autoLoggedIn,
+  onDone,
 }: {
   accountNumber: string;
   passphrase: string;
@@ -530,19 +647,24 @@ function AccountNumberPanel({
       <div>
         <h3 className="text-xl md:text-2xl font-bold text-white mb-2">アカウントを発行しました</h3>
         <p className="text-gray-400 text-sm">
-          パスフレーズは<span className="font-bold text-white">この画面でしか表示されません</span>。閉じる前に必ず控えてください。
+          パスフレーズは<span className="font-bold text-white">この画面でしか表示されません</span>
+          。閉じる前に必ず控えてください。
         </p>
       </div>
 
       <div className="rounded-xl border border-gray-700 bg-gray-900 p-4 md:p-6 text-center">
         <p className="text-gray-500 text-xs mb-1">アカウント番号（ログインID）</p>
-        <p className="font-mono text-2xl md:text-3xl tracking-[0.2em] text-white select-all break-all">{accountNumber}</p>
+        <p className="font-mono text-2xl md:text-3xl tracking-[0.2em] text-white select-all break-all">
+          {accountNumber}
+        </p>
       </div>
 
       {passphrase && (
         <div className="rounded-xl border border-primary/60 bg-primary/5 p-4 md:p-6 text-center">
           <p className="text-gray-400 text-xs mb-1">パスフレーズ</p>
-          <p className="font-mono text-xl md:text-2xl tracking-[0.15em] text-white select-all break-all">{passphrase}</p>
+          <p className="font-mono text-xl md:text-2xl tracking-[0.15em] text-white select-all break-all">
+            {passphrase}
+          </p>
           <button
             type="button"
             onClick={() => copyText(passText.replace(/^パスフレーズ: /, ""), "pass")}
@@ -556,7 +678,9 @@ function AccountNumberPanel({
       {loginKey && (
         <div className="rounded-xl border border-gray-700 bg-gray-900 p-4 md:p-6 text-center">
           <p className="text-gray-500 text-xs mb-1">ログインキー（ファイルでログイン）</p>
-          <p className="font-mono text-sm md:text-base break-all text-white select-all">{loginKey}</p>
+          <p className="font-mono text-sm md:text-base break-all text-white select-all">
+            {loginKey}
+          </p>
           <button
             type="button"
             onClick={downloadLoginKey}
@@ -576,7 +700,11 @@ function AccountNumberPanel({
           onClick={() => copyText(allText, "all")}
           className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200"
         >
-          {copied === "all" ? "コピーしました" : passphrase ? "番号とパスフレーズをまとめてコピー" : "アカウント番号をコピー"}
+          {copied === "all"
+            ? "コピーしました"
+            : passphrase
+              ? "番号とパスフレーズをまとめてコピー"
+              : "アカウント番号をコピー"}
         </button>
         <button
           type="button"
@@ -589,7 +717,8 @@ function AccountNumberPanel({
 
       <div className="rounded-lg border border-amber-700/60 bg-amber-900/20 p-3 md:p-4">
         <p className="text-amber-300 text-xs md:text-sm leading-relaxed">
-          パスフレーズを忘れると<span className="font-bold">復旧できません</span>。@ユーザー名でもログインできますが、パスフレーズは必要です。メールアドレスはあとから設定画面で追加できます。
+          パスフレーズを忘れると<span className="font-bold">復旧できません</span>
+          。@ユーザー名でもログインできますが、パスフレーズは必要です。メールアドレスはあとから設定画面で追加できます。
         </p>
       </div>
 

@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb, saveDb } from "@/lib/db";
-import { requireSelf } from "@/lib/middleware/selfAuth";
 import { requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { parseStrictId } from "@/lib/queryParams";
+import { requireSelf } from "@/lib/middleware/selfAuth";
 import { canViewUserContent } from "@/lib/privacy";
+import { parseStrictId } from "@/lib/queryParams";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
@@ -19,7 +17,10 @@ export async function POST(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
     const { userId } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -39,23 +40,23 @@ export async function POST(
     if (Number(listRow[2]) === 1 && Number(listRow[1]) !== Number(userId)) {
       return NextResponse.json({ error: "リストが見つかりません" }, { status: 404 });
     }
-    if (Number(listRow[1]) !== Number(userId) && !(await canViewUserContent(Number(userId), Number(listRow[1])))) {
+    if (
+      Number(listRow[1]) !== Number(userId) &&
+      !(await canViewUserContent(Number(userId), Number(listRow[1])))
+    ) {
       return NextResponse.json({ error: "リストが見つかりません" }, { status: 404 });
     }
 
-    const existing = db.exec(
-      "SELECT id FROM list_followers WHERE list_id = ? AND user_id = ?",
-      [listId, userId]
-    );
+    const existing = db.exec("SELECT id FROM list_followers WHERE list_id = ? AND user_id = ?", [
+      listId,
+      userId,
+    ]);
 
     if (existing.length > 0 && existing[0].values.length > 0) {
       return NextResponse.json({ success: true, following: true });
     }
 
-    db.run(
-      "INSERT INTO list_followers (list_id, user_id) VALUES (?, ?)",
-      [listId, userId]
-    );
+    db.run("INSERT INTO list_followers (list_id, user_id) VALUES (?, ?)", [listId, userId]);
 
     await saveDb();
 
@@ -68,7 +69,7 @@ export async function POST(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const csrfError = requireCSRF(request);
@@ -79,7 +80,10 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
     const { userId } = await readJsonSafe(request);
-    { const deny = await requireSelf(request, userId); if (deny) return deny; }
+    {
+      const deny = await requireSelf(request, userId);
+      if (deny) return deny;
+    }
 
     if (!userId) {
       return NextResponse.json({ error: "userId is required" }, { status: 400 });
@@ -95,10 +99,7 @@ export async function DELETE(
     if (listCheck.length === 0 || listCheck[0].values.length === 0) {
       return NextResponse.json({ error: "リストが見つかりません" }, { status: 404 });
     }
-    db.run(
-      "DELETE FROM list_followers WHERE list_id = ? AND user_id = ?",
-      [listId, userId]
-    );
+    db.run("DELETE FROM list_followers WHERE list_id = ? AND user_id = ?", [listId, userId]);
 
     await saveDb();
 

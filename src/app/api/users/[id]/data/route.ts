@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
-import { parseStrictId } from "@/lib/queryParams";
 import { getPostVisibilityForViewer } from "@/lib/privacy";
+import { parseStrictId } from "@/lib/queryParams";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -21,14 +19,17 @@ export async function GET(
     }
 
     if (authUser.userId !== userId) {
-      return NextResponse.json({ error: "他のユーザーのデータはダウンロードできません" }, { status: 403 });
+      return NextResponse.json(
+        { error: "他のユーザーのデータはダウンロードできません" },
+        { status: 403 },
+      );
     }
 
     const db = await getDb();
 
     const userResult = db.exec(
       "SELECT id, username, display_name, bio, location, website, created_at FROM users WHERE id = ?",
-      [userId]
+      [userId],
     );
 
     if (userResult.length === 0 || userResult[0].values.length === 0) {
@@ -48,22 +49,23 @@ export async function GET(
 
     const postsResult = db.exec(
       "SELECT id, content, image_url, created_at FROM posts WHERE user_id = ? ORDER BY created_at DESC",
-      [userId]
+      [userId],
     );
-    const posts = postsResult.length > 0
-      ? postsResult[0].values.map((row) => ({
-          id: row[0],
-          content: row[1],
-          image_url: row[2],
-          created_at: row[3],
-        }))
-      : [];
+    const posts =
+      postsResult.length > 0
+        ? postsResult[0].values.map((row) => ({
+            id: row[0],
+            content: row[1],
+            image_url: row[2],
+            created_at: row[3],
+          }))
+        : [];
 
     const likesResult = db.exec(
       `SELECT p.id, p.content, l.created_at 
        FROM likes l JOIN posts p ON l.post_id = p.id 
        WHERE l.user_id = ? ORDER BY l.created_at DESC`,
-      [userId]
+      [userId],
     );
     const likes: Record<string, unknown>[] = [];
     if (likesResult.length > 0) {
@@ -80,7 +82,7 @@ export async function GET(
       `SELECT p.id, p.content, b.created_at 
        FROM bookmarks b JOIN posts p ON b.post_id = p.id 
        WHERE b.user_id = ? ORDER BY b.created_at DESC`,
-      [userId]
+      [userId],
     );
     const bookmarks: Record<string, unknown>[] = [];
     if (bookmarksResult.length > 0) {
@@ -97,29 +99,31 @@ export async function GET(
       `SELECT u.username, u.display_name, f.created_at 
        FROM follows f JOIN users u ON f.following_id = u.id 
        WHERE f.follower_id = ?`,
-      [userId]
+      [userId],
     );
-    const following = followingResult.length > 0
-      ? followingResult[0].values.map((row) => ({
-          username: row[0],
-          display_name: row[1],
-          followed_at: row[2],
-        }))
-      : [];
+    const following =
+      followingResult.length > 0
+        ? followingResult[0].values.map((row) => ({
+            username: row[0],
+            display_name: row[1],
+            followed_at: row[2],
+          }))
+        : [];
 
     const followersResult = db.exec(
       `SELECT u.username, u.display_name, f.created_at 
        FROM follows f JOIN users u ON f.follower_id = u.id 
        WHERE f.following_id = ?`,
-      [userId]
+      [userId],
     );
-    const followers = followersResult.length > 0
-      ? followersResult[0].values.map((row) => ({
-          username: row[0],
-          display_name: row[1],
-          followed_at: row[2],
-        }))
-      : [];
+    const followers =
+      followersResult.length > 0
+        ? followersResult[0].values.map((row) => ({
+            username: row[0],
+            display_name: row[1],
+            followed_at: row[2],
+          }))
+        : [];
 
     const messagesResult = db.exec(
       `SELECT m.id, m.content, m.created_at, GROUP_CONCAT(DISTINCT u.username) as recipients
@@ -129,15 +133,16 @@ export async function GET(
        WHERE m.sender_id = ? AND cp.user_id != ?
        GROUP BY m.id
        ORDER BY m.created_at DESC`,
-      [userId, userId]
+      [userId, userId],
     );
-    const messages = messagesResult.length > 0
-      ? messagesResult[0].values.map((row) => ({
-          content: row[1],
-          sent_at: row[2],
-          recipients: row[3],
-        }))
-      : [];
+    const messages =
+      messagesResult.length > 0
+        ? messagesResult[0].values.map((row) => ({
+            content: row[1],
+            sent_at: row[2],
+            recipients: row[3],
+          }))
+        : [];
 
     return NextResponse.json({
       exported_at: new Date().toISOString(),

@@ -1,8 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
+import { useRouter } from "next/navigation";
+
 import { parseDbDate } from "@/lib/utils/date";
 
 interface QuotedPost {

@@ -2,7 +2,7 @@ import { SignJWT, jwtVerify, JWTPayload } from "jose";
 
 function getJWTSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET;
-  
+
   if (process.env.NODE_ENV === "production") {
     if (!secret || secret.length < 32) {
       throw new Error("JWT_SECRET must be set in production environment (min 32 characters)");
@@ -11,11 +11,11 @@ function getJWTSecret(): Uint8Array {
       throw new Error("JWT_SECRET must be changed from default value in production");
     }
   }
-  
+
   if (!secret || secret === "your-super-secret-jwt-key-change-in-production") {
     console.warn("⚠️ WARNING: Using default JWT secret. Set JWT_SECRET environment variable!");
   }
-  
+
   return new TextEncoder().encode(secret || "dev-only-secret-key-not-for-production-use");
 }
 
@@ -31,8 +31,17 @@ export interface TokenPayload extends JWTPayload {
   sid?: number;
 }
 
-export async function generateAccessToken(userId: number, username: string, sessionId?: number): Promise<string> {
-  return new SignJWT({ userId, username, type: "access", ...(sessionId === undefined ? {} : { sid: sessionId }) })
+export async function generateAccessToken(
+  userId: number,
+  username: string,
+  sessionId?: number,
+): Promise<string> {
+  return new SignJWT({
+    userId,
+    username,
+    type: "access",
+    ...(sessionId === undefined ? {} : { sid: sessionId }),
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(ACCESS_TOKEN_EXPIRY)
@@ -55,7 +64,6 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
     return null;
   }
 }
-
 
 export function generateCSRFToken(): string {
   const array = new Uint8Array(32);
