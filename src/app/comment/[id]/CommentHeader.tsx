@@ -20,7 +20,6 @@ export function CommentHeader({ comment, showConnector = false }: CommentHeaderP
   const router = useRouter();
   const [copied, setCopied] = useState(false);
 
-  // この返信への固定リンクをコピーする（「その他」メニューの実動作）
   const handleCopyLink = async () => {
     const ok = await copyToClipboard(window.location.href);
     if (ok) {

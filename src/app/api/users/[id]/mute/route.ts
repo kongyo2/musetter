@@ -4,13 +4,11 @@ import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { parseStrictId } from "@/lib/queryParams";
 
-// ミュート状態を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ muted: false });
@@ -23,7 +21,6 @@ export async function GET(
     }
     const currentUserId = request.nextUrl.searchParams.get("userId");
 
-    // 認証済みユーザーと一致するか確認
     if (!currentUserId || parseInt(currentUserId) !== authUser.userId) {
       return NextResponse.json({ muted: false });
     }
@@ -43,17 +40,14 @@ export async function GET(
   }
 }
 
-// ミュートする
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -66,7 +60,6 @@ export async function POST(
     }
     const { userId } = await readJsonSafe(request);
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
@@ -84,7 +77,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // 既にミュート済みか確認
     const existing = db.exec(
       "SELECT id FROM user_mutes WHERE user_id = ? AND muted_user_id = ?",
       [userId, targetUserId]
@@ -98,7 +90,6 @@ export async function POST(
       return NextResponse.json({ success: true, muted: true });
     }
 
-    // ミュート
     db.run(
       "INSERT INTO user_mutes (user_id, muted_user_id) VALUES (?, ?)",
       [userId, targetUserId]
@@ -113,17 +104,14 @@ export async function POST(
   }
 }
 
-// ミュート解除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -136,7 +124,6 @@ export async function DELETE(
     }
     const { userId } = await readJsonSafe(request);
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }

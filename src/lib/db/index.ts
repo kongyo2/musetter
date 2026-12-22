@@ -37,8 +37,6 @@ export async function getDb(): Promise<SqlJsDatabase> {
   if (fs.existsSync(dbPath)) {
     const buffer = fs.readFileSync(dbPath);
     currentDb = new SQL.Database(buffer);
-    // 管理画面の復元はインメモリDBと差し替えられないため予約方式にしている。
-    // 起動時にファイルを読んだ直後、初期化前に予約先バックアップで置き換える。
     const pendingRestore = getPendingRestoreFileName();
     if (pendingRestore) {
       const restorePath = path.join(process.cwd(), 'data', 'backups', pendingRestore);
@@ -70,8 +68,6 @@ export async function getDb(): Promise<SqlJsDatabase> {
 function saveDatabase(database: SqlJsDatabase) {
   const data = database.export();
   const buffer = Buffer.from(data);
-  // 直接上書きすると書き込み途中のクラッシュやディスク枯渇で app.db が壊れる。
-  // 同一ディレクトリの一時ファイルへ書いて fsync してから rename で差し替える（原子的更新）。
   const tmpPath = `${dbPath}.tmp-${process.pid}`;
   let fd: number | null = null;
   try {
@@ -100,7 +96,6 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   createAuditTables(database);
   createListTables(database);
   createMessageTables(database);
-  // 参加者ごとの既読位置を追加する（既存DBはALTER、初回はバックフィル）
   const participantColumns = database.exec("PRAGMA table_info(conversation_participants)");
   const hasLastReadColumn = participantColumns.length > 0
     && participantColumns[0].values.some((row) => String(row[1]) === "last_read_message_id");
@@ -117,7 +112,6 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   createHandleMarketTables(database);
   createProfileViewsTable(database);
   createAiTables(database);
-  // setlog別機能は削除済み（2026-12-18）。残っていたテーブルも落とす。
   const setlogTables = database.exec(
     "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('setlog_entries','setlog_invites','setlog_members','setlog_rooms')"
   );
@@ -127,7 +121,6 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
     }
     migrated = true;
   }
-  // アップロード実ファイルの台帳（ユーザー別の保存量クォータ計算に使う）
   database.run(
     "CREATE TABLE IF NOT EXISTS upload_files (" +
       "path TEXT PRIMARY KEY, " +
@@ -137,7 +130,6 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
   );
   createIndexes(database);
 
-  // 旧バージョンが平文で保存したリセット/復旧トークンを起動時にハッシュへ移行する
   const legacyTokenRows = database.exec(
     "SELECT id, reset_token FROM users WHERE reset_token IS NOT NULL AND reset_token NOT LIKE 'sha256:%'"
   );
@@ -151,7 +143,6 @@ function initializeDatabase(database: SqlJsDatabase): boolean {
     }
   }
 
-  // 旧バージョンが平文で保存したメール確認トークンもハッシュへ移行し、期限を付与する
   const legacyVerifyRows = database.exec(
     "SELECT id, verification_token FROM users WHERE verification_token IS NOT NULL AND verification_token NOT LIKE 'sha256:%'"
   );
@@ -188,11 +179,6 @@ export async function saveDb() {
   }
 }
 
-/**
- * 閲覧数・既読などの高頻度かつ非クリティカルな更新を、
- * 最大 5 秒に 1 回の全 DB 書き込みへまとめる。
- * 返る Promise は実際の保存完了後に解決する。
- */
 export function saveDbSoon(): Promise<void> {
   if (!db) return Promise.resolve();
   return new Promise((resolve) => {

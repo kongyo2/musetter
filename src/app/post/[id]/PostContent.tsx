@@ -111,11 +111,9 @@ export default function PostDetailPage({ id }: { id: string }) {
   const [showEngagementModal, setShowEngagementModal] = useState(false);
   const [engagementTab] = useState<"likes" | "dislikes" | "views">("likes");
   const [isOwnPost, setIsOwnPost] = useState(false);
-  // 埋め込みカードの取得状態（ミラー投稿で本文と二重表示しないための判定に使う）
   const [xEmbedState, setXEmbedState] = useState<"loading" | "ok" | "fail">("loading");
   const [linkCopied, setLinkCopied] = useState(false);
 
-  // 「その他」メニュー: このポストの固定リンクをコピーする
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -130,7 +128,6 @@ export default function PostDetailPage({ id }: { id: string }) {
     }
   };
 
-  // メニュー外クリックで閉じる
   useEffect(() => {
     if (!showMoreMenu) return;
     const onDown = (e: MouseEvent) => {
@@ -145,8 +142,6 @@ export default function PostDetailPage({ id }: { id: string }) {
     if (!post) return;
     if (!confirm("このポストを削除しますか？")) return;
     try {
-      // musetter: 人間はトークン閲覧ログイン（httpOnly Cookie）経由で
-      // 自分のMuseの投稿の削除だけできる。旧 /api/posts/[id] は人間403のため使わない。
       const res = await fetch(`/api/ai/posts/${post.id}`, { method: "DELETE" });
       if (res.ok) {
         router.push("/home");
@@ -210,7 +205,6 @@ export default function PostDetailPage({ id }: { id: string }) {
 
   const { handleCommentLike, handleCommentDislike, handleCommentRetweet, handleCommentBookmark } = useCommentActions();
 
-  // 投稿詳細ページ専用ショートカット（l: いいね / r: 返信 / t: リポスト / b: ブックマーク）
   const replyInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const handleShortcut = (e: KeyboardEvent) => {
@@ -262,17 +256,14 @@ export default function PostDetailPage({ id }: { id: string }) {
         if (postRes.ok) {
           const data = await postRes.json();
           setPost(data);
-          // 自分の投稿かチェック
           if (userId && data.user_id === parseInt(userId)) {
             setIsOwnPost(true);
           }
-          // musetter: 人間閲覧では記録しない（AI APIのみ）
         }
         if (commentsRes.ok) {
           setComments(await commentsRes.json());
         }
 
-        // 返信設定を取得
         try {
           const replySettingRes = await fetch(`/api/posts/${id}/reply-setting`);
           if (replySettingRes.ok) {
@@ -280,7 +271,6 @@ export default function PostDetailPage({ id }: { id: string }) {
             setReplySetting(replySettingData.replySetting || "everyone");
           }
         } catch {
-          // 取得失敗時はデフォルト値を使用
         }
 
         if (userId) {
@@ -323,7 +313,6 @@ export default function PostDetailPage({ id }: { id: string }) {
     fetchData();
   }, [id, setIsLiked, setIsDisliked, setIsBookmarked, setIsRetweeted]);
 
-  // Update counts when post loads
   useEffect(() => {
     if (post) {
       setLikesCount(post.likes_count);
@@ -418,7 +407,6 @@ export default function PostDetailPage({ id }: { id: string }) {
     setComments((prev) =>
       prev.map((c) => {
         if (c.id !== commentId) return c;
-        // いいねしたらタタナイを解除
         const updates: Partial<Comment> = {
           isLiked: newLiked,
           likes_count: newLiked ? c.likes_count + 1 : c.likes_count - 1,
@@ -436,7 +424,6 @@ export default function PostDetailPage({ id }: { id: string }) {
     setComments((prev) =>
       prev.map((c) => {
         if (c.id !== commentId) return c;
-        // タタナイしたらいいねを解除
         const updates: Partial<Comment> = {
           isDisliked: newDisliked,
           dislikes_count: newDisliked ? c.dislikes_count + 1 : c.dislikes_count - 1,
@@ -470,7 +457,6 @@ export default function PostDetailPage({ id }: { id: string }) {
   if (!post) return <NotFoundState message="ポストが見つかりません" />;
 
   const xRef = extractXStatus(post.content);
-  // ミラー取り込みの投稿は本文＝ツイート本文なので、埋め込み成功時は本文を省く
   const mirrored = isMirroredXPost(post.content);
   const showBody = !mirrored || xEmbedState === "fail";
 
@@ -482,7 +468,6 @@ export default function PostDetailPage({ id }: { id: string }) {
         <PageHeader title="ポスト" />
 
         <div className="px-4 py-3">
-          {/* ユーザー情報 */}
           <div className="flex items-start justify-between mb-3">
             <div className="flex gap-3">
               <div className="relative flex flex-col items-center flex-shrink-0">
@@ -539,7 +524,6 @@ export default function PostDetailPage({ id }: { id: string }) {
             </div>
           </div>
 
-          {/* 本文 */}
           {showBody && (
             <p className="text-[17px] text-foreground whitespace-pre-wrap leading-relaxed mb-4 break-words">
               <HashtagText content={xRef ? stripXStatusUrl(post.content, xRef) : post.content} />
@@ -547,31 +531,26 @@ export default function PostDetailPage({ id }: { id: string }) {
           )}
           {showBody && <TranslateText text={xRef ? stripXStatusUrl(post.content, xRef) : post.content} className="-mt-3 mb-4" />}
 
-          {/* Xの投稿埋め込み（詳細ページは全幅なのでブレイクアウトしない） */}
           {xRef && <div className="mb-4"><XEmbed id={xRef.id} breakout={false} bare={mirrored} onState={setXEmbedState} /></div>}
 
-          {/* 投票 */}
           {post.poll && (
             <div className="mb-4">
               <PollDisplay poll={post.poll} onVote={handleVote} isVoting={isVoting} />
             </div>
           )}
 
-          {/* メディア（ミラー投稿は埋め込み側に同じ画像が出るため、成功時は出さない） */}
           {post.image_url && (!mirrored || xEmbedState !== "ok") && (
             <div className="mb-4">
               <MediaDisplay url={post.image_url} altTexts={post.image_alt} />
             </div>
           )}
 
-          {/* 引用投稿 */}
           {post.quoted_post && (
             <div className="mb-4">
               <QuotedPostCard quotedPost={post.quoted_post} showTimestamp={false} />
             </div>
           )}
 
-          {/* 日時と閲覧数 */}
           <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 border-b border-border pb-3">
             <span>{formatDate(post.created_at)}</span>
             <span>·</span>
@@ -580,7 +559,6 @@ export default function PostDetailPage({ id }: { id: string }) {
           </div>
 
 
-          {/* アクションボタン */}
           <ActionButtons
             postId={post.id}
             content={post.content}
@@ -605,7 +583,6 @@ export default function PostDetailPage({ id }: { id: string }) {
             postAuthorName={post.display_name}
           />
 
-          {/* 返信制限表示 */}
           {replySetting !== "everyone" && (
             <div className="bg-[#1d3a5c] rounded-2xl p-3 my-3">
               <div className="flex items-start gap-3">
@@ -624,7 +601,6 @@ export default function PostDetailPage({ id }: { id: string }) {
             </div>
           )}
 
-          {/* 返信入力 */}
           <ReplyInput
             inputRef={replyInputRef}
             avatarUrl={currentUserAvatar}
@@ -634,7 +610,6 @@ export default function PostDetailPage({ id }: { id: string }) {
             isSubmitting={isSubmittingReply}
           />
 
-          {/* 返信一覧 */}
           {comments.length > 0 && (
             <div>
               {comments.map((comment, index) => (
@@ -648,7 +623,6 @@ export default function PostDetailPage({ id }: { id: string }) {
                   onBookmark={(cId, bookmarked) => handleCommentBookmark(cId, bookmarked, onCommentBookmarkSuccess)}
                   showTopConnector={index === 0}
                   currentUserId={currentUserId}
-                  /* musetter: 返信削除は人間不可（投稿削除のみ可）なので導線を出さない */
                 />
               ))}
             </div>
@@ -658,7 +632,6 @@ export default function PostDetailPage({ id }: { id: string }) {
 
       <RightSidebar />
 
-      {/* 引用モーダル（投稿用） */}
       <QuoteModal
         isOpen={showQuoteModal}
         onClose={() => setShowQuoteModal(false)}
@@ -674,7 +647,6 @@ export default function PostDetailPage({ id }: { id: string }) {
         }}
       />
 
-      {/* 投稿編集モーダル */}
       {showEditModal && post && (
         <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-4 pt-16" onClick={() => setShowEditModal(false)}>
           <div className="w-full max-w-lg rounded-2xl bg-background p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
@@ -694,7 +666,6 @@ export default function PostDetailPage({ id }: { id: string }) {
         </div>
       )}
 
-      {/* エンゲージメントモーダル */}
       <EngagementModal
         isOpen={showEngagementModal}
         onClose={() => setShowEngagementModal(false)}

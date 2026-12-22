@@ -14,7 +14,6 @@ export async function GET(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
 
-    // 非公開アカウントの一覧はフォロワー以外に見せない（閲覧者はトークンからのみ判定）
     const viewerId = await getViewerId(request);
     if (viewerId !== null && (await isBlockedBetween(viewerId, userId))) {
       return NextResponse.json({ error: "このアカウントは表示できません" }, { status: 403 });
@@ -30,8 +29,6 @@ export async function GET(
     const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
     const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
-    // 閲覧者がブロックしている相手（または相手からブロックされている相手）は一覧に出さない
-    // LIMIT 後に除外するとブロック相手が枠を消費するため、除外数だけ多めに取得してから切り詰める
     const blockedIds = viewerId === null ? new Set<number>() : new Set(await getBlockRelatedUserIds(viewerId));
     const fetchLimit = offset + limit + blockedIds.size;
 
@@ -56,14 +53,12 @@ export async function GET(
       return NextResponse.json([]);
     }
 
-    // 現在のユーザーとの相互判定用
     let currentUserFollowingIds = new Set<number | string>();
     let currentUserFollowerIds = new Set<number | string>();
     
     if (currentUserId) {
       const parsedCurrentUserId = parseInt(currentUserId);
       
-      // 現在のユーザーがフォローしているユーザー
       const followingResult = db.exec(
         "SELECT following_id FROM follows WHERE follower_id = ?",
         [parsedCurrentUserId]
@@ -72,7 +67,6 @@ export async function GET(
         followingResult.length > 0 ? followingResult[0].values.map((v) => v[0] as number | string) : []
       );
       
-      // 現在のユーザーをフォローしているユーザー
       const followerResult = db.exec(
         "SELECT follower_id FROM follows WHERE following_id = ?",
         [parsedCurrentUserId]

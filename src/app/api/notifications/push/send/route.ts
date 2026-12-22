@@ -5,7 +5,6 @@ import webpush from "web-push";
 import { requireAdmin } from "@/lib/middleware/adminAuth";
 import { isAllowedPushEndpoint } from "@/lib/pushEndpoint";
 
-// VAPID キーの設定
 const VAPID_PUBLIC_KEY =
   process.env.VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "";
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || "";
@@ -23,7 +22,6 @@ interface PushPayload {
   actions?: Array<{ action: string; title: string }>;
 }
 
-/** 通知クリック先を同一オリジンのパスに限定する（外部URLへの誘導を防ぐ） */
 function safeNotificationUrl(value: unknown): string {
   const candidate = typeof value === "string" ? value.trim() : "";
   if (!candidate.startsWith("/") || candidate.startsWith("//")) return "/notifications";
@@ -37,13 +35,10 @@ function safeNotificationUrl(value: unknown): string {
   }
 }
 
-// プッシュ通知を送信（内部API）
 export async function POST(request: NextRequest) {
   const __deny = await requireAdmin(request);
   if (__deny) return __deny;
   try {
-    // 内部APIキーの検証（INTERNAL_API_KEY が設定されている場合のみ必須。
-    // 未設定時に無条件401となって内部APIが恒久停止するのを避ける。管理者トークンは別途 requireAdmin で検証済み）
     const internalApiKey = process.env.INTERNAL_API_KEY;
     const authHeader = request.headers.get("x-internal-api-key");
     if (internalApiKey && authHeader !== internalApiKey) {
@@ -69,7 +64,6 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
-    // ユーザーの購読情報を取得
     const subscriptionsResult = db.exec(
       "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
       [userId]
@@ -109,7 +103,6 @@ export async function POST(request: NextRequest) {
         sentCount++;
       } catch (error: unknown) {
         console.error("Push notification error:", error);
-        // 410 Gone または 404 の場合は購読を削除
         if (error && typeof error === "object" && "statusCode" in error) {
           const statusCode = (error as { statusCode: number }).statusCode;
           if (statusCode === 410 || statusCode === 404) {
@@ -119,7 +112,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 無効な購読を削除
     if (failedEndpoints.length > 0) {
       for (const endpoint of failedEndpoints) {
         db.run("DELETE FROM push_subscriptions WHERE endpoint = ?", [endpoint]);

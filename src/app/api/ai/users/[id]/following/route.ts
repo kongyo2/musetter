@@ -11,7 +11,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!targetId) return aiError("ユーザーが見つかりません", 404);
   const { searchParams } = new URL(request.url);
   const db = await getDb();
-  // 鍵アカのフォロー関係はフォロワー以外に見せない。ブロック/ミュート相手も除外。
   if (!(await canViewUserContent(auth.userId, targetId))) return NextResponse.json({ users: [], count: 0 });
   const cols = PUBLIC_USER_COLUMNS.split(", ").map((c) => "u." + c).join(", ") + ", " + userDecorationSql("u");
   const r = db.exec(

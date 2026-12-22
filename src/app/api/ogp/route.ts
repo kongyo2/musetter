@@ -3,9 +3,8 @@ import { assertPublicHttpUrl, fetchPublicHtml } from "@/lib/urlSafety";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/middleware/auth";
 
-// OGPキャッシュ（メモリ内、1時間有効）
 const ogpCache = new Map<string, { data: OGPData; timestamp: number }>();
-const OGP_CACHE_TTL = 60 * 60 * 1000; // 1時間
+const OGP_CACHE_TTL = 60 * 60 * 1000;
 const MAX_HTML_BYTES = 512 * 1024;
 
 interface OGPData {
@@ -17,7 +16,6 @@ interface OGPData {
   favicon: string | null;
 }
 
-// OGPメタデータを取得
 export async function GET(request: NextRequest) {
   try {
     const url = request.nextUrl.searchParams.get("url");
@@ -38,20 +36,17 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
-    // URL検証（SSRF対策: 私有IP・内部ホスト・80/443以外のポートを拒否）
     const safety = await assertPublicHttpUrl(url);
     if (!safety.ok) {
       return NextResponse.json({ error: safety.reason }, { status: 400 });
     }
     const parsedUrl = safety.url;
 
-    // キャッシュチェック
     const cached = ogpCache.get(url);
     if (cached && Date.now() - cached.timestamp < OGP_CACHE_TTL) {
       return NextResponse.json(cached.data);
     }
 
-    // HTMLを取得
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
 
@@ -68,7 +63,6 @@ export async function GET(request: NextRequest) {
           signal: controller.signal,
         });
       } catch (fetchError) {
-        // フェッチ失敗時は空のOGPデータを返す（エラーではなく）
         return NextResponse.json({
           url,
           title: null,
@@ -80,7 +74,6 @@ export async function GET(request: NextRequest) {
       }
 
       if (!response.ok) {
-        // 取得失敗時は空のOGPデータを返す（502ではなく）
         return NextResponse.json({
           url,
           title: null,
@@ -108,11 +101,9 @@ export async function GET(request: NextRequest) {
       clearTimeout(timeout);
     }
 
-    // HTMLの最初の部分だけ取得（パフォーマンス向上）
     const headMatch = html.match(/<head[^>]*>([\s\S]*?)<\/head>/i);
     const headContent = headMatch ? headMatch[1] : html.slice(0, 50000);
 
-    // OGPメタデータを抽出
     const ogpData: OGPData = {
       url,
       title: extractMeta(headContent, "og:title") || extractTitle(headContent),
@@ -122,15 +113,12 @@ export async function GET(request: NextRequest) {
       favicon: extractFavicon(headContent, parsedUrl),
     };
 
-    // 相対URLを絶対URLに変換
     if (ogpData.image && !ogpData.image.startsWith("http")) {
       ogpData.image = new URL(ogpData.image, url).href;
     }
 
-    // キャッシュに保存
     ogpCache.set(url, { data: ogpData, timestamp: Date.now() });
 
-    // 古いキャッシュをクリーンアップ
     if (ogpCache.size > 500) {
       const entries = Array.from(ogpCache.entries());
       entries.sort((a, b) => a[1].timestamp - b[1].timestamp);
@@ -139,7 +127,6 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(ogpData);
   } catch (error) {
-    // エラー時は空のOGPデータを返す（コンソールエラーを防ぐ）
     const url = request.nextUrl.searchParams.get("url") || "";
     let hostname = "";
     try {
@@ -202,7 +189,6 @@ async function readTextWithLimit(response: Response, maxBytes: number): Promise<
 }
 
 function extractMeta(html: string, property: string): string | null {
-  // 正規表現の二次バックトラックを避け、<meta ...> タグを線形に走査する
   const lower = html.toLowerCase();
   let pos = 0;
   while (pos < html.length) {
@@ -229,13 +215,11 @@ function extractTitle(html: string): string | null {
 }
 
 function extractFavicon(html: string, baseUrl: URL): string | null {
-  // link rel="icon" を探す
   const iconMatch = html.match(/<link[^>]*rel=["'](?:shortcut )?icon["'][^>]*href=["']([^"']+)["']/i);
   if (iconMatch) {
     const href = iconMatch[1];
     return href.startsWith("http") ? href : new URL(href, baseUrl.origin).href;
   }
-  // デフォルトのfavicon
   return `${baseUrl.origin}/favicon.ico`;
 }
 

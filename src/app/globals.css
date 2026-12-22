@@ -1,9 +1,7 @@
 @import "tailwindcss";
 
-/* dark: バリアントはOS設定ではなくアプリのテーマ設定（data-theme）に追従させる */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-theme="dim"], [data-theme="dim"] *));
 
-/* スマホ/タブレット幅では入力欄を16px以上にしてiOSの自動ズームを防ぐ */
 @media (max-width: 1023px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
   textarea,
@@ -12,7 +10,6 @@
   }
 }
 
-/* Tailwind v4 theme configuration */
 @theme {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
@@ -36,7 +33,6 @@
 }
 
 @layer base {
-  /* Light mode (default) */
   :root,
   [data-theme="light"] {
     --background: 0 0% 100%;
@@ -61,7 +57,6 @@
     --radius: 0.5rem;
   }
 
-  /* Dim mode (dark blue) */
   [data-theme="dim"] {
     --background: 207 95% 8%;
     --foreground: 210 40% 98%;
@@ -84,7 +79,6 @@
     --ring: 224.3 76.3% 48%;
   }
 
-  /* Dark mode (pure black) */
   [data-theme="dark"] {
     --background: 0 0% 0%;
     --foreground: 210 40% 98%;
@@ -119,7 +113,6 @@
   }
 }
 
-/* Post button styles */
 .post-button {
   background-color: #1d9bf0;
   color: white;
@@ -140,24 +133,20 @@
   background-color: #e7e9ea;
 }
 
-/* Dropdown menu background */
 .dropdown-menu {
   background-color: hsl(var(--background));
 }
 
-/* Header image with dynamic background */
 .header-image-bg {
   background-size: cover;
   background-position: center;
 }
 
-/* Image cropper transform styles */
 .cropper-image {
   max-height: 70vh;
   max-width: 100%;
 }
 
-/* Poll result bar */
 .poll-result-bar {
   width: var(--poll-width, 0%);
   transition: width 0.3s ease;

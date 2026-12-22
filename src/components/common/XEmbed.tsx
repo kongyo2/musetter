@@ -3,10 +3,6 @@
 import { useEffect, useState } from "react";
 import { BadgeCheck, Bookmark, Eye, Heart, MessageCircle, Play, Repeat2 } from "lucide-react";
 
-// FxTwitter(api.fxtwitter.com) から取得した投稿を表示する埋め込みカード。
-// ・カード幅は投稿カードのアイコン分まで食い破って最大幅を使う
-// ・メディアは複数カラムのグリッドで並べる（1枚だけのときは全幅）
-
 interface XMedia {
   type: "photo" | "video" | "gif";
   url: string;
@@ -125,7 +121,6 @@ function linkify(text: string) {
       );
     }
     if (/^#[\p{L}\p{N}_]+$/u.test(part)) {
-      // ハッシュタグは X ではなく Musetter 内のハッシュタグページへ送る
       return (
         <a
           key={i}
@@ -279,7 +274,6 @@ function QuoteCard({ tweet }: { tweet: XTweet }) {
         <span className="ml-auto shrink-0 text-xs text-muted-foreground">{fmtDate(tweet.createdAt)}</span>
       </div>
       <div className="mt-1 flex gap-3">
-        {/* 引用カード全体が<a>なので、中でlinkifyすると<a>が入れ子になりhydration警告になる */}
         <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm leading-snug text-foreground line-clamp-4">
           {tweet.text}
         </p>
@@ -333,13 +327,7 @@ export function XEmbed({
 }: {
   id: string;
   breakout?: boolean;
-  /**
-   * true なら「投稿本文の代わり」として描画する。
-   * ヘッダー(アバター/名前/ハンドル)とメトリクス行を出さず、本文とメディアだけを出す。
-   * Xのミラー取り込み投稿（＝本文がツイート本文そのもの）で、投稿ヘッダーとの二重表示を避けるため。
-   */
   bare?: boolean;
-  /** 取得結果を親へ通知する（ミラー投稿で本文と二重表示しないための判定に使う） */
   onState?: (state: "ok" | "fail") => void;
 }) {
   const [tweet, setTweet] = useState<XTweet | null>(clientCache.get(id) || null);
@@ -348,7 +336,7 @@ export function XEmbed({
 
   useEffect(() => {
     if (clientCache.has(id) || failedCache.has(id)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTweet(clientCache.get(id) || null);
       setFailed(failedCache.has(id));
       setLoading(false);
@@ -365,7 +353,6 @@ export function XEmbed({
           return;
         }
         const data = (await res.json()) as XTweet & { notFound?: boolean };
-        // 削除・非公開のポストは 200 + notFound で返ってくる（コンソールを汚さないため）
         if (!data || data.notFound || !data.id) {
           failedCache.add(id);
           if (alive) setFailed(true);
@@ -386,7 +373,6 @@ export function XEmbed({
     };
   }, [id]);
 
-  // 取得完了を親へ通知（loading 中は何もしない）
   useEffect(() => {
     if (loading) return;
     onState?.(failed || !tweet ? "fail" : "ok");
@@ -461,7 +447,6 @@ export function XEmbed({
   }
 
   const author = tweet.author;
-  // bare（ミラー投稿の本文代わり）では、末尾の t.co は添付メディア自身を指すことが多いので落とす
   const textBody =
     bare && tweet.media.length > 0
       ? tweet.text.replace(/\s*https:\/\/t\.co\/\w+\s*$/i, "").trim()

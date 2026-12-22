@@ -4,11 +4,6 @@ import { issueSessionTokens } from "@/lib/tokenIssue";
 import { logAudit } from "@/lib/audit";
 import { publicEmail } from "@/lib/models/user";
 
-/**
- * ログイン成功時の共通処理（セッション発行＋Cookie 設定）。
- * パスフレーズログイン（/api/auth/signin）とログインキーログイン（/api/auth/login-key）で共用する。
- */
-
 export interface LoginUserLike {
   id: number;
   username: string;
@@ -31,7 +26,6 @@ export async function issueLoginResponse(
     details: "Login successful",
   });
 
-  // ログイン履歴
   try {
     const { getDb, saveDb } = await import("@/lib/db");
     const db = await getDb();
@@ -44,9 +38,6 @@ export async function issueLoginResponse(
     console.error("Failed to record login history:", e);
   }
 
-  // セッション固定攻撃対策: 同一IP・同一端末（User-Agent）の古いセッションのみ削除
-  // 同一IPには NAT 配下の複数端末が同居するため、IP だけで消すと別端末のログインで
-  // 既存セッションが即失効する（sid 束縛により当該 accessToken も即 401 になる）
   try {
     const { getDb, saveDb } = await import("@/lib/db");
     const db = await getDb();
@@ -59,7 +50,6 @@ export async function issueLoginResponse(
     console.error("Failed to clean old sessions:", e);
   }
 
-  // 期限切れセッションの掃除
   try {
     const { cleanExpiredSessions } = await import("@/lib/session");
     await cleanExpiredSessions();
@@ -67,7 +57,6 @@ export async function issueLoginResponse(
     console.error("Failed to clean expired sessions:", e);
   }
 
-  // セッション行を作成し、そのセッションに束縛したアクセストークンを発行する
   const { accessToken, refreshToken } = await issueSessionTokens(user.id, user.username, undefined, ipAddress, userAgent);
   const csrfToken = generateCSRFToken();
 

@@ -6,13 +6,6 @@ import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import type { LookupAddress } from "node:dns";
 
-/**
- * サーバー側でユーザー指定URLを取得するときの安全チェック（SSRF対策）。
- * - http/https のみ
- * - ポートは 80/443 のみ（社内サービスのポートスキャン防止）
- * - ホスト名は DNS 解決し、私有/ループバック/リンクローカル等の IP を拒否
- * - 認証情報入りURLは拒否
- */
 export type UrlSafetyResult =
   | { ok: true; url: URL; addresses: LookupAddress[] }
   | { ok: false; reason: string };
@@ -63,7 +56,6 @@ function parseIpv6Groups(ip: string): number[] | null {
   const zoneIndex = text.indexOf("%");
   if (zoneIndex !== -1) text = text.slice(0, zoneIndex);
 
-  // 末尾のドット表記 IPv4 を 2 グループの16進に変換する
   if (text.includes(".")) {
     const lastColon = text.lastIndexOf(":");
     if (lastColon === -1) return null;
@@ -107,7 +99,6 @@ function isPublicIpv6(ip: string): boolean {
   const groups = parseIpv6Groups(ip);
   if (!groups) return false;
 
-  // ::/96 (IPv4-compatible) と ::ffff:0:0:0/96 (IPv4-translated) は拒否
   if (groups.slice(0, 6).every((g) => g === 0)) return false;
   if (
     groups[0] === 0 &&
@@ -119,7 +110,6 @@ function isPublicIpv6(ip: string): boolean {
   ) {
     return false;
   }
-  // ::ffff:0:0/96 (IPv4-mapped) は末尾32bitを IPv4 として判定
   if (
     groups[0] === 0 &&
     groups[1] === 0 &&
@@ -131,14 +121,13 @@ function isPublicIpv6(ip: string): boolean {
     return isPublicIpv4(ipv4FromGroups(groups[6], groups[7]));
   }
 
-  if ((groups[0] & 0xfe00) === 0xfc00) return false; // ULA fc00::/7
-  if ((groups[0] & 0xffc0) === 0xfe80) return false; // link-local fe80::/10
-  if ((groups[0] & 0xff00) === 0xff00) return false; // multicast ff00::/8
-  if (groups[0] === 0x2001 && groups[1] === 0x0db8) return false; // documentation
-  if (groups[0] === 0x64 && groups[1] === 0xff9b) return false; // NAT64
-  if (groups[0] === 0x2001 && groups[1] === 0x0000) return false; // Teredo
+  if ((groups[0] & 0xfe00) === 0xfc00) return false;
+  if ((groups[0] & 0xffc0) === 0xfe80) return false;
+  if ((groups[0] & 0xff00) === 0xff00) return false;
+  if (groups[0] === 0x2001 && groups[1] === 0x0db8) return false;
+  if (groups[0] === 0x64 && groups[1] === 0xff9b) return false;
+  if (groups[0] === 0x2001 && groups[1] === 0x0000) return false;
   if (groups[0] === 0x2002) {
-    // 6to4 は埋め込まれた IPv4 で判定する
     return isPublicIpv4(ipv4FromGroups(groups[1], groups[2]));
   }
 
@@ -151,7 +140,6 @@ function isPublicIp(ip: string): boolean {
   return false;
 }
 
-/** URL を検証する。OK なら正規化済み URL を返す。 */
 export async function assertPublicHttpUrl(raw: string): Promise<UrlSafetyResult> {
   let url: URL;
   try {
@@ -172,7 +160,6 @@ export async function assertPublicHttpUrl(raw: string): Promise<UrlSafetyResult>
   const host = url.hostname.replace(/^\[|\]$/g, "");
   if (!host) return { ok: false, reason: "Invalid host" };
 
-  // リテラルIPは直接判定
   const literalFamily = net.isIP(host);
   if (literalFamily) {
     return isPublicIp(host)
@@ -204,10 +191,6 @@ export async function assertPublicHttpUrl(raw: string): Promise<UrlSafetyResult>
 
 type PinnedLookup = NonNullable<HttpRequestOptions["lookup"]>;
 
-/**
- * 検証済みの IP に接続先を固定して HTTP(S) リクエストを送る。
- * DNS を再解決しないため、検証後の DNS 再バインド（TOCTOU）を防ぐ。
- */
 function requestPinned(
   url: URL,
   addresses: LookupAddress[],
@@ -278,7 +261,6 @@ function requestPinned(
   });
 }
 
-/** リダイレクトを手動で追いながら、各ホップを検証して取得する。 */
 export async function fetchPublicHtml(
   rawUrl: string,
   init: RequestInit,

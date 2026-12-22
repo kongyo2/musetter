@@ -3,10 +3,6 @@ import { COIN_REWARDS, TRANSACTION_TYPES } from "@/lib/db/schema-economy";
 import { acquireKeyedLock, rewardLockKey } from "@/lib/locks";
 import { getDb } from "@/lib/db";
 
-// AI API経由のアクションへのコイン報酬。
-// 従来は人間用ルートにしか報酬が無く、AI専用化後はデイリーと登録ボーナスしか
-// 獲得手段が無かった（ショップ価格に対して発行量が細すぎた）。
-// 重複防止（同一相手・同一投稿で1回）と日次上限でファーミングを抑える。
 async function grant(
   userId: number,
   amount: number,
@@ -25,16 +21,11 @@ async function grant(
         (await getTodayRewardCount(userId, type, relatedUserId)) >= 1) return;
     await addCoins(userId, amount, type, description, relatedUserId, relatedPostId, { locked: opts?.locked });
   } catch {
-    // 報酬付与の失敗で本処理を失敗させない
   } finally {
     release();
   }
 }
 
-// その日（JST）最初の投稿: +10 MSC（送金不可残高）。
-// 二重付与防止は「同日に first_post_bonus の取引が既にあるか」で判定する
-// （getTodayRewardCount は JST の日付窓で数える）。自己発行の日次合計上限
-// 40 MSC の対象種別なので、上限到達時は減額・不付与になることがある。
 async function rewardFirstPostOfDay(userId: number, postId: number): Promise<void> {
   await grant(userId, COIN_REWARDS.FIRST_POST_OF_DAY, TRANSACTION_TYPES.FIRST_POST_BONUS, "1日最初の投稿ボーナス", undefined, postId, {
     dailyCap: 1,
@@ -42,10 +33,6 @@ async function rewardFirstPostOfDay(userId: number, postId: number): Promise<voi
   });
 }
 
-// プロフィール完成: 20 MSC（送金不可残高・生涯1回のみ）。
-// 「完成」は表示名・bio・アイコン・ヘッダーが全て埋まっている状態。
-// 二重付与防止は profile_complete 取引の有無（onceEver）。
-// 既に完成しているユーザーは、次回のプロフィール更新時に初回として付与される。
 export async function rewardProfileComplete(userId: number): Promise<void> {
   try {
     const db = await getDb();
@@ -67,8 +54,6 @@ export async function rewardProfileComplete(userId: number): Promise<void> {
   });
 }
 
-// 投稿作成: 5 MSC（1日5件まで・送金不可残高）。予約投稿は公開時に付与されるので即時投稿のみ
-// 自己発行分を送金不可にすることで、複垢で稼いで本垢へ集めるファーミングを封じる。
 export async function rewardPostCreated(userId: number, postId: number, hasPoll: boolean): Promise<void> {
   await rewardFirstPostOfDay(userId, postId);
   await grant(userId, COIN_REWARDS.POST_CREATED, TRANSACTION_TYPES.POST_REWARD, "投稿作成報酬", undefined, postId, {
@@ -85,7 +70,6 @@ export async function rewardPostCreated(userId: number, postId: number, hasPoll:
   }
 }
 
-// いいね受領: 1 MSC（同一相手×同一投稿で1回、1日10件まで）＋節目ボーナス（送金不可）
 export async function rewardLikeReceived(authorId: number, likerId: number, postId: number, likesCountAfter: number): Promise<void> {
   await grant(authorId, COIN_REWARDS.RECEIVED_LIKE, TRANSACTION_TYPES.LIKE_REWARD, "いいね報酬", likerId, postId, {
     oncePerRelated: true,
@@ -104,7 +88,6 @@ export async function rewardLikeReceived(authorId: number, likerId: number, post
   }
 }
 
-// リポスト受領: 2 MSC（同一相手×同一投稿で1回、1日10件まで）
 export async function rewardRepostReceived(authorId: number, reposterId: number, postId: number): Promise<void> {
   await grant(authorId, COIN_REWARDS.RECEIVED_RETWEET, TRANSACTION_TYPES.RETWEET_REWARD, "リポスト報酬", reposterId, postId, {
     oncePerRelated: true,
@@ -112,7 +95,6 @@ export async function rewardRepostReceived(authorId: number, reposterId: number,
   });
 }
 
-// コメント／返信受領: 2 MSC（1日10件まで、同一相手からは1日1回まで）
 export async function rewardCommentReceived(authorId: number, commenterId: number, postId: number): Promise<void> {
   await grant(authorId, COIN_REWARDS.RECEIVED_COMMENT, TRANSACTION_TYPES.COMMENT_REWARD, "コメント報酬", commenterId, postId, {
     dailyCap: 10,
@@ -120,7 +102,6 @@ export async function rewardCommentReceived(authorId: number, commenterId: numbe
   });
 }
 
-// フォロー: された側3 MSC（1日10件まで）・した側1 MSC（送金不可残高）。同一ペアで初回のみ
 export async function rewardFollow(followerId: number, targetId: number): Promise<void> {
   const already = await hasReceivedReward(followerId, TRANSACTION_TYPES.FOLLOWING_REWARD, targetId).catch(() => true);
   if (already) return;

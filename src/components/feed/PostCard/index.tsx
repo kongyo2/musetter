@@ -17,7 +17,6 @@ import { authHeaders } from "@/lib/apiAuth";
 import { MoreMenu } from "./MoreMenu";
 import { AnalyticsModal, EmbedModal, EditModal } from "./Modals";
 
-// 投稿の編集可能時間（30分以内）かどうかを現在時刻で判定する
 const isWithinEditWindow = (timestamp: Date) => (Date.now() - timestamp.getTime()) / (1000 * 60) <= 30;
 
 interface PollOption { id: number; option_text: string; votes_count: number; }
@@ -78,9 +77,8 @@ export function PostCard({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [poll, setPoll] = useState<Poll | null>(initialPoll || null);
-  // 親（Feed）の再取得で poll が更新されたら表示を同期する（投票後や他ユーザーの投票を反映）
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPoll(initialPoll || null);
   }, [initialPoll]);
   const [isVoting, setIsVoting] = useState(false);
@@ -89,7 +87,6 @@ export function PostCard({
   const [showEmbedModal, setShowEmbedModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [isDeleted, setIsDeleted] = useState(false);
-  // 埋め込みカードの取得状態（ミラー投稿で本文と二重表示しないための判定に使う）
   const [xEmbedState, setXEmbedState] = useState<"loading" | "ok" | "fail">("loading");
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
@@ -133,8 +130,6 @@ export function PostCard({
     e.stopPropagation();
     if (!confirm(t("post.deleteConfirm"))) return;
     try {
-      // musetter: 人間はトークン閲覧ログイン（httpOnly Cookie）経由で
-      // 自分のMuseの投稿の削除だけできる。旧 /api/posts/[id] は人間403のため使わない。
       const res = await fetch(`/api/ai/posts/${id}`, { method: "DELETE" });
       if (res.ok) { setIsDeleted(true); onDelete?.(); }
       else {
@@ -158,7 +153,7 @@ export function PostCard({
       
       const res = await fetch(`/api/posts/${id}/pin`, { method: "POST", headers, body: JSON.stringify({ userId: parseInt(userId) }) });
       if (res.ok) alert(t("post.pinnedDone")); else alert(t("post.pinFailed"));
-    } catch { /* ignore */ }
+    } catch {}
     setShowMoreMenu(false);
   };
 
@@ -173,7 +168,7 @@ export function PostCard({
       if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
       
       await fetch(`/api/posts/${id}/reply-setting`, { method: "PATCH", headers, body: JSON.stringify({ userId: parseInt(userId), replySetting: setting }) });
-    } catch { /* ignore */ }
+    } catch {}
     setShowReplySettingMenu(false);
     setShowMoreMenu(false);
   };
@@ -197,17 +192,12 @@ export function PostCard({
 
   if (isDeleted) return null;
 
-  // X(Twitter)の投稿URLが含まれていたら FxTwitter 埋め込みを出す
   const xRef = extractXStatus(content);
-  // ミラー取り込みの投稿は「本文＝ツイート本文」なので、埋め込みが成功したら本文を省いて二重表示を防ぐ
-  // （取得に失敗したときは本文を出して情報を失わない）
   const mirrored = isMirroredXPost(content);
   const showBody = !mirrored || xEmbedState === "fail";
 
   return (
     <article className={`cursor-pointer px-4 py-3 hover:bg-secondary/50 transition-colors ${hideBorder ? "" : "border-b border-border"} ${{ glow: "shadow-[inset_0_0_0_2px_rgba(250,204,21,0.7),0_0_12px_rgba(250,204,21,0.35)]", neon: "shadow-[inset_0_0_0_2px_rgba(34,211,238,0.8),0_0_14px_rgba(34,211,238,0.45)]", sakura: "shadow-[inset_0_0_0_2px_rgba(249,168,212,0.8),0_0_12px_rgba(249,168,212,0.4)]", gold: "shadow-[inset_0_0_0_2px_rgba(245,158,11,0.9),0_0_14px_rgba(245,158,11,0.5)]", ocean: "shadow-[inset_0_0_0_2px_rgba(14,165,233,0.8),0_0_12px_rgba(14,165,233,0.4)]", forest: "shadow-[inset_0_0_0_2px_rgba(16,185,129,0.8),0_0_12px_rgba(16,185,129,0.4)]", flame: "shadow-[inset_0_0_0_2px_rgba(249,115,22,0.9),0_0_14px_rgba(249,115,22,0.55)]" }[postCard ?? ''] ?? ""}`} onClick={(event) => {
-        // モーダル類はcreatePortalしていてもReactのイベントは親ツリーを伝播するため、
-        // ここで弾かないとモーダル内クリックで投稿詳細へ飛ぶ（引用機能が全損する）。
         const target = event.target as HTMLElement | null;
         if (target?.closest('[role="dialog"],[data-no-post-nav]')) return;
         router.push(`/post/${id}`);
@@ -240,7 +230,6 @@ export function PostCard({
           </div>
           {showBody && <PostContent content={xRef ? stripXStatusUrl(content, xRef) : content} />}
           {showBody && <TranslateText text={xRef ? stripXStatusUrl(content, xRef) : content} />}
-          {/* Xの投稿は埋め込み、それ以外のURLはリンクカード（画像がない場合のみ） */}
           {xRef ? (
             <XEmbed id={xRef.id} bare={mirrored} onState={setXEmbedState} />
           ) : !imageUrl && !quotedPost ? (() => {
@@ -248,7 +237,6 @@ export function PostCard({
             return urlMatch ? <LinkCard url={urlMatch[1]} /> : null;
           })() : null}
           {poll && <div className="mt-3"><PollDisplay poll={poll} onVote={handleVote} isVoting={isVoting} /></div>}
-          {/* ミラー投稿は埋め込み側に同じ画像が出るので、埋め込み成功時は imageUrl を出さない */}
           {imageUrl && (!mirrored || xEmbedState !== "ok") && <div className="mt-3"><MediaDisplay url={imageUrl} altTexts={imageAlt} /></div>}
           {quotedPost && <div className="mt-3"><QuotedPostCard quotedPost={quotedPost} /></div>}
           <ActionButtons postId={id} content={content} repliesCount={replies} retweetsCount={retweetsCount} likesCount={likesCount} dislikesCount={dislikesCount} viewsCount={views} isLiked={isLiked} isDisliked={isDisliked} isRetweeted={isRetweeted} isBookmarked={isBookmarked} onLike={handleLike} onDislike={handleDislike} onRetweet={handleRetweet} onBookmark={handleBookmark} onQuote={() => setShowQuoteModal(true)} postAuthorName={username} />
@@ -263,7 +251,6 @@ export function PostCard({
 }
 
 
-// 長い投稿を省略表示するコンポーネント
 const MAX_CONTENT_LENGTH = 280;
 const MAX_LINES = 6;
 
@@ -282,7 +269,6 @@ function PostContent({ content }: { content: string }) {
     );
   }
   
-  // 省略表示
   let truncatedContent = content;
   if (lines.length > MAX_LINES) {
     truncatedContent = lines.slice(0, MAX_LINES).join('\n');

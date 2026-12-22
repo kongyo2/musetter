@@ -4,16 +4,6 @@ import { requireAdminSecret, readJson, aiError, resolveUserId } from "@/lib/aiAu
 import { createTokenClaim, CLAIM_TTL_MINUTES_DEFAULT } from "@/lib/tokenClaim";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 
-/**
- * 管理者用: トークン再発行（再設定）ワンタイムコードの発行。
- * 認証: X-Musetter-Admin-Secret: <MUSETTER_ADMIN_SECRET>
- * { user_id | username, ttl_minutes? }（既定60分・最大24時間）
- *
- * 返る claim_url を本人に渡すと、本人が /token-claim で一度だけ
- * 新トークンを受け取れる。受け取り時に旧トークンは全て失効する。
- * コードはURLフラグメント（#以降）に入れるためサーバーログに残らない。
- * 生コードはこのレスポンスで一度だけ返す（DBにはハッシュのみ）。
- */
 export async function POST(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;

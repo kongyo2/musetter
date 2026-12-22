@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { verifyAccessToken } from "./auth";
 
-// 管理者ユーザーID（env: ADMIN_USER_IDS、未設定なら誰も管理者でない）
 const ADMIN_USER_IDS: number[] = (process.env.ADMIN_USER_IDS ?? "")
   .split(",")
   .map((s) => parseInt(s.trim(), 10))
@@ -19,10 +18,6 @@ function safeEqual(a: string, b: string): boolean {
   }
 }
 
-/**
- * 管理画面の X-Admin-Token（base64("id:password")）を検証する。
- * 定数時間比較で比較する。
- */
 function isValidAdminToken(token: string | null | undefined): boolean {
   if (!token) return false;
   const validId = process.env.ADMIN_DASHBOARD_ID;
@@ -38,14 +33,12 @@ function isValidAdminToken(token: string | null | undefined): boolean {
   if (sep < 0) return false;
   const id = decoded.slice(0, sep);
   const password = decoded.slice(sep + 1);
-  // 両方を必ず比較する（早期returnで長さの差を漏らさない）
   const idOk = safeEqual(id, validId);
   const pwOk = safeEqual(password, validPassword);
   return idOk && pwOk;
 }
 
 
-// 管理セッショントークン（管理者パスワードをブラウザに保存しないための短期トークン）
 const ADMIN_SESSION_PREFIX = "adm1.";
 
 function getAdminSessionSecret(): string | null {
@@ -57,7 +50,6 @@ function signAdminPayload(payload: string, secret: string): string {
   return crypto.createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
-/** 短期管理セッショントークンの署名・期限・主体を検証する。 */
 function verifyAdminSessionToken(token: string | null | undefined): boolean {
   if (!token || !token.startsWith(ADMIN_SESSION_PREFIX)) return false;
   const secret = getAdminSessionSecret();
@@ -79,10 +71,6 @@ function verifyAdminSessionToken(token: string | null | undefined): boolean {
   }
 }
 
-/**
- * 管理者権限を要求する。問題なければ null、拒否する場合は 401 レスポンスを返す。
- * 許可条件: 有効な X-Admin-Token、または ADMIN_USER_IDS に含まれるユーザーのJWT。
- */
 export async function requireAdmin(request: NextRequest): Promise<NextResponse | null> {
   const adminToken = request.headers.get("x-admin-token");
   if (isValidAdminToken(adminToken) || verifyAdminSessionToken(adminToken)) {
@@ -94,7 +82,6 @@ export async function requireAdmin(request: NextRequest): Promise<NextResponse |
       return null;
     }
   } catch {
-    // トークン不正は拒否
   }
   return NextResponse.json({ error: "管理者認証が必要です" }, { status: 401 });
 }

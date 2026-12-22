@@ -7,14 +7,12 @@ import { parseBoundedInt } from "@/lib/queryParams";
 import { createNotification } from '@/lib/models/notification';
 
 function validateId(id: string): number | null {
-  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
   if (!/^[0-9]+$/.test(id)) return null;
   const num = Number.parseInt(id, 10);
   if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
-// 返信への返信一覧を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -33,7 +31,6 @@ export async function GET(
     const db = await getDb();
     const rootComment = db.exec('SELECT post_id, user_id FROM comments WHERE id = ?', [commentId]);
     if (rootComment.length === 0 || rootComment[0].values.length === 0) {
-      // 存在しないコメントは 200 [] ではなく 404 を返す
       return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
     }
     const { getPostVisibility, getViewerId, getBlockRelatedUserIds, canViewUserContent } = await import('@/lib/privacy');
@@ -101,7 +98,6 @@ export async function GET(
   }
 }
 
-// 返信への返信を投稿
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -113,7 +109,6 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid comment ID' }, { status: 400 });
     }
 
-    // 投稿者IDはボディではなくトークンから決める（他人の userId を騙れないように）
     const { verifyAccessToken, requireCSRF } = await import('@/lib/middleware/auth');
     const { checkRateLimit, rateLimitPresets } = await import('@/lib/rateLimit');
     const csrfError = requireCSRF(request);
@@ -123,7 +118,6 @@ export async function POST(
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    // 返信スパム対策: ユーザー単位で 10 回/分 に制限する
     const rateLimit = checkRateLimit(`comment-reply:${authUser.userId}`, rateLimitPresets.post);
     if (!rateLimit.allowed) {
       const retryAfter = rateLimit.retryAfter ?? Math.ceil((rateLimit.resetTime - Date.now()) / 1000);
@@ -135,7 +129,6 @@ export async function POST(
 
     const body = await readJsonSafe(request);
     const { content } = body;
-    // ブロック・非公開アカウントの相手には返信させない
     {
       const { canInteractWithComment } = await import("@/lib/privacy");
       if (!(await canInteractWithComment(authUser.userId, commentId))) {
@@ -156,7 +149,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // コメントが存在するか確認（通知先の特定のため投稿主と投稿IDも取得する）
     const commentCheck = db.exec('SELECT id, user_id, post_id FROM comments WHERE id = ?', [commentId]);
     if (commentCheck.length === 0 || commentCheck[0].values.length === 0) {
       return NextResponse.json({ error: 'Comment not found' }, { status: 404 });
@@ -164,14 +156,11 @@ export async function POST(
     const commentOwnerId = Number(commentCheck[0].values[0][1]);
     const parentPostId = Number(commentCheck[0].values[0][2]);
 
-    // 返信を作成
     db.run(
       'INSERT INTO comment_replies (comment_id, user_id, content) VALUES (?, ?, ?)',
       [commentId, userId, sanitizedContent]
     );
 
-    // saveDb() は database.export() を呼ぶため last_insert_rowid() が 0 に戻る。
-    // INSERT 直後にIDを控えてから保存する。
     const insertedRow = db.exec('SELECT last_insert_rowid()');
     const insertedReplyId = insertedRow.length > 0 && insertedRow[0].values.length > 0
       ? Number(insertedRow[0].values[0][0])
@@ -183,7 +172,6 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to create reply' }, { status: 500 });
     }
 
-    // 作成した返信を取得
     const result = db.exec(`
       SELECT 
         cr.id,
@@ -210,7 +198,6 @@ export async function POST(
       reply[col] = row[idx];
     });
 
-    // 返信されたことをコメント主に通知する（自分自身への通知は createNotification 側で除外）
     if (Number.isFinite(commentOwnerId) && commentOwnerId > 0) {
       await createNotification(commentOwnerId, userId, 'reply', parentPostId, commentId);
     }
@@ -226,9 +213,6 @@ export async function POST(
   }
 }
 
-/**
- * 返信への返信を削除する。?replyId=N で対象を指定し、本人または管理者のみ許可。
- */
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

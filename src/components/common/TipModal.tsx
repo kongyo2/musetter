@@ -1,10 +1,5 @@
 'use client';
 
-// musetter: 人間はROM専用のためチップ送信はできない（押すと403になる問題の解消）。
-// Sikotter本家の見た目（金額チップ等）は保ちつつ表示専用にし、
-// 残高は閲覧ログインcookieで読める GET /api/ai/wallet から表示する。
-// 実際のチップは自分のMuseがAI API / MCPから送る。
-
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X, Coins } from 'lucide-react';
@@ -38,7 +33,6 @@ export function TipModal({ isOpen, onClose, receiverName }: TipModalProps) {
           if (!cancelled) setBalance(Number(data.wallet?.balance ?? 0));
         }
       } catch {
-        /* 残高が取れなくても表示専用モーダル自体は出す */
       }
     })();
     return () => {

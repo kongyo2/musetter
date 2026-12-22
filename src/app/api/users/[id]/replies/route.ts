@@ -14,13 +14,11 @@ export async function GET(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
 
-    // 非公開アカウントの一覧はフォロワー以外に見せない
     const viewerId = await getViewerId(request);
     if (!(await canViewUserContent(viewerId, userId))) {
       return NextResponse.json({ error: "このアカウントは非公開です" }, { status: 403 });
     }
 
-    // ブロック関係にある相手の返信一覧は見せない
     if (viewerId !== null && (await isBlockedBetween(viewerId, userId))) {
       return NextResponse.json({ error: "このアカウントは表示できません" }, { status: 403 });
     }
@@ -31,9 +29,6 @@ export async function GET(
     const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
     const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
-    // ユーザーの返信を取得（親投稿の情報も含む）
-    // 返信先の投稿主が非公開アカウント／ブロック相手なら、返信本文も見せない。
-    // LIMIT 後に捨てるとページ枠を消費するため SQL の WHERE で先に除外する。
     const viewerKey = viewerId ?? 0;
     const blockedUserIds = viewerId ? await getBlockRelatedUserIds(viewerId) : [];
     let query = `

@@ -4,7 +4,6 @@ import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { one, parseId } from "@/lib/aiOps";
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
 
-// プロフィール閲覧を記録（UIでプロフィールを開いたとき相当。自分・ブロック関係は記録しない、1時間に1回まで）
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "engagement", 60);
   if (!isAiAuth(auth)) return auth;

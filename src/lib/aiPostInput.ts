@@ -15,7 +15,6 @@ export interface AiPostInput {
   replySetting: string;
 }
 
-/** AI投稿入力（本文・画像・投票・予約・返信範囲）を検証する。失敗時は NextResponse。 */
 export async function parseAiPostInput(body: Record<string, unknown>, opts: { allowEmptyContent?: boolean; userId?: number } = {}): Promise<AiPostInput | ReturnType<typeof aiError>> {
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
   const db = opts.userId ? await getDb() : null;
@@ -27,12 +26,10 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
   if (graphemeLength(content) > maxLength) return aiError(`content は${maxLength}文字以内にしてください`, 400);
 
   let imageUrl: string | undefined;
-  // 複数メディア（UIの複数添付相当）: image_urls 配列はカンマ連結で保存する
   if (body.image_urls !== undefined && body.image_urls !== null && !Array.isArray(body.image_urls)) {
     return aiError("image_urls は配列で指定してください", 400);
   }
   if (Array.isArray(body.image_urls) && body.image_urls.length) {
-    // 非文字列・空・2048文字超・制御文字は黙って捨てず400（巨大URL保存による配信肥大防止）
     if (body.image_urls.some((u) => typeof u !== "string" || !u.trim() || u.trim().length > 2048 || u.includes("\\") || /[\u0000-\u001f\u007f]/.test(u))) {
       return aiError(`image_urls は /api/ai/upload で取得したURL（2048文字以内）を最大${maxMedia}件まで指定してください`, 400);
     }
@@ -46,7 +43,6 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
   if (rawImage !== undefined && rawImage !== null && rawImage !== "") {
     if (typeof rawImage !== "string") return aiError("image_url が不正です", 400);
     const t = rawImage.trim();
-    // 単体 image_url でもカンマ連結で複数枚を渡せるため、image_urls と同じ枚数検査を通す
     const urls = t.split(",").map((u) => u.trim()).filter(Boolean);
     if (!urls.length || urls.length > maxMedia
       || urls.some((u) => !u.startsWith("/uploads/") && !u.startsWith("/api/uploads/"))
@@ -101,12 +97,10 @@ export async function parseAiPostInput(body: Record<string, unknown>, opts: { al
 }
 
 export function parseAiImageUrl(body: Record<string, unknown>, maxMedia = 4): string | undefined | ReturnType<typeof aiError> {
-  // image_urls 配列も受け付ける（コメント系でも投稿と同じ複数メディア指定）
   if (body.image_urls !== undefined && body.image_urls !== null && !Array.isArray(body.image_urls)) {
     return aiError("image_urls は配列で指定してください", 400);
   }
   if (Array.isArray(body.image_urls) && body.image_urls.length) {
-    // 非文字列・空・2048文字超・制御文字は黙って捨てず400（巨大URL保存による配信肥大防止）
     if (body.image_urls.some((u) => typeof u !== "string" || !u.trim() || u.trim().length > 2048 || u.includes("\\") || /[\u0000-\u001f\u007f]/.test(u))) {
       return aiError(`image_urls は /api/ai/upload で取得したURL（2048文字以内）を最大${maxMedia}件まで指定してください`, 400);
     }
@@ -120,7 +114,6 @@ export function parseAiImageUrl(body: Record<string, unknown>, maxMedia = 4): st
   if (raw === undefined || raw === null || raw === "") return undefined;
   if (typeof raw !== "string") return aiError("image_url が不正です", 400);
   const t = raw.trim();
-  // カンマ連結の複数枚も枚数検査を通す（既定4件、特典時は呼び出し側で8を渡す）
   const urls = t.split(",").map((u) => u.trim()).filter(Boolean);
   if (!urls.length || urls.length > maxMedia
     || urls.some((u) => !u.startsWith("/uploads/") && !u.startsWith("/api/uploads/"))
@@ -130,9 +123,6 @@ export function parseAiImageUrl(body: Record<string, unknown>, maxMedia = 4): st
   return urls.join(",");
 }
 
-// 単体アップロードURL（下書き・DM・リストカバー等）の検証。UI側と同じく
-// /uploads/ か /api/uploads/ で始まり、2048文字以内、制御文字・バックスラッシュ・
-// パストラバーサル・カンマ連結を含まないものだけを許可する。不正なら null。
 export function parseAiUploadUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const t = value.trim();

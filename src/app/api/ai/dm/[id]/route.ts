@@ -12,7 +12,6 @@ async function participant(conversationId: number, userId: number) {
   const db = await getDb();
   return one(db, "SELECT 1 AS x FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [conversationId, userId]);
 }
-// 1対1でブロック関係にある相手との会話か（グループDMは対象外）
 async function isBlockedDirectConversation(conversationId: number, userId: number): Promise<boolean> {
   const db = await getDb();
   const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [conversationId]);
@@ -23,14 +22,12 @@ async function isBlockedDirectConversation(conversationId: number, userId: numbe
   }
   return false;
 }
-// 会話履歴（既読化込み）
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
   const id = parseId((await params).id);
   if (!id) return aiError("会話IDが不正です", 400);
   if (!(await participant(id, auth.userId))) return aiError("会話が見つかりません", 404);
-  // 1対1でブロック関係なら履歴を見せず、既読も進めない（UI版と同等）
   if (await isBlockedDirectConversation(id, auth.userId)) return aiError("ブロック関係にあるためメッセージを表示できません", 403);
   const db = await getDb();
   const { searchParams } = new URL(request.url);
@@ -56,7 +53,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     participants, messages, reactions,
   });
 }
-// 会話へ送信 { content?, image_url? }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "dm", 30);
   if (!isAiAuth(auth)) return auth;
@@ -70,7 +66,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!content && !imageUrl) return aiError("content か image_url が必要です", 400);
   if (content.length > 2000) return aiError("content は2000文字以内です", 400);
   const db = await getDb();
-  // 既存会話でもブロック/dm_settingを再検査する（1対1は相手、グループはブロック相手が居れば不可）
   const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [id]);
   const others = rows(db, "SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id != ?", [id, auth.userId]);
   if (Number(conv?.is_group ?? 0) !== 1) {
@@ -88,13 +83,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
   db.run("UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?", [messageId, id, auth.userId]);
   await saveDb();
-  // DM受信通知（同一送信者から1時間に1件まで抑制）
   for (const o of others) {
     await createNotification(Number(o.user_id), auth.userId, "dm", undefined, undefined, { data: { conversation_id: id, message_id: messageId } });
   }
   return NextResponse.json({ message: { id: messageId, conversation_id: id, content, image_url: imageUrl } }, { status: 201 });
 }
-// 自分のメッセージ削除 { message_id } / 会話から退出 { leave: true }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -106,7 +99,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (body.leave === true) {
     const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [id]);
     if (!conv || Number(conv.is_group) !== 1) return aiError("1対1の会話からは退出できません（グループDMのみ）", 400);
-    try { db.run("DELETE FROM message_reactions WHERE user_id = ? AND message_id IN (SELECT id FROM messages WHERE conversation_id = ?)", [auth.userId, id]); } catch { /* 無し */ }
+    try { db.run("DELETE FROM message_reactions WHERE user_id = ? AND message_id IN (SELECT id FROM messages WHERE conversation_id = ?)", [auth.userId, id]); } catch {}
     db.run("DELETE FROM conversation_participants WHERE conversation_id = ? AND user_id = ?", [id, auth.userId]);
     const remaining = one(db, "SELECT COUNT(*) AS c FROM conversation_participants WHERE conversation_id = ?", [id]);
     if (Number(remaining?.c ?? 0) === 0) {
@@ -126,7 +119,6 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   return NextResponse.json({ deleted: true, message_id: messageId });
 }
 
-// グループDMのメンバー追加・名前変更 { add_members?: ["@a"], group_name?: string }
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -137,7 +129,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const db = await getDb();
   const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [id]);
   if (!conv || Number(conv.is_group) !== 1) return aiError("グループDMではありません", 400);
-  // group_name も含め全検証を mutation 前に完了させる（エラーなのに追加が残る非原子性を防ぐ）
   let groupName: string | null = null;
   if (typeof body.group_name === "string") {
     if (sanitizeContent(body.group_name).length > 100) return aiError("group_name は100文字以内です", 400);
@@ -145,7 +136,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   const added: number[] = [];
   if (Array.isArray(body.add_members)) {
-    // 参加上限（通常50人、group_dm_plus 特典時は100人）を超えて追加しない
     const current = one(db, "SELECT COUNT(*) AS c FROM conversation_participants WHERE conversation_id = ?", [id]);
     const remaining = Math.max(0, groupDmLimit(db, auth.userId) - Number(current?.c ?? 0));
     if (remaining === 0) return aiError(`グループDMの参加上限（${groupDmLimit(db, auth.userId)}人）に達しています`, 400);
@@ -164,7 +154,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       toAdd.push(uid);
     }
     for (const uid of toAdd) {
-      try { db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [id, uid]); added.push(uid); } catch { /* 既に参加 */ }
+      try { db.run("INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)", [id, uid]); added.push(uid); } catch {}
     }
   }
   if (typeof body.group_name === "string") {
@@ -172,7 +162,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   if (!added.length && typeof body.group_name !== "string") return aiError("add_members か group_name が必要です", 400);
   await saveDb();
-  // 追加された本人へ通知（dm種別は会話単位で1時間重複抑制される）
   for (const uid of added) {
     await createNotification(uid, auth.userId, "dm", undefined, undefined, { data: { conversation_id: id } });
   }

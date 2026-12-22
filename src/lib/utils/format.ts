@@ -1,4 +1,3 @@
-// 共通のフォーマット関数
 import { parseDbDate } from "./date";
 
 export const formatCount = (count: number): string => {
@@ -8,7 +7,6 @@ export const formatCount = (count: number): string => {
 };
 
 export const formatDate = (dateString: string): string => {
-  // DBの日時はタイムゾーン無しのUTCなので、UTCとして解釈してから表示する
   const date = parseDbDate(dateString);
   const hours = date.getHours();
   const minutes = date.getMinutes().toString().padStart(2, "0");

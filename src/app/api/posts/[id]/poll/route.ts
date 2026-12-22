@@ -7,14 +7,12 @@ import { parseStrictId } from "@/lib/queryParams";
 import { parseDbDate } from "@/lib/utils/date";
 import { getPollByPostId } from "@/lib/models/poll";
 
-// 投票を行う
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     { const csrfError = requireCSRF(request); if (csrfError) return csrfError; }
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -27,9 +25,7 @@ export async function POST(
     }
     const { optionId } = await readJsonSafe(request);
 
-    // 認証済みユーザーのIDを使用
     const userId = authUser.userId;
-    // ブロック関係・非公開アカウントの投稿には反応できない
     {
       const { canInteractWithPost } = await import("@/lib/privacy");
       if (!(await canInteractWithPost(userId, postId))) {
@@ -43,7 +39,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // 投票が存在するか確認
     const pollResult = db.exec(
       'SELECT id, ends_at FROM polls WHERE post_id = ?',
       [postId]
@@ -54,15 +49,12 @@ export async function POST(
     }
 
     const pollId = pollResult[0].values[0][0] as number;
-    // DB の ends_at は UTC naive なので UTC として解釈する
     const endsAt = parseDbDate(pollResult[0].values[0][1] as string);
 
-    // 投票期限チェック
     if (new Date() > endsAt) {
       return NextResponse.json({ error: 'Poll has ended' }, { status: 400 });
     }
 
-    // 選択肢が有効か確認
     const optionResult = db.exec(
       'SELECT id FROM poll_options WHERE id = ? AND poll_id = ?',
       [optionId, pollId]
@@ -74,7 +66,6 @@ export async function POST(
 
     const releasePollVoteLock = await acquireKeyedLock('poll-vote:' + pollId + ':' + userId);
     try {
-      // 投票を記録（UNIQUE(poll_id, user_id) で二重投票を防止）
       const insertedVote = db.exec(
         'INSERT INTO poll_votes (poll_id, option_id, user_id) VALUES (?, ?, ?) ON CONFLICT(poll_id, user_id) DO NOTHING RETURNING id',
         [pollId, optionId, userId]
@@ -84,13 +75,11 @@ export async function POST(
         return NextResponse.json({ error: 'Already voted' }, { status: 400 });
       }
 
-      // 選択肢の投票数を更新
       db.run(
         'UPDATE poll_options SET votes_count = votes_count + 1 WHERE id = ?',
         [optionId]
       );
 
-      // 投票報酬を付与（自分の投稿への投票は除外）
       try {
         const postResult = db.exec('SELECT user_id FROM posts WHERE id = ?', [postId]);
         const postOwnerId = postResult[0]?.values[0]?.[0] as number | undefined;

@@ -32,8 +32,6 @@ export function ConversationList({ conversations, selectedId, searchQuery, setSe
     return date.toLocaleDateString(intlLocale(locale), { month: "short", day: "numeric" });
   };
 
-  // 検索語が空のときは全件表示する。participants が空（相手が退会済み）の会話も
-  // ここで除外すると一覧から消えるため、絞り込みは検索時のみ行う。
   const query = searchQuery.trim().toLowerCase();
   const filtered = query
     ? conversations.filter((conv) =>

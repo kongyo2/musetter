@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { parseStrictId } from "@/lib/queryParams";
 
-// 投稿の編集履歴を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -15,7 +14,6 @@ export async function GET(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
-    // 非公開アカウント・ブロック関係の投稿は編集履歴も見せない
     const { getPostVisibility } = await import("@/lib/privacy");
     const visibility = await getPostVisibility(request, postId);
     if (!visibility.exists || !visibility.visible) {

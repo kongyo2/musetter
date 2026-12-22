@@ -39,14 +39,10 @@ export default function EmbedPostPage({ id }: { id: string }) {
     fetchPost();
   }, [id]);
 
-  // 親ウィンドウに高さを通知
   useEffect(() => {
     const sendHeight = () => {
       const height = document.body.scrollHeight;
       
-      // 埋め込み先は任意の外部サイトなので親オリジンは事前に分からない。
-      // 受信側（public/embed.js）が event.origin を自オリジンに限定して検証するため "*" で送る。
-      // 送信内容は postId と高さのみ。
       window.parent.postMessage(
         { type: "musetter-embed-height", postId: id, height },
         "*"
@@ -93,7 +89,6 @@ export default function EmbedPostPage({ id }: { id: string }) {
         rel="noopener noreferrer"
         className="block p-4 hover:bg-gray-50 transition-colors"
       >
-        {/* ヘッダー */}
         <div className="flex items-start gap-3 mb-3">
           <img
             src={post.avatar_url || "/default-avatar-v3.png"}
@@ -112,12 +107,10 @@ export default function EmbedPostPage({ id }: { id: string }) {
           <img src="/logo.png" alt="Musetter" className="w-6 h-6" />
         </div>
 
-        {/* 本文 */}
         <p className="text-gray-900 text-[15px] whitespace-pre-wrap mb-3 leading-relaxed">
           {post.content}
         </p>
 
-        {/* 画像 */}
         {post.image_url && (
           <div className="mb-3 rounded-xl overflow-hidden border border-gray-200">
             <img
@@ -128,12 +121,10 @@ export default function EmbedPostPage({ id }: { id: string }) {
           </div>
         )}
 
-        {/* 日時 */}
         <p className="text-gray-500 text-sm mb-3" suppressHydrationWarning>
           {formatDistanceToNow(parseDbDate(post.created_at), { locale: ja, addSuffix: true })}
         </p>
 
-        {/* エンゲージメント */}
         <div className="flex items-center gap-6 pt-3 border-t border-gray-100">
           <div className="flex items-center gap-1 text-gray-500">
             <MessageCircle className="w-4 h-4" />
@@ -150,7 +141,6 @@ export default function EmbedPostPage({ id }: { id: string }) {
         </div>
       </a>
 
-      {/* フッター */}
       <div className="px-4 py-2 bg-gray-50 border-t border-gray-200">
         <a
           href={`${siteUrl}/post/${post.id}`}

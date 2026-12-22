@@ -25,17 +25,13 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
   const [success, setSuccess] = useState("");
   const [newAccountNumber, setNewAccountNumber] = useState("");
   const [newPassphrase, setNewPassphrase] = useState("");
-  // パスフレーズは既定で自動発行（取引所型）。自分で決めたい人だけ手入力に切り替える。
   const [autoPassphrase, setAutoPassphrase] = useState(true);
   const [autoLoggedIn, setAutoLoggedIn] = useState(false);
-  // 2段階認証が有効なアカウント用
   const [needs2FA, setNeeds2FA] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [newLoginKey, setNewLoginKey] = useState("");
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyError, setKeyError] = useState("");
-  // 発行パネルに切り替わったらモーダルのスクロールを先頭へ戻す
-  // （戻さないと sticky ヘッダーの下に見出しが潜り込んで欠けて見える）
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (newAccountNumber) scrollRef.current?.scrollTo({ top: 0 });
@@ -62,7 +58,6 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
 
     try {
       if (isLogin) {
-        // アカウント番号 / ユーザー名のいずれも受け付ける
         const identifier = username.trim();
         const response = await fetch("/api/auth/signin", {
           method: "POST",
@@ -92,9 +87,6 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           router.push("/home");
         }
       } else {
-        // 自動発行の場合はサーバーが生成するので、ここでは検査しない。
-        // 自分で決める場合のみ、サーバー (@/lib/passwordStrength) と同じ規則で先に検査する
-        // （以前はこの検査が「8文字以上＋英字と数字」だけで、送信後に 400 を踏んでいた）。
         if (!autoPassphrase) {
           const passwordCheck = validatePasswordRequirements(password);
           if (!passwordCheck.valid) {
@@ -109,7 +101,6 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           }
         }
 
-        // 招待コードを取得
         const inviteCode = sessionStorage.getItem("inviteCode");
 
         const payload: Record<string, string> = { username: handle, displayName };
@@ -122,7 +113,6 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
           body: JSON.stringify(payload),
         });
 
-        // 招待コードを使用したらクリア
         if (inviteCode) {
           sessionStorage.removeItem("inviteCode");
         }
@@ -179,9 +169,6 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
         loginKeyFileName: issuedKeyFileName,
       } = result.data;
 
-      // 旧形式の控え（アカウント番号＋パスフレーズ）でもログインできた場合は、
-      // サーバ側で新しいログインキーが発行されている。次回からキーだけで入れるよう
-      // その場で .txt として自動保存する。
       if (legacyLogin && loginKey && loginKeyFile) {
         try {
           const blob = new Blob([loginKeyFile], { type: "text/plain;charset=utf-8" });
@@ -221,7 +208,6 @@ export function AuthModal({ isLogin, onClose, onToggleMode }: AuthModalProps) {
         </div>
 
         <div className="p-4 md:p-8">
-          {/* 発行パネル表示中は見出しが重複するので出さない（縦も節約できる） */}
           {!newAccountNumber && (
             <>
               <h3 className="text-xl md:text-3xl font-bold text-white mb-1 md:mb-2">
@@ -356,8 +342,6 @@ function LoginForm({
         <button type="submit" disabled={isLoading} className="w-full rounded-full bg-white px-4 py-2.5 md:py-3 text-sm md:text-base font-bold text-black hover:bg-gray-200 disabled:opacity-50">
           {isLoading ? "処理中..." : "ログイン"}
         </button>
-        {/* musetterにはパスフレーズ再設定・2段階認証復旧の画面が無いため、
-            死にリンクは置かずログインキーファイルでのログインへ案内する */}
         <p className="text-center text-xs md:text-sm text-gray-400">
           パスフレーズを忘れた場合や2段階認証が使えない場合は、下のログインキーファイルでログインしてください。
         </p>

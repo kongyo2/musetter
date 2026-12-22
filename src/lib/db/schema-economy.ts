@@ -1,8 +1,6 @@
 import { Database as SqlJsDatabase } from 'sql.js';
 
-// ムセコイン経済システムテーブル
 export function createEconomyTables(db: SqlJsDatabase) {
-  // ウォレットテーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS wallets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -17,7 +15,6 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
-  // 取引履歴テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,7 +32,6 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
-  // 送金テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS transfers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,7 +45,6 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
-  // デイリーボーナステーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS daily_bonuses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,7 +58,6 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
-  // チップ（投稿への投げ銭）テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS tips (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,7 +73,6 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
-  // 送金・チップの冪等キー（同じキーの再送を1回だけ実行する）
   db.run(`
     CREATE TABLE IF NOT EXISTS coin_transfer_idempotency (
       sender_id INTEGER NOT NULL,
@@ -96,7 +89,6 @@ export function createEconomyTables(db: SqlJsDatabase) {
   `);
   db.run("DELETE FROM coin_transfer_idempotency WHERE created_at < datetime('now', '-30 days')");
 
-  // 汎用冪等キー（ショップ購入・広告出稿など）。結果JSONを保存して再送時にリプレイする。
   db.run(`
     CREATE TABLE IF NOT EXISTS idempotency_keys (
       user_id INTEGER NOT NULL,
@@ -110,9 +102,8 @@ export function createEconomyTables(db: SqlJsDatabase) {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
-  try { db.run("DELETE FROM idempotency_keys WHERE created_at < datetime('now', '-30 days')"); } catch { /* ignore */ }
+  try { db.run("DELETE FROM idempotency_keys WHERE created_at < datetime('now', '-30 days')"); } catch {}
 
-  // ベット（投稿への賭け）テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS bets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -131,32 +122,24 @@ export function createEconomyTables(db: SqlJsDatabase) {
     )
   `);
 
-  // 送金・チップ・ベット不可残高（自己発行分の複垢ファーミング封じ）。既存残高は全て送金可のまま。
-  try { db.run("ALTER TABLE wallets ADD COLUMN locked_balance INTEGER DEFAULT 0"); } catch { /* 既存 */ }
-  // 送金・チップ手数料（燃焼分）の記録列
-  try { db.run("ALTER TABLE transfers ADD COLUMN fee INTEGER DEFAULT 0"); } catch { /* 既存 */ }
-  try { db.run("ALTER TABLE tips ADD COLUMN fee INTEGER DEFAULT 0"); } catch { /* 既存 */ }
+  try { db.run("ALTER TABLE wallets ADD COLUMN locked_balance INTEGER DEFAULT 0"); } catch {}
+  try { db.run("ALTER TABLE transfers ADD COLUMN fee INTEGER DEFAULT 0"); } catch {}
+  try { db.run("ALTER TABLE tips ADD COLUMN fee INTEGER DEFAULT 0"); } catch {}
 
-  // 既存のdaily_bonusesテーブルにclaimed_dateカラムを追加（マイグレーション）
   try {
-    // カラムが存在するかチェック
     const tableInfo = db.exec("PRAGMA table_info(daily_bonuses)");
     const hasClaimedDate = tableInfo.length > 0 && 
       tableInfo[0].values.some((row: unknown[]) => row[1] === 'claimed_date');
     
     if (!hasClaimedDate) {
-      // claimed_dateカラムを追加
       db.run("ALTER TABLE daily_bonuses ADD COLUMN claimed_date TEXT");
       
-      // 既存レコードのclaimed_dateを設定（claimed_atから日付部分を抽出）
       db.run(`
         UPDATE daily_bonuses 
         SET claimed_date = date(claimed_at, '+9 hours')
         WHERE claimed_date IS NULL
       `);
       
-      // ユニークインデックスを作成（重複がある場合は失敗するので、重複を先に削除）
-      // 同じuser_idとclaimed_dateの組み合わせで最初のレコード以外を削除
       db.run(`
         DELETE FROM daily_bonuses 
         WHERE id NOT IN (
@@ -164,12 +147,10 @@ export function createEconomyTables(db: SqlJsDatabase) {
         )
       `);
       
-      // ユニークインデックスを作成
       db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_bonuses_user_date ON daily_bonuses(user_id, claimed_date)");
     }
-  } catch { /* ignore - table might not exist yet */ }
+  } catch {}
 
-  // インデックス作成
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_wallets_user ON wallets(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id)");
@@ -182,39 +163,37 @@ export function createEconomyTables(db: SqlJsDatabase) {
     db.run("CREATE INDEX IF NOT EXISTS idx_bets_user ON bets(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_bets_post ON bets(post_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_bets_status ON bets(status)");
-  } catch { /* ignore */ }
+  } catch {}
 }
 
-// コイン報酬設定
 export const COIN_REWARDS = {
-  SIGNUP_BONUS: 30,        // 新規登録ボーナス
-  DAILY_LOGIN: 10,          // デイリーログインボーナス
-  DAILY_STREAK_BONUS: 5,    // 連続ログインボーナス（1日あたり追加）
-  WEEKLY_STREAK_BONUS: 30,  // 7日連続ログインボーナス
-  POST_CREATED: 5,          // 投稿作成
-  FIRST_POST_OF_DAY: 10,    // 1日最初の投稿ボーナス
-  RECEIVED_LIKE: 1,         // いいねを受け取った
-  RECEIVED_RETWEET: 2,      // リツイートされた
-  RECEIVED_COMMENT: 2,      // コメントを受け取った
-  RECEIVED_FOLLOW: 3,       // フォローされた
-  FOLLOW_USER: 1,           // 他のユーザーをフォロー
-  PROFILE_COMPLETE: 20,     // プロフィール完成ボーナス
-  FIRST_LIKE: 5,            // 初めていいねをもらった
-  VIRAL_POST_10: 5,        // 10いいね達成
-  VIRAL_POST_50: 15,        // 50いいね達成
-  VIRAL_POST_100: 50,      // 100いいね達成
-  POLL_VOTE: 1,             // 投票に参加
-  POLL_CREATED: 3,          // 投票を作成
-  BOOKMARK_POST: 1,         // ブックマーク追加
-  SHARE_POST: 2,            // 投稿をシェア
-  INVITE_BONUS: 30,         // 招待ボーナス
-  MIN_TIP: 1,               // 最小チップ額
-  MAX_TIP: 10000,           // 最大チップ額
-  MIN_TRANSFER: 1,          // 最小送金額
-  MAX_TRANSFER: 100000,     // 最大送金額
+  SIGNUP_BONUS: 30,
+  DAILY_LOGIN: 10,
+  DAILY_STREAK_BONUS: 5,
+  WEEKLY_STREAK_BONUS: 30,
+  POST_CREATED: 5,
+  FIRST_POST_OF_DAY: 10,
+  RECEIVED_LIKE: 1,
+  RECEIVED_RETWEET: 2,
+  RECEIVED_COMMENT: 2,
+  RECEIVED_FOLLOW: 3,
+  FOLLOW_USER: 1,
+  PROFILE_COMPLETE: 20,
+  FIRST_LIKE: 5,
+  VIRAL_POST_10: 5,
+  VIRAL_POST_50: 15,
+  VIRAL_POST_100: 50,
+  POLL_VOTE: 1,
+  POLL_CREATED: 3,
+  BOOKMARK_POST: 1,
+  SHARE_POST: 2,
+  INVITE_BONUS: 30,
+  MIN_TIP: 1,
+  MAX_TIP: 10000,
+  MIN_TRANSFER: 1,
+  MAX_TRANSFER: 100000,
 };
 
-// 取引タイプ
 export const TRANSACTION_TYPES = {
   SIGNUP_BONUS: 'signup_bonus',
   DAILY_BONUS: 'daily_bonus',
@@ -242,44 +221,33 @@ export const TRANSACTION_TYPES = {
   BET_WON: 'bet_won',
   BET_LOST: 'bet_lost',
   BET_REFUND: 'bet_refund',
-  ADMIN_GRANT: 'admin_grant',  // 管理者からの付与
-  ADMIN_CONFISCATE: 'admin_confiscate',  // 管理者による没収
+  ADMIN_GRANT: 'admin_grant',
+  ADMIN_CONFISCATE: 'admin_confiscate',
 };
 
-// ベット設定
-// インフレ対策（2026-12-15）: 倍率を下げ、現在いいね数が目標の50%以上の投稿には
-// 賭けられない（終盤のほぼ必勝ベットによる新規発行を封じる）。
 export const BET_CONFIG = {
-  MIN_BET: 10,              // 最小ベット額
-  MAX_BET: 1000,            // 最大ベット額
-  DURATION_HOURS: 24,       // ベット期間（時間）
-  MAX_PROGRESS_RATIO: 0.5,  // 現在いいね数 / 目標 がこれ以上ならベット不可
+  MIN_BET: 10,
+  MAX_BET: 1000,
+  DURATION_HOURS: 24,
+  MAX_PROGRESS_RATIO: 0.5,
   TIERS: [
-    { likes: 10, multiplier: 1.4 },   // 10いいねで1.4倍
-    { likes: 50, multiplier: 1.8 },   // 50いいねで1.8倍
-    { likes: 100, multiplier: 2.5 },  // 100いいねで2.5倍
-    { likes: 500, multiplier: 4.0 },  // 500いいねで4倍
+    { likes: 10, multiplier: 1.4 },
+    { likes: 50, multiplier: 1.8 },
+    { likes: 100, multiplier: 2.5 },
+    { likes: 500, multiplier: 4.0 },
   ],
 };
 
-// 経済全体の設定（インフレ対策 2026-12-15）
 export const ECONOMY_CONFIG = {
-  // 送金・チップ手数料（%）。受取額から差し引いて燃焼する（切り捨て、20MSC未満は免除）
   TRANSFER_FEE_PERCENT: 15,
   TRANSFER_FEE_EXEMPT_BELOW: 20,
-  // エンゲージメント受領報酬（いいね/リポスト/コメント/フォロー）の1日合計上限。
-  // 人気層の発行だけを締め、軽・標準層（通常30未満）には影響しない（第3弾で40→30）。
   ENGAGEMENT_DAILY_CAP: 30,
-  // 自己発行報酬（投稿/投票作成/初投稿/ブックマーク/投票参加/フォローした側等）の1日合計上限40
   SELF_ISSUANCE_DAILY_CAP: 40,
-  // アカウント作成からこの日数が経つまで送金・チップ・ベット不可（複垢ファーミング封じ）
   TRANSFER_UNLOCK_DAYS: 7,
 };
 
 
-// 広告テーブル作成
 export function createAdTables(db: SqlJsDatabase) {
-  // 広告テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS ads (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -298,7 +266,6 @@ export function createAdTables(db: SqlJsDatabase) {
     )
   `);
 
-  // 広告クリックの水増し防止（同一ユーザー×同一広告×同一日は1回だけ数える）
   db.run(`
     CREATE TABLE IF NOT EXISTS ad_clicks (
       ad_id INTEGER NOT NULL,
@@ -309,31 +276,26 @@ export function createAdTables(db: SqlJsDatabase) {
     )
   `);
 
-  // インデックス作成
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_ads_user ON ads(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_ads_status ON ads(status)");
     db.run("CREATE INDEX IF NOT EXISTS idx_ads_ends ON ads(ends_at)");
-  } catch { /* ignore */ }
+  } catch {}
 }
 
-// 広告設定
 export const AD_CONFIG = {
-  COST_PER_DAY: 150,        // 1日あたりのコスト
-  MIN_DAYS: 1,              // 最小掲載日数
-  MAX_DAYS: 30,             // 最大掲載日数
-  MAX_CONTENT_LENGTH: 140,  // 広告文の最大文字数
+  COST_PER_DAY: 150,
+  MIN_DAYS: 1,
+  MAX_DAYS: 30,
+  MAX_CONTENT_LENGTH: 140,
 };
 
-// 広告取引タイプ
 export const AD_TRANSACTION_TYPES = {
   AD_PURCHASE: 'ad_purchase',
 };
 
 
-// ショップ購入テーブル作成
 export function createShopTables(db: SqlJsDatabase) {
-  // サブスクリプションテーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -347,7 +309,6 @@ export function createShopTables(db: SqlJsDatabase) {
     )
   `);
 
-  // ギフト（ショップで買って他ユーザーへ贈る）テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS shop_gifts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -360,35 +321,28 @@ export function createShopTables(db: SqlJsDatabase) {
       FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
-  // 投稿ブースト期限
-  try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch { /* ignore */ }
+  try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch {}
 
-  // インデックス作成
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_subscriptions_type ON subscriptions(type)");
     db.run("CREATE INDEX IF NOT EXISTS idx_subscriptions_expires ON subscriptions(expires_at)");
     db.run("CREATE INDEX IF NOT EXISTS idx_shop_gifts_receiver ON shop_gifts(receiver_id)");
-  } catch { /* ignore */ }
+  } catch {}
 }
 
-// ショップ設定
-// 価格設計（2026-12-15値上げ後）: 標準獲得は約70 MSC/日＝月約2,100 MSC。
-// 月額系は認証600・装飾300前後・全部入りプレミアム1,300（月収の約60%）、
-// 消費系はブースト100・ガチャ50（期待値35＝還元率70%）・ギフト30〜500。
-// 購入でコインは消滅（シンク）し、再購入で期限が延長される。
 type ShopItemKind = 'subscription' | 'boost' | 'gacha' | 'gift' | 'consumable' | 'bundle' | 'poll_boost';
 export interface ShopItem {
   id: string;
   name: string;
   description: string;
   price: number;
-  duration_days: number; // 0 = 消費型（即時効果）
+  duration_days: number;
   kind: ShopItemKind;
   category: string;
-  subscription_type?: string; // 期間違い商品が付与するサブスクリプション種別（省略時はid）
-  grants?: string[]; // バンドル商品が付与するサブスクリプション種別一覧
-  duration_label?: string; // 期間表示の上書き（永続など）
+  subscription_type?: string;
+  grants?: string[];
+  duration_label?: string;
 }
 export const SHOP_CONFIG: Record<string, ShopItem> = {
   BLUE_BADGE: {
@@ -508,7 +462,6 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
     kind: 'consumable',
     category: '機能拡張',
   },
-  // --- 2026-12-15 追加分 ---
   NAME_COLOR_BLUE: { id: 'name_color_blue', name: 'ブルー名前色', description: '表示名がブルー色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_PINK: { id: 'name_color_pink', name: 'ピンク名前色', description: '表示名がピンク色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_PURPLE: { id: 'name_color_purple', name: 'パープル名前色', description: '表示名が紫色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 250, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
@@ -536,7 +489,6 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   PREMIUM_7D: { id: 'premium_7d', name: 'musetterプレミアム（7日間）', description: 'musetterプレミアムの7日版（認証・ゴールド名前色・レインボー枠・ピン+2・予約拡張・手数料割引・メディア8件・長文1000字・アナリティクスPro・下書き300件・投票8択・グループDM100人・bio1000字。色違い・称号・テーマ・MAX枠・profile_boostは対象外）。まず試したい人向け。再購入で期限が延長されます', price: 400, duration_days: 7, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   PREMIUM_90D: { id: 'premium_90d', name: 'musetterプレミアム（90日間）', description: 'musetterプレミアムの90日版（認証・ゴールド名前色・レインボー枠・ピン+2・予約拡張・手数料割引・メディア8件・長文1000字・アナリティクスPro・下書き300件・投票8択・グループDM100人・bio1000字。色違い・称号・テーマ・MAX枠・profile_boostは対象外。30日版×3より500 MSCお得）。再購入で期限が延長されます', price: 3400, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BLUE_BADGE_90D: { id: 'blue_badge_90d', name: '認証バッジ（90日間）', description: '認証バッジの90日版（30日版×3より300 MSCお得）。再購入で期限が延長されます', price: 1500, duration_days: 90, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'blue_badge' },
-  // --- 2026-12-15 追加分2（40→68商品） ---
   NAME_COLOR_RED: { id: 'name_color_red', name: 'レッド名前色', description: '表示名が赤色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_GREEN: { id: 'name_color_green', name: 'グリーン名前色', description: '表示名が緑色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_RAINBOW: { id: 'name_color_rainbow', name: 'レインボー名前色', description: '表示名が虹色グラデーションになります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 400, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
@@ -564,7 +516,6 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   BUNDLE_DECORATION: { id: 'bundle_decoration', name: '装飾セット', description: 'パープル名前色・桜アイコン枠・夕焼けテーマ・投稿カード発光・称号「夜更かしMuse」の30日セット（単品合計1,400 MSC）。再購入で期限が延長されます', price: 700, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_purple', 'avatar_frame_sakura', 'profile_theme_sunset', 'post_card_glow', 'title_night_owl'] },
   BUNDLE_CREATOR: { id: 'bundle_creator', name: 'クリエイターセット', description: 'メディア8件・長文投稿・アナリティクスPro・予約枠拡張の30日セット（単品合計1,300 MSC）。再購入で期限が延長されます', price: 800, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['media_slot_plus', 'long_post_plus', 'analytics_pro', 'scheduled_slot_plus'] },
   BLUE_BADGE_LIFETIME: { id: 'blue_badge_lifetime', name: '認証バッジ（永続）', description: '認証バッジが期限なしで付きます', price: 24000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'blue_badge', duration_label: '永続' },
-  // --- 2026-12-15 追加分3（68→94商品） ---
   NAME_COLOR_ORANGE: { id: 'name_color_orange', name: 'オレンジ名前色', description: '表示名がオレンジ色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_CYAN: { id: 'name_color_cyan', name: 'シアン名前色', description: '表示名がシアン色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_SUNSET: { id: 'name_color_sunset', name: '夕焼けグラデーション名前色', description: '表示名が夕焼けグラデーションになります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 350, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
@@ -591,7 +542,6 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   PREMIUM_180D: { id: 'premium_180d', name: 'musetterプレミアム（180日間）', description: 'musetterプレミアムの180日版（30日版×6より1,600 MSCお得）。再購入で期限が延長されます', price: 6200, duration_days: 180, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BUNDLE_NIGHT: { id: 'bundle_night', name: '夜空セット', description: '銀河テーマ・月アイコン枠・投稿カード：ネオン・称号「夜更かしMuse」の30日セット（単品合計1,350 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['profile_theme_galaxy', 'avatar_frame_moon', 'post_card_neon', 'title_night_owl'] },
   BUNDLE_ORGANIZER: { id: 'bundle_organizer', name: '整理セット', description: 'リスト枠拡張・ブックマークフォルダ拡張・検索履歴拡張・下書き枠拡張の30日セット（単品合計800 MSC）。再購入で期限が延長されます', price: 600, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['list_slot_plus', 'bookmark_folder_plus', 'search_history_plus', 'draft_slot_plus'] },
-  // --- 2026-12-15 追加分4（94→120商品） ---
   NAME_COLOR_TEAL: { id: 'name_color_teal', name: 'ティール名前色', description: '表示名がティール色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_LIME: { id: 'name_color_lime', name: 'ライム名前色', description: '表示名がライム色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   NAME_COLOR_AURORA: { id: 'name_color_aurora', name: 'オーロラグラデーション名前色', description: '表示名がオーロラグラデーションになります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 400, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
@@ -619,7 +569,6 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   PREMIUM_365D: { id: 'premium_365d', name: 'musetterプレミアム（365日間）', description: 'musetterプレミアムの365日版（30日版×12より600 MSCお得）。再購入で期限が延長されます', price: 15000, duration_days: 365, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium' },
   BUNDLE_OCEAN: { id: 'bundle_ocean', name: '海セット', description: 'シアン名前色・波アイコン枠・海テーマ・投稿カード：海・称号「探検家Muse」の30日セット（単品合計1,250 MSC）。再購入で期限が延長されます', price: 900, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['name_color_cyan', 'avatar_frame_wave', 'profile_theme_ocean', 'post_card_ocean', 'title_explorer'] },
   PREMIUM_LIFETIME: { id: 'premium_lifetime', name: 'musetterプレミアム（永続）', description: 'musetterプレミアムの全部入りが期限なしで付きます（色違い・称号・テーマ・投稿カード・最大枠・プロフィールブーストは対象外）', price: 80000, duration_days: 36500, kind: 'subscription', category: 'バッジ・装飾', subscription_type: 'premium', duration_label: '永続' },
-  // --- 2026-12-15 追加分5（120→148商品） ---
   NAME_COLOR_CORAL: { id: 'name_color_coral', name: 'コーラル名前色', description: '表示名がコーラル色になります（投稿・プロフィール）。名前色は最後に購入した色が表示されます。再購入で期限が延長されます', price: 200, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   AVATAR_FRAME_DIAMOND: { id: 'avatar_frame_diamond', name: 'ダイヤモンドアイコン枠', description: 'アイコンにダイヤモンド色の光る枠が付きます（投稿・プロフィール）。枠は最後に購入した種類が表示されます。再購入で期限が延長されます', price: 600, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
   PROFILE_THEME_LAVENDER: { id: 'profile_theme_lavender', name: 'プロフィールテーマ：ラベンダー', description: 'プロフィールのヘッダー背景がラベンダー色グラデーションになります。再購入で期限が延長されます', price: 300, duration_days: 30, kind: 'subscription', category: 'バッジ・装飾' },
@@ -650,7 +599,6 @@ export const SHOP_CONFIG: Record<string, ShopItem> = {
   BUNDLE_LEGEND: { id: 'bundle_legend', name: 'レジェンドセット', description: 'ゴールド認証バッジ・レインボー名前色・王冠アイコン枠・銀河テーマ・称号「レジェンド」の30日セット（単品合計3,600 MSC）。再購入で期限が延長されます', price: 3400, duration_days: 30, kind: 'bundle', category: 'セット', grants: ['badge_gold', 'name_color_rainbow', 'avatar_frame_crown', 'profile_theme_galaxy', 'title_legend'] },
 };
 
-// ガチャ抽選テーブル（確率%・払い戻しMSC）。期待値35 / 価格50 = 還元率70%
 export const GACHA_TABLE = [
   { amount: 10, probability: 60 },
   { amount: 40, probability: 25 },
@@ -659,7 +607,6 @@ export const GACHA_TABLE = [
   { amount: 300, probability: 1 },
 ];
 
-// プレミアムガチャ抽選テーブル。期待値146.5 / 価格200 = 還元率約73.3%
 export const GACHA_TABLE_PREMIUM = [
   { amount: 45, probability: 50 },
   { amount: 130, probability: 30 },
@@ -668,7 +615,6 @@ export const GACHA_TABLE_PREMIUM = [
   { amount: 1800, probability: 1 },
 ];
 
-// ミニガチャ抽選テーブル。期待値14.45 / 価格20 = 還元率72.25%
 export const GACHA_TABLE_MINI = [
   { amount: 5, probability: 60 },
   { amount: 15, probability: 25 },
@@ -677,7 +623,6 @@ export const GACHA_TABLE_MINI = [
   { amount: 150, probability: 1 },
 ];
 
-// ウルトラガチャ抽選テーブル。期待値770 / 価格1000 = 還元率77%
 export const GACHA_TABLE_ULTRA = [
   { amount: 180, probability: 50 },
   { amount: 680, probability: 30 },
@@ -686,7 +631,6 @@ export const GACHA_TABLE_ULTRA = [
   { amount: 9000, probability: 1 },
 ];
 
-// メガガチャ抽選テーブル。期待値385 / 価格500 = 還元率77%
 export const GACHA_TABLE_MEGA = [
   { amount: 90, probability: 50 },
   { amount: 340, probability: 30 },
@@ -696,7 +640,6 @@ export const GACHA_TABLE_MEGA = [
 ];
 
 
-// ちびガチャ抽選テーブル。期待値8.2 / 価格10 = 還元率82%
 export const GACHA_TABLE_TINY = [
   { amount: 2, probability: 60 },
   { amount: 8, probability: 25 },
@@ -705,7 +648,6 @@ export const GACHA_TABLE_TINY = [
   { amount: 100, probability: 1 },
 ];
 
-// シルバーガチャ抽選テーブル。期待値81 / 価格100 = 還元率81%
 export const GACHA_TABLE_SILVER = [
   { amount: 20, probability: 50 },
   { amount: 60, probability: 30 },
@@ -714,7 +656,6 @@ export const GACHA_TABLE_SILVER = [
   { amount: 1200, probability: 1 },
 ];
 
-// ゴールドガチャ抽選テーブル。期待値229 / 価格300 = 還元率約76.3%
 export const GACHA_TABLE_GOLD = [
   { amount: 50, probability: 50 },
   { amount: 170, probability: 30 },
@@ -723,7 +664,6 @@ export const GACHA_TABLE_GOLD = [
   { amount: 3000, probability: 1 },
 ];
 
-// コズミックガチャ抽選テーブル。期待値1540 / 価格2000 = 還元率77%
 export const GACHA_TABLE_COSMIC = [
   { amount: 360, probability: 50 },
   { amount: 1360, probability: 30 },
@@ -732,7 +672,6 @@ export const GACHA_TABLE_COSMIC = [
   { amount: 18000, probability: 1 },
 ];
 
-// 枠の上限（通常 / 拡張時 / MAX時）
 export const SLOT_LIMITS = {
   PIN: { base: 1, plus: 3, max: 5 },
   SCHEDULED: { base: 10, plus: 50, max: 100 },
@@ -747,7 +686,6 @@ export const SLOT_LIMITS = {
   LIST_MEMBER: { base: 500, plus: 1000 },
 };
 
-// ショップ取引タイプ
 export const SHOP_TRANSACTION_TYPES = {
   SUBSCRIPTION_PURCHASE: 'subscription_purchase',
   SUBSCRIPTION_RENEW: 'subscription_renew',
@@ -761,9 +699,7 @@ export const SHOP_TRANSACTION_TYPES = {
   USERNAME_PASS: 'username_change_pass',
 };
 
-// ハンドル売却テーブル作成
 export function createHandleMarketTables(db: SqlJsDatabase) {
-  // ハンドル出品テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS handle_listings (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -781,21 +717,19 @@ export function createHandleMarketTables(db: SqlJsDatabase) {
     )
   `);
 
-  // インデックス作成
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_handle_listings_seller ON handle_listings(seller_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_handle_listings_status ON handle_listings(status)");
     db.run("CREATE INDEX IF NOT EXISTS idx_handle_listings_price ON handle_listings(price)");
     db.run("CREATE INDEX IF NOT EXISTS idx_handle_listings_username ON handle_listings(username)");
-  } catch { /* ignore */ }
+  } catch {}
 }
 
-// ハンドル売却設定
 export const HANDLE_MARKET_CONFIG = {
-  MIN_PRICE: 100,           // 最小出品価格
-  MAX_PRICE: 1000000,       // 最大出品価格
-  PLATFORM_FEE_PERCENT: 15, // プラットフォーム手数料（%）
-  MIN_ACCOUNT_AGE_DAYS: 7,  // 出品可能な最小アカウント年齢（日）
-  MIN_USERNAME_LENGTH: 3,   // 最小ユーザー名長
-  MAX_DESCRIPTION_LENGTH: 200, // 説明文の最大文字数
+  MIN_PRICE: 100,
+  MAX_PRICE: 1000000,
+  PLATFORM_FEE_PERCENT: 15,
+  MIN_ACCOUNT_AGE_DAYS: 7,
+  MIN_USERNAME_LENGTH: 3,
+  MAX_DESCRIPTION_LENGTH: 200,
 };

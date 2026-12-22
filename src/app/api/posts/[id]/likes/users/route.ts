@@ -3,7 +3,6 @@ import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-// いいねしたユーザー一覧を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -30,7 +29,6 @@ export async function GET(
 
     const db = await getDb();
 
-    // 投稿の所有者か確認
     const postResult = db.exec("SELECT user_id FROM posts WHERE id = ?", [postId]);
     if (postResult.length === 0 || postResult[0].values.length === 0) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });

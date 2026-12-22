@@ -8,7 +8,6 @@ import { getMaxPostLength } from "@/lib/settings";
 import { effectivePostLength } from "@/lib/models/shop";
 import { parseClientDateTime } from "@/lib/utils/date";
 
-// 自分の予約投稿一覧
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -19,7 +18,6 @@ export async function GET(request: NextRequest) {
     [auth.userId, clampLimit(sp.get("limit"), 1000, 1000), clampOffset(sp.get("offset"))]);
   return NextResponse.json({ scheduled: posts });
 }
-// 予約時刻変更 { id, scheduled_at } / 本文編集 { id, content } / 即時公開 { id, publish_now: true }（併用可）
 export async function PATCH(request: NextRequest) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -29,7 +27,6 @@ export async function PATCH(request: NextRequest) {
   const db = await getDb();
   const post = one(db, "SELECT id, content FROM posts WHERE id = ? AND user_id = ? AND is_published = 0 AND scheduled_at IS NOT NULL", [id, auth.userId]);
   if (!post) return aiError("予約投稿が見つかりません", 404);
-  // 全検証を mutation 前に完了させる（エラーなのに変更が残る非原子性を防ぐ）
   let content: string | null = null;
   if (typeof body.content === "string") {
     content = sanitizeContent(body.content);
@@ -63,7 +60,6 @@ export async function PATCH(request: NextRequest) {
   await saveDb();
   return NextResponse.json({ post_id: id, scheduled_at: when.toISOString(), content_edited: contentEdited });
 }
-// 予約取消（投稿ごと削除） { id }
 export async function DELETE(request: NextRequest) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;

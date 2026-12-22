@@ -2,8 +2,6 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import Content from "./PostContent";
 
-// クライアントコンポーネントの page は HTML シェルを先に流してしまい 200 のソフト404 になるため、
-// サーバー側で存在確認してから notFound() を投げる。
 export const dynamic = "force-dynamic";
 
 function parseId(raw: string): number | null {
@@ -17,7 +15,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const numericId = parseId(id);
   if (numericId === null) notFound();
 
-  let exists = true; // DB 障害時はクライアント側の表示に委ねる
+  let exists = true;
   try {
     const db = await getDb();
     const result = db.exec("SELECT 1 FROM posts WHERE id = ? LIMIT 1", [numericId]);

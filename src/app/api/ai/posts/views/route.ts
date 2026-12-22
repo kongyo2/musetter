@@ -3,7 +3,6 @@ import { getDb, saveDb } from "@/lib/db";
 import { canInteractWithPost } from "@/lib/privacy";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 
-// 閲覧の一括記録 { post_ids: number[] }（最大100件、UI posts/views 相当）
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -26,7 +25,7 @@ export async function POST(request: NextRequest) {
       db.run("INSERT INTO post_views (post_id, viewer_user_id) VALUES (?, ?)", [id, auth.userId]);
       db.run("UPDATE posts SET views_count = views_count + 1 WHERE id = ?", [id]);
       recorded++;
-    } catch { /* 既に記録済み */ }
+    } catch {}
   }
   if (recorded) await saveDb();
   return NextResponse.json({ recorded, requested: ids.length });

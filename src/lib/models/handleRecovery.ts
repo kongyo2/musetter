@@ -1,15 +1,3 @@
-/**
- * ハンドル市場の processing 孤児の起動時回収。
- *
- * 購入処理は「claim → 購入者減算 → 売り手加算 → ユーザー名交換 → sold 更新」
- * の途中で各ウォレット操作が個別に saveDb する。プロセスが途中で落ちると
- * handle_listings が processing のまま残り、購入者のコインだけ減った状態で
- * 一覧から消えて永久に購入不能になる。
- *
- * 起動直後（リクエスト処理前）は進行中の購入が存在しないため、processing は
- * すべて孤児とみなして取引台帳と照合し、返金・回収して active に戻せる。
- */
-
 import { getDb, saveDb } from "../db";
 import { SHOP_TRANSACTION_TYPES } from "../db/schema-economy";
 import { refundSpentCoins, reverseEarnedCoins } from "./wallet/core";
@@ -61,8 +49,6 @@ export async function recoverProcessingHandleListings(): Promise<{
     const sellerId = Number(listing.seller_id);
     const username = String(listing.username ?? "");
 
-    // 台帳の純額（ユーザー×種別でSUM）で補償要否を判定する。
-    // 過去の失敗試行で返金行が残っていても、今回の課金分は純額に残る。
     const nets = selectRows(
       db,
       `SELECT user_id, type, COALESCE(SUM(amount), 0) AS net

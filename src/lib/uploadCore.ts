@@ -5,23 +5,18 @@ import { existsSync } from "fs";
 import crypto from "crypto";
 import { acquireKeyedLock } from "@/lib/locks";
 
-// 許可されたアップロードタイプ
 const ALLOWED_TYPES = ["avatar", "header", "post", "message", "list", "ad"] as const;
 type UploadType = (typeof ALLOWED_TYPES)[number];
 
-// 許可されたMIMEタイプと拡張子（画像と動画）
 const ALLOWED_MIME_TYPES: Record<string, string> = {
-  // 画像
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/gif": "gif",
   "image/webp": "webp",
-  // 動画
   "video/mp4": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov",
   "video/x-msvideo": "avi",
-  // 音声
   "audio/mpeg": "mp3",
   "audio/wav": "wav",
   "audio/ogg": "ogg",
@@ -32,15 +27,12 @@ import { inspectImage, stripImageMetadata, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE } fr
 import { inspectVideo, stripVideoMetadata, MAX_VIDEO_SIDE } from "@/lib/videoInspect";
 import { inspectAudio, stripAudioMetadata, MAX_AUDIO_DURATION_SECONDS } from "@/lib/audioInspect";
 
-// マジックバイトによるファイルタイプ検証（強化版）
 function detectFileType(buffer: Buffer): string | null {
   if (buffer.length < 12) return null;
   
-  // JPEG: FF D8 FF
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return "image/jpeg";
   }
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
     buffer[0] === 0x89 &&
     buffer[1] === 0x50 &&
@@ -53,7 +45,6 @@ function detectFileType(buffer: Buffer): string | null {
   ) {
     return "image/png";
   }
-  // GIF: 47 49 46 38 (GIF87a or GIF89a)
   if (
     buffer[0] === 0x47 &&
     buffer[1] === 0x49 &&
@@ -64,7 +55,6 @@ function detectFileType(buffer: Buffer): string | null {
   ) {
     return "image/gif";
   }
-  // WebP: 52 49 46 46 ... 57 45 42 50
   if (
     buffer[0] === 0x52 &&
     buffer[1] === 0x49 &&
@@ -77,7 +67,6 @@ function detectFileType(buffer: Buffer): string | null {
   ) {
     return "image/webp";
   }
-  // MP4/MOV: ftyp at offset 4 (various brands)
   if (
     buffer.length > 12 &&
     buffer[4] === 0x66 &&
@@ -85,7 +74,6 @@ function detectFileType(buffer: Buffer): string | null {
     buffer[6] === 0x79 &&
     buffer[7] === 0x70
   ) {
-    // Check brand: isom, mp41, mp42, M4V, qt (QuickTime)
     const brand = buffer.slice(8, 12).toString("ascii");
     if (["isom", "mp41", "mp42", "M4V ", "avc1", "iso2"].includes(brand)) {
       return "video/mp4";
@@ -93,10 +81,8 @@ function detectFileType(buffer: Buffer): string | null {
     if (brand === "qt  " || brand === "moov") {
       return "video/quicktime";
     }
-    // Default to mp4 for other ftyp brands
     return "video/mp4";
   }
-  // WebM/MKV: 1A 45 DF A3 (EBML header)
   if (
     buffer[0] === 0x1a &&
     buffer[1] === 0x45 &&
@@ -105,7 +91,6 @@ function detectFileType(buffer: Buffer): string | null {
   ) {
     return "video/webm";
   }
-  // AVI: 52 49 46 46 ... 41 56 49 20 (RIFF...AVI )
   if (
     buffer[0] === 0x52 &&
     buffer[1] === 0x49 &&
@@ -118,14 +103,12 @@ function detectFileType(buffer: Buffer): string | null {
   ) {
     return "video/x-msvideo";
   }
-  // MP3: FF FB, FF F3, FF F2 or ID3 tag
   if (
     (buffer[0] === 0xff && (buffer[1] === 0xfb || buffer[1] === 0xf3 || buffer[1] === 0xf2)) ||
-    (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) // ID3
+    (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33)
   ) {
     return "audio/mpeg";
   }
-  // WAV: 52 49 46 46 ... 57 41 56 45 (RIFF...WAVE)
   if (
     buffer[0] === 0x52 &&
     buffer[1] === 0x49 &&
@@ -138,7 +121,6 @@ function detectFileType(buffer: Buffer): string | null {
   ) {
     return "audio/wav";
   }
-  // OGG: 4F 67 67 53 (OggS)
   if (
     buffer[0] === 0x4f &&
     buffer[1] === 0x67 &&
@@ -150,26 +132,16 @@ function detectFileType(buffer: Buffer): string | null {
   return null;
 }
 
-// アップロードレート制限用のストア
 const uploadRateLimit = new Map<number, { count: number; resetTime: number }>();
-// multipart 全体の上限（動画50MB + 境界・ヘッダー余裕）
 const MAX_UPLOAD_BODY_BYTES = 55 * 1024 * 1024;
-// 1ユーザーあたりの累積保存量の上限（1アカウントでディスクを埋め尽くすDoSを防ぐ）
 const MAX_USER_UPLOAD_BYTES = Math.max(1, Number(process.env.SIK_MAX_USER_UPLOAD_BYTES) || 500 * 1024 * 1024);
 const MAX_USER_UPLOAD_MB = Math.floor(MAX_USER_UPLOAD_BYTES / (1024 * 1024));
-// 空き容量がこれ未満になったら新規保存を止める（DB書き込みごと失敗するのを防ぐ）
 const MIN_FREE_DISK_BYTES = 512 * 1024 * 1024;
 
-/**
- * アップロード本体（検証・メタデータ除去・クォータ・保存）。
- * 人間向け /api/upload（現在はROMガードで403）と AI向け /api/ai/upload の共通実装。
- * 認証は呼び出し側で済ませ、userId を渡すこと。
- */
 export async function handleUpload(request: NextRequest, userId: number) {
   try {
     const authUser = { userId };
 
-    // アップロードレート制限（1時間に50ファイルまで）
     const now = Date.now();
     const userLimit = uploadRateLimit.get(authUser.userId);
     if (userLimit && now < userLimit.resetTime) {
@@ -215,7 +187,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
-    // アップロードタイプの検証
     if (!type || !ALLOWED_TYPES.includes(type as UploadType)) {
       return NextResponse.json(
         { error: "Invalid upload type" },
@@ -223,7 +194,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
       );
     }
 
-    // ファイルサイズチェック（動画・音声は50MB、画像は5MB）
     const isVideo = file.type.startsWith("video/");
     const isAudio = file.type.startsWith("audio/");
     const isMedia = isVideo || isAudio;
@@ -236,7 +206,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
       );
     }
 
-    // MIMEタイプの初期チェック
     if (!Object.hasOwn(ALLOWED_MIME_TYPES, file.type)) {
       return NextResponse.json(
         { error: "File must be a valid image, video, or audio file" },
@@ -247,13 +216,10 @@ export async function handleUpload(request: NextRequest, userId: number) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // マジックバイトによる実際のファイルタイプ検証
     const detected = detectFileType(buffer);
     let detectedType = file.type;
     
     if (file.type.startsWith("image/")) {
-      // 画像として申告されたファイルは、マジックバイトでも画像であることを必須にする
-      // （動画・音声のマジックバイトを画像フォルダに保存させない）
       if (!detected || !detected.startsWith("image/") || !Object.hasOwn(ALLOWED_MIME_TYPES, detected)) {
         return NextResponse.json(
           { error: "Invalid file content. File must be a valid image." },
@@ -262,7 +228,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
       }
       detectedType = detected;
     } else if (file.type.startsWith("video/") || file.type.startsWith("audio/")) {
-      // 動画・音声もマジックバイトで必ず検証する（判定できないバイト列は保存しない）
       if (!detected) {
         return NextResponse.json(
           { error: "Invalid file content. File must be a valid video or audio file." },
@@ -270,7 +235,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
         );
       }
       if (detected !== file.type) {
-        // 検出されたタイプが許可リストにあり、同じカテゴリなら許可
         const isSameCategory =
           (file.type.startsWith("video/") && detected.startsWith("video/")) ||
           (file.type.startsWith("audio/") && detected.startsWith("audio/"));
@@ -284,7 +248,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
       }
     }
 
-    // 画像は寸法を検査し、過大な解像度（デコード爆弾）を拒否する
     let outBuffer: Buffer = buffer;
     if (detectedType.startsWith("image/")) {
       const info = inspectImage(buffer);
@@ -306,11 +269,9 @@ export async function handleUpload(request: NextRequest, userId: number) {
           { status: 400 }
         );
       }
-      // 位置情報（EXIF GPS）・XMP・テキストチャンクを除去してから保存する
       outBuffer = stripImageMetadata(buffer, detectedType);
     }
 
-    // 動画は moov/tkhd の寸法を検査し、巨大解像度のデコード爆弾を拒否する
     if (detectedType.startsWith("video/")) {
       const vinfo = inspectVideo(buffer, detectedType);
       if (vinfo && (vinfo.width > MAX_VIDEO_SIDE || vinfo.height > MAX_VIDEO_SIDE)) {
@@ -319,10 +280,8 @@ export async function handleUpload(request: NextRequest, userId: number) {
           { status: 400 }
         );
       }
-      // MP4/MOV の udta/meta（©xyz の GPS・端末名）を除去してから保存する
       outBuffer = stripVideoMetadata(buffer, detectedType);
     }
-    // 音声はコンテナを解析して長さ・サンプルレートを検査し、タグ（ID3/APE/LIST等）を除去する
     if (detectedType.startsWith("audio/")) {
       const ainfo = inspectAudio(buffer, detectedType);
       if (!ainfo) {
@@ -348,7 +307,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
     }
     const releaseUploadLock = await acquireKeyedLock("upload:" + authUser.userId);
     try {
-      // ユーザーごとの累積保存量クォータ（1アカウントでディスクを埋め尽くすDoSを防ぐ）
       const { getDb, saveDb } = await import("@/lib/db");
       const db = await getDb();
       const usageRows = db.exec(
@@ -368,9 +326,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
           { status: 413 }
         );
       }
-      // ディスク残量が逼迫しているときは新規保存を止める。
-      // 保存先ボリューム(data/uploads)を測る。cwd を測るとコンテナの overlay FS を見てしまい、
-      // 実際に書き込むボリュームの残量と食い違う（満杯でも通過し、空でも 507 になり得る）。
       const uploadRoot = path.join(process.cwd(), "data", "uploads");
       try {
         if (!existsSync(uploadRoot)) {
@@ -385,18 +340,12 @@ export async function handleUpload(request: NextRequest, userId: number) {
           );
         }
       } catch {
-        // statfs が使えない環境ではチェックを省略する
       }
 
-      // 安全なファイル名を生成（ランダムなハッシュを使用）
       const randomBytes = crypto.randomBytes(16).toString("hex");
       const ext = ALLOWED_MIME_TYPES[detectedType];
       const fileName = `${Date.now()}-${randomBytes}.${ext}`;
 
-      // アップロードディレクトリを作成（パストラバーサル対策済み）
-      // public/ 配下は next start が起動時に読み込んだファイルしか配信しないため、
-      // 実行時に追加したファイルは 404 になる。永続ボリューム(data)に保存し、
-      // /api/uploads/... のルートハンドラ経由で配信する。
       const safeType = type as UploadType;
       const uploadDir = path.join(process.cwd(), "data", "uploads", safeType);
       if (!existsSync(uploadDir)) {
@@ -405,10 +354,8 @@ export async function handleUpload(request: NextRequest, userId: number) {
 
       const filePath = path.join(uploadDir, fileName);
 
-      // ファイルを保存
       await writeFile(filePath, outBuffer);
 
-      // 保存量クォータの台帳に記録する（実ファイルと同時に更新）
       db.run(
         "INSERT INTO upload_files (path, user_id, bytes) VALUES (?, ?, ?) " +
           "ON CONFLICT(path) DO UPDATE SET user_id = excluded.user_id, bytes = excluded.bytes",
@@ -416,7 +363,6 @@ export async function handleUpload(request: NextRequest, userId: number) {
       );
       await saveDb();
 
-      // 公開URLを返す
       const url = `/api/uploads/${safeType}/${fileName}`;
     
       console.log("Upload successful:", url);

@@ -38,10 +38,9 @@ export default function ProfileView({ username }: { username: string }) {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authModalIsLogin, setAuthModalIsLogin] = useState(true);
 
-  // authUserが変わったらcurrentUserIdを更新
   useEffect(() => {
     if (authUser) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCurrentUserId(authUser.id);
       setIsOwnProfile(authUser.username === username);
     } else {
@@ -54,7 +53,6 @@ export default function ProfileView({ username }: { username: string }) {
   useEffect(() => {
     const fetchUserData = async () => {
       try {
-        // ユーザー名で直接検索（高速）
         const userRes = await fetch(`/api/users?username=${encodeURIComponent(username)}`);
         if (!userRes.ok) {
           setLoading(false);
@@ -72,7 +70,6 @@ export default function ProfileView({ username }: { username: string }) {
         setIsOwnProfile(currentUsername === username);
         if (storedUserId) setCurrentUserId(parseInt(storedUserId));
         
-        // 並列でデータ取得（高速化）
         const followUrl = storedUserId ? `/api/users/${foundUser.id}/follow?currentUserId=${storedUserId}` : `/api/users/${foundUser.id}/follow`;
         const postsUrl = storedUserId 
           ? `/api/users/${foundUser.id}/posts?currentUserId=${storedUserId}`
@@ -86,7 +83,6 @@ export default function ProfileView({ username }: { username: string }) {
         if (followRes.ok) setFollowStats(await followRes.json());
         if (postsRes.ok) setPosts(await postsRes.json());
         
-        // 返信といいねは遅延読み込み（タブ切り替え時に取得）
         if (storedUserId && currentUsername !== username) {
           const viewHeaders = authHeaders();
           const [muteRes, blockRes] = await Promise.all([
@@ -95,15 +91,12 @@ export default function ProfileView({ username }: { username: string }) {
           ]);
           if (muteRes.ok) { const muteData = await muteRes.json(); setIsMuted(muteData.muted); }
           if (blockRes.ok) { const blockData = await blockRes.json(); setIsBlocked(blockData.blocked); }
-          
-          // musetter: 人間閲覧では記録しない（AI APIのみ）
         }
-      } catch { /* ignore */ } finally { setLoading(false); }
+      } catch {} finally { setLoading(false); }
     };
     fetchUserData();
   }, [username]);
   
-  // タブ切り替え時に遅延読み込み
   useEffect(() => {
     if (!user) return;
     
@@ -125,31 +118,26 @@ export default function ProfileView({ username }: { username: string }) {
   const handleFollow = async () => {
     console.log("handleFollow called", { user: user?.id, isAuthenticated, currentUserId, isFollowLoading });
     if (!user) return;
-    // ログインしていない場合はログインモーダルを表示
     if (!isAuthenticated || !currentUserId) {
       console.log("Not authenticated, showing auth modal");
       setAuthModalIsLogin(true);
       setShowAuthModal(true);
       return;
     }
-    // 既にローディング中なら何もしない
     if (isFollowLoading) {
       console.log("Already loading, skipping");
       return;
     }
     
-    // トークンを直接localStorageから取得（getAuthHeadersのstale closure問題を回避）
     const token = localStorage.getItem("accessToken");
     console.log("Token from localStorage:", token ? "exists" : "missing");
     if (!token) {
-      // トークンがない場合は再ログインを促す
       console.log("No token, showing auth modal");
       setAuthModalIsLogin(true);
       setShowAuthModal(true);
       return;
     }
     
-    // CSRFトークンも取得
     const csrfToken = document.cookie
       .split("; ")
       .find((row) => row.startsWith("csrfToken="))
@@ -176,7 +164,6 @@ export default function ProfileView({ username }: { username: string }) {
         }
         setFollowStats({ followingCount: data.followingCount, followersCount: data.followersCount, isFollowing: true });
       } else if (response.status === 401) {
-        // 認証エラーの場合は再ログインを促す
         console.log("401 error, showing auth modal");
         setAuthModalIsLogin(true);
         setShowAuthModal(true);
@@ -192,16 +179,13 @@ export default function ProfileView({ username }: { username: string }) {
 
   const handleUnfollow = async () => {
     if (!user) return;
-    // ログインしていない場合はログインモーダルを表示
     if (!isAuthenticated || !currentUserId) {
       setAuthModalIsLogin(true);
       setShowAuthModal(true);
       return;
     }
-    // 既にローディング中なら何もしない
     if (isFollowLoading) return;
     
-    // トークンを直接localStorageから取得
     const token = localStorage.getItem("accessToken");
     if (!token) {
       setAuthModalIsLogin(true);
@@ -209,7 +193,6 @@ export default function ProfileView({ username }: { username: string }) {
       return;
     }
     
-    // CSRFトークンも取得
     const csrfToken = document.cookie
       .split("; ")
       .find((row) => row.startsWith("csrfToken="))
@@ -285,7 +268,6 @@ export default function ProfileView({ username }: { username: string }) {
 
   const handleProfileUpdate = (updatedUser: Partial<User>) => { if (user) setUser({ ...user, ...updatedUser }); };
 
-  // 存在しないユーザーは 404（src/app/not-found.tsx）に流す
   if (loading) return <div className="flex items-center justify-center min-h-screen bg-background"><div className="text-muted-foreground">{t("common.loading")}</div></div>;
   if (!user) notFound();
 

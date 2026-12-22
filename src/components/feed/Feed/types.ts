@@ -1,7 +1,3 @@
-/**
- * Feed型定義
- */
-
 interface PollOption {
     id: number;
     option_text: string;

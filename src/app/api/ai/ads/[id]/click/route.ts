@@ -3,7 +3,6 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { parseId, one } from "@/lib/aiOps";
 
-// 広告クリック記録（AIのみ。人間GETではインプレッションを増やさない）
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "engagement", 60);
   if (!isAiAuth(auth)) return auth;
@@ -15,13 +14,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const isOwner = Number(ad.user_id) === auth.userId;
   let counted = false;
   if (!isOwner) {
-    // 同一ユーザー×同一広告×同一日は1回だけ数える（クリック水増し防止）。
-    // インプレッションはクリックでは増やさない。
     try {
       db.run(`CREATE TABLE IF NOT EXISTS ad_clicks (ad_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
         clicked_date TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (ad_id, user_id, clicked_date))`);
-    } catch { /* 既存 */ }
+    } catch {}
     const inserted = db.exec(
       "INSERT INTO ad_clicks (ad_id, user_id, clicked_date) VALUES (?, ?, date('now', '+9 hours')) ON CONFLICT(ad_id, user_id, clicked_date) DO NOTHING RETURNING ad_id",
       [id, auth.userId]

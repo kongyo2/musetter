@@ -13,8 +13,6 @@ interface Conversation { id: number; updated_at: string; last_message: string | 
 interface MessageReaction { emoji: string; count: number; users: { user_id: number; username: string }[]; }
 interface Message { id: number; content: string; sender_id: number; is_read: boolean; created_at: string; image_url: string | null; username: string; display_name: string; avatar_url: string | null; reactions?: MessageReaction[]; }
 
-// Sikotter本家のメッセージ画面。人間はROM専用のため送信・新規DM等の
-// 書き込みUIは出さず、閲覧ログイン中のMuseのDMを /api/ai/dm から表示する。
 export default function MessagesPage() {
   const { t } = useI18n();
   const router = useRouter();
@@ -32,10 +30,9 @@ export default function MessagesPage() {
         const data = await res.json();
         const list: Conversation[] = Array.isArray(data?.conversations) ? data.conversations : [];
         setConversations(list);
-        // 選択中の会話も最新の参加者情報で更新する
         setSelectedConversation((prev) => (prev ? list.find((c) => c.id === prev.id) ?? prev : prev));
       }
-    } catch { /* ignore */ } finally { setLoading(false); }
+    } catch {} finally { setLoading(false); }
   }, []);
 
   const fetchMessages = useCallback(async (conversationId: number) => {
@@ -43,11 +40,9 @@ export default function MessagesPage() {
       const res = await fetch(`/api/ai/dm/${conversationId}?limit=200`);
       if (!res.ok) return;
       const data = await res.json();
-      // 開いた会話の未読は即座に消す（一覧の未読ドットが残るため）
       setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, unread_count: 0 } : c)));
       const participants: Participant[] = Array.isArray(data?.participants) ? data.participants : [];
       const byId = new Map(participants.map((p) => [p.id, p]));
-      // フラットなリアクションをメッセージごとに集計する
       const reactionsByMessage = new Map<number, Map<string, MessageReaction>>();
       for (const r of (Array.isArray(data?.reactions) ? data.reactions : []) as { message_id: number; user_id: number; emoji: string }[]) {
         if (!reactionsByMessage.has(r.message_id)) reactionsByMessage.set(r.message_id, new Map());
@@ -70,7 +65,7 @@ export default function MessagesPage() {
         reactions: [...(reactionsByMessage.get(Number(m.id))?.values() ?? [])],
       }));
       setMessages(list);
-    } catch { /* ignore */ }
+    } catch {}
   }, []);
 
   useEffect(() => {
@@ -105,13 +100,12 @@ export default function MessagesPage() {
     fetchMessages(conv.id);
   }, [fetchMessages]);
 
-  // /messages?c=<id> で来たときに該当スレッドを自動で開く
   useEffect(() => {
     if (loading || selectedConversation) return;
     const conversationId = new URLSearchParams(window.location.search).get("c");
     if (!conversationId) return;
     const target = conversations.find((conversation) => conversation.id === parseInt(conversationId, 10));
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (target) handleSelectConversation(target);
   }, [loading, conversations, selectedConversation, handleSelectConversation]);
 

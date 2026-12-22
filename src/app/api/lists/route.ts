@@ -9,21 +9,17 @@ import { acquireKeyedLock } from '@/lib/locks';
 import { listLimit } from '@/lib/models/shop';
 import { parseBoundedInt } from "@/lib/queryParams";
 
-// リスト一覧取得
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const rawUserId = searchParams.get('userId');
     const parsedUserId = rawUserId !== null && /^[0-9]+$/.test(rawUserId) ? parseInt(rawUserId, 10) : NaN;
     const userId = Number.isInteger(parsedUserId) && parsedUserId > 0 ? String(parsedUserId) : null;
-    const type = searchParams.get('type') || 'own'; // own, discover
+    const type = searchParams.get('type') || 'own';
 
     const db = await getDb();
 
     if (type === 'discover') {
-      // 新しいリストを見つける（公開リストのみ）。
-      // リストが公開でも、所有者が非公開アカウントならフォロワー以外には出さない。
-      // ブロック関係にある相手のリストも一覧から除外する。
       const viewerId = await getViewerId(request);
       const blockedUserIds = viewerId ? await getBlockRelatedUserIds(viewerId) : [];
       const conditions = ['l.is_private = 0', 'COALESCE(u.is_suspended, 0) = 0'];
@@ -72,7 +68,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(lists);
     }
 
-    // 自分のリスト
     if (!userId) {
       return NextResponse.json({ error: 'userId is required' }, { status: 400 });
     }
@@ -116,13 +111,11 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// リスト作成
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
 
-    // JWTトークンから認証済みユーザーを取得
     const { verifyAccessToken } = await import("@/lib/middleware/auth");
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
@@ -131,10 +124,8 @@ export async function POST(request: NextRequest) {
 
     const { name, description, isPrivate } = await readJsonSafe(request);
 
-    // 認証済みユーザーのIDを使用
     const userId = authUser.userId;
 
-    // レート制限チェック（1分に10回まで）
     const rateLimit = checkRateLimit(`list-create:${userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -155,7 +146,6 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
-    // 件数上限の確認と作成を同一キーで直列化する（並行作成で上限を超えないようにする）
     const releaseLock = await acquireKeyedLock(`list-create:${userId}`);
     try {
       const countResult = db.exec('SELECT COUNT(*) FROM lists WHERE user_id = ?', [userId]);

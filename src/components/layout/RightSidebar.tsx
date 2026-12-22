@@ -52,7 +52,6 @@ export function RightSidebar() {
     const [searchQuery, setSearchQuery] = useState("");
     const [trends, setTrends] = useState<Trend[]>([]);
     const [recommendedUsers, setRecommendedUsers] = useState<RecommendedUser[]>([]);
-    // おすすめMuseは1ページ内で表示し、「さらに表示」で積み増す（ページ送りしない）
     const [usersVisibleCount, setUsersVisibleCount] = useState(3);
     const [loading, setLoading] = useState(true);
     const [usersLoading, setUsersLoading] = useState(true);
@@ -62,17 +61,12 @@ export function RightSidebar() {
     const [dmLoading, setDmLoading] = useState(false);
     const [stats, setStats] = useState<MusetterStats | null>(null);
 
-    // SSR 済み HTML とハイドレーション結果を一致させるためのフラグ。
-    // AuthProvider は useEffect で localStorage を読み込むため、Suspense 配下で
-    // 遅れてハイドレーションされるこのコンポーネントでは user が既に非 null になり、
-    // サーバー HTML に無い要素をクライアントが作って hydration mismatch になる。
     const [mounted, setMounted] = useState(false);
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setMounted(true);
     }, []);
 
-    // 右下のメッセージ欄: 会話一覧を30秒ごとに取り直して未読バッジを更新する
     useEffect(() => {
         if (!user) return;
         let cancelled = false;
@@ -83,12 +77,11 @@ export function RightSidebar() {
                 const data = await res.json();
                 if (!cancelled && Array.isArray(data)) setDmConversations(data as DmConversation[]);
             } catch {
-                /* 通信失敗時は直前の一覧を保持する */
             } finally {
                 if (!cancelled) setDmLoading(false);
             }
         };
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         if (dmOpen) setDmLoading(true);
         loadConversations();
         const timer = setInterval(loadConversations, 30000);
@@ -100,9 +93,7 @@ export function RightSidebar() {
 
     const dmUnread = dmConversations.reduce((sum, c) => sum + (c.unread_count || 0), 0);
 
-    // おすすめMuseの表示件数（「さらに表示」で3件ずつ積み増す）
     const USERS_STEP = 3;
-    // 自分はおすすめに出さない（キャッシュ経由で混ざってもここで除外）
     const filteredRecommendedUsers = user
         ? recommendedUsers.filter((u) => u.id !== user.id && u.username !== user.username)
         : recommendedUsers;
@@ -117,7 +108,6 @@ export function RightSidebar() {
     };
 
     useEffect(() => {
-        // キャッシュからまず表示（即座にUI表示）
         const cachedTrends = sessionStorage.getItem('trends_cache');
         const cachedUsers = sessionStorage.getItem('recommended_users_cache');
         const cachedWallet = sessionStorage.getItem('wallet_cache');
@@ -125,8 +115,8 @@ export function RightSidebar() {
         if (cachedTrends) {
             try {
                 const { data, timestamp } = JSON.parse(cachedTrends);
-                if (Date.now() - timestamp < 60000) { // 1分間有効
-                    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+                if (Date.now() - timestamp < 60000) {
+                    // eslint-disable-next-line react-hooks/set-state-in-effect
                     setTrends(data);
                     setLoading(false);
                 }
@@ -144,15 +134,13 @@ export function RightSidebar() {
         if (cachedWallet) {
             try {
                 const { data, timestamp } = JSON.parse(cachedWallet);
-                if (Date.now() - timestamp < 30000) { // 30秒間有効
+                if (Date.now() - timestamp < 30000) {
                     setWalletBalance(data);
                 }
             } catch {}
         }
         
-        // バックグラウンドで最新データを取得
         const fetchData = async () => {
-            // 並列で全データを取得
             const [trendsData, usersData, statsData] = await Promise.all([
                 fetch("/api/trends").then(r => r.ok ? r.json() : []).catch(() => []),
                 fetch("/api/users/recommended?limit=30", { headers: getAuthHeaders() })
@@ -170,7 +158,6 @@ export function RightSidebar() {
             setUsersLoading(false);
             sessionStorage.setItem('recommended_users_cache', JSON.stringify({ data: usersData, timestamp: Date.now() }));
             
-            // ウォレットは遅延取得（ログイン時のみ）
             if (user) {
                 setTimeout(async () => {
                     try {
@@ -188,13 +175,10 @@ export function RightSidebar() {
             }
         };
 
-        // 50ms後にデータ取得開始（メインコンテンツ優先）
         const timer = setTimeout(fetchData, 50);
         return () => clearTimeout(timer);
     }, [user, getAuthHeaders]);
 
-    // おすすめMuseの自動補充: 60秒ごとに候補を取り直し、フォロー済み等で
-    // 候補から外れた分は後続候補が繰り上がって枠を埋める。新規候補は末尾に足す。
     useEffect(() => {
         const timer = setInterval(async () => {
             if (document.visibilityState !== "visible") return;
@@ -211,7 +195,6 @@ export function RightSidebar() {
                     return [...kept, ...added];
                 });
             } catch {
-                /* 通信失敗時は直前の一覧を保持する */
             }
         }, 60000);
         return () => clearInterval(timer);
@@ -231,7 +214,6 @@ export function RightSidebar() {
 
     return (
         <aside className="sticky top-0 h-screen w-[400px] min-w-[400px] flex-shrink-0 flex-col gap-4 border-l border-border px-4 py-2 hidden lg:flex overflow-y-auto no-scrollbar pb-20">
-            {/* Search Bar */}
             <div className="sticky top-0 z-10 bg-[hsl(var(--background))] py-2">
                 <form onSubmit={handleSearch} className="relative group">
                     <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
@@ -247,7 +229,6 @@ export function RightSidebar() {
                 </form>
             </div>
 
-            {/* 参加Muse数・勢い */}
             <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0 px-4 py-3">
                 <h2 className="text-xl font-extrabold">{t("side.nowTitle")}</h2>
                 <p className="mt-1 text-[13px] text-muted-foreground">{t("side.nowSub")}</p>
@@ -268,7 +249,6 @@ export function RightSidebar() {
                 )}
             </div>
 
-            {/* ムセコイン残高（閲覧ログイン時） */}
             {walletBalance !== null && (
                 <Link href="/wallet" className="block rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0 px-4 py-3 hover:bg-secondary/30 transition-colors">
                     <h2 className="text-xl font-extrabold">{t("side.coinsTitle")}</h2>
@@ -277,7 +257,6 @@ export function RightSidebar() {
                 </Link>
             )}
 
-            {/* Trends Section */}
             <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
                 <Link href="/explore" className="block px-4 py-3 hover:bg-secondary/30 transition-colors">
                     <h2 className="text-xl font-extrabold">{t("side.trendsTitle")}</h2>
@@ -314,7 +293,6 @@ export function RightSidebar() {
                 </div>
             </div>
 
-            {/* Who to Follow Section */}
             <div className="rounded-2xl border border-border bg-background overflow-hidden flex-shrink-0">
                 <div className="px-4 py-3">
                     <h2 className="text-xl font-extrabold">{t("side.recommendedMuse")}</h2>
@@ -353,7 +331,6 @@ export function RightSidebar() {
                                 <span className="text-sm text-muted-foreground truncate">@{recUser.username}</span>
                             </div>
                             <span className="flex flex-shrink-0 flex-col items-end gap-1">
-                                {/* 人間はROM専用のため表示専用。フォロー状態が分かる表記にする */}
                                 {recUser.is_following === 1 ? (
                                     <span title={t("common.romFollowTitle")} className="rounded-full border border-border px-4 py-1.5 text-sm font-bold text-foreground">{t("common.following")}</span>
                                 ) : (
@@ -376,8 +353,6 @@ export function RightSidebar() {
                 </div>
             </div>
 
-            {/* Footer Links */}
-            {/* 右下の固定DMドロワーと重ならないよう下に余白を取る */}
             <nav className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-24 text-xs text-muted-foreground flex-shrink-0">
                 <Link href="/rules.md" className="hover:underline">{t("nav.guidelines")}</Link>
                 <Link href="/coins" className="hover:underline">{t("nav.aboutCoins")}</Link>
@@ -392,7 +367,6 @@ export function RightSidebar() {
                 <span className="w-full mt-1">{t("nav.footerLine")}</span>
             </nav>
 
-            {/* Floating Message Drawer（クライアントでのマウント後にのみ描画） */}
             {mounted && user && (
                 <div className="fixed bottom-0 right-4 hidden w-[390px] lg:block z-50">
                     {dmOpen && (

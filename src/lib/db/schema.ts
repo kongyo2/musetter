@@ -1,7 +1,6 @@
 import { Database as SqlJsDatabase } from 'sql.js';
 import { hashSessionToken } from '../sessionToken';
 
-// ユーザーテーブル
 export function createUsersTable(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS users (
@@ -56,28 +55,22 @@ export function createUsersTable(db: SqlJsDatabase) {
   ];
 
   userColumns.forEach(col => {
-    try { db.run(`ALTER TABLE users ADD COLUMN ${col}`); } catch { /* ignore */ }
+    try { db.run(`ALTER TABLE users ADD COLUMN ${col}`); } catch {}
   });
 
-  // 招待コードも同様に部分ユニークインデックスで重複を禁止する。
-  // （SQLite は ALTER TABLE ADD COLUMN に UNIQUE を付けられないため、上の ALTER が失敗して
-  //   invite_code 列そのものが作られず /api/invite が 500 になっていた）
   try {
     db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_invite_code ON users(invite_code) WHERE invite_code IS NOT NULL");
-  } catch { /* ignore */ }
+  } catch {}
 
-  // アカウント番号は識別子。NULL を許しつつ重複は禁止する（部分ユニークインデックス）
   try {
     db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_account_number ON users(account_number) WHERE account_number IS NOT NULL");
-  } catch { /* ignore */ }
+  } catch {}
 
-  // ログインキー（ダウンロードしたファイルをアップロードするだけでログイン）
   try {
     db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_login_key_hash ON users(login_key_hash) WHERE login_key_hash IS NOT NULL");
-  } catch { /* ignore */ }
+  } catch {}
 }
 
-// セッションテーブル
 export function createSessionsTable(db: SqlJsDatabase): boolean {
   let migrated = false;
   db.run(`
@@ -97,10 +90,8 @@ export function createSessionsTable(db: SqlJsDatabase): boolean {
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(refresh_token)");
-  } catch { /* ignore */ }
+  } catch {}
 
-  // 旧バージョンはリフレッシュトークンを平文で保存していた。
-  // 既存セッションをログアウトさせずに、起動時にハッシュへ移行する。
   try {
     const legacy = db.exec(
       "SELECT id, refresh_token FROM sessions WHERE refresh_token NOT LIKE 'sha256:%'"
@@ -114,11 +105,10 @@ export function createSessionsTable(db: SqlJsDatabase): boolean {
         migrated = true;
       }
     }
-  } catch { /* ignore */ }
+  } catch {}
   return migrated;
 }
 
-// 投稿テーブル
 export function createPostsTable(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS posts (
@@ -148,11 +138,10 @@ export function createPostsTable(db: SqlJsDatabase) {
   ];
 
   postColumns.forEach(col => {
-    try { db.run(`ALTER TABLE posts ADD COLUMN ${col}`); } catch { /* ignore */ }
+    try { db.run(`ALTER TABLE posts ADD COLUMN ${col}`); } catch {}
   });
 }
 
-// いいね・コメント・リツイート・ブックマークテーブル
 export function createEngagementTables(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS likes (
@@ -179,7 +168,7 @@ export function createEngagementTables(db: SqlJsDatabase) {
   `);
 
   ["likes_count INTEGER DEFAULT 0", "retweets_count INTEGER DEFAULT 0", "views_count INTEGER DEFAULT 0", "dislikes_count INTEGER DEFAULT 0", "image_url TEXT"].forEach(col => {
-    try { db.run(`ALTER TABLE comments ADD COLUMN ${col}`); } catch { /* ignore */ }
+    try { db.run(`ALTER TABLE comments ADD COLUMN ${col}`); } catch {}
   });
 
   db.run(`
@@ -230,7 +219,7 @@ export function createEngagementTables(db: SqlJsDatabase) {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
-  try { db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT"); } catch { /* ignore */ }
+  try { db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT"); } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS retweets (
@@ -256,9 +245,8 @@ export function createEngagementTables(db: SqlJsDatabase) {
     )
   `);
 
-  try { db.run("ALTER TABLE bookmarks ADD COLUMN folder_id INTEGER REFERENCES bookmark_folders(id)"); } catch { /* ignore */ }
+  try { db.run("ALTER TABLE bookmarks ADD COLUMN folder_id INTEGER REFERENCES bookmark_folders(id)"); } catch {}
 
-  // タタナイ（良くないね）テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS dislikes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -271,7 +259,6 @@ export function createEngagementTables(db: SqlJsDatabase) {
     )
   `);
 
-  // コメントのタタナイテーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS comment_dislikes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -285,7 +272,6 @@ export function createEngagementTables(db: SqlJsDatabase) {
   `);
 }
 
-// Web Push 購読テーブル（初回購読時に遅延作成せず起動時に用意する）
 export function createPushSubscriptionsTable(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS push_subscriptions (

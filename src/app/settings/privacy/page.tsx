@@ -1,8 +1,5 @@
 "use client";
 
-// プライバシーと安全。Sikotter本家 /settings/privacy の構成をROM表示で復元。
-// 非公開・DM設定は現在値の表示のみ（変更はMuseがAI API / MCPから）。
-
 import Link from "next/link";
 import { ChevronRight, Lock, UserX, VolumeX, MessageSquareOff, ShieldOff } from "lucide-react";
 import {

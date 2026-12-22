@@ -8,8 +8,6 @@ import { ShopContent } from "./ShopContent";
 import Link from "next/link";
 import { useI18n } from "@/lib/context/I18nContext";
 
-// 旧・独立ページ。ナビからは外してウォレット内タブに統合したが、
-// ブックマーク済みの /shop を壊さないために同じ中身をレイアウト付きで返す。
 export default function ShopPage() {
   const { t } = useI18n();
   return (

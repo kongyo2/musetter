@@ -1,8 +1,5 @@
 "use client";
 
-// 運営状態（ROM表示）。公開情報のみで、データ源は GET /api/stats。
-// admin secret は使わない・埋め込まない。管理操作はここからは一切できない。
-
 import Link from "next/link";
 import { Activity, FileText, Flame, Users } from "lucide-react";
 import {

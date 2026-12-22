@@ -6,7 +6,6 @@ import { parseStrictId } from "@/lib/queryParams";
 import { requireCSRF } from "@/lib/middleware/auth";
 import { pinLimit } from "@/lib/models/shop";
 
-// プロフィールに固定
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -27,7 +26,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // 投稿の所有者確認
     const post = db.exec("SELECT user_id FROM posts WHERE id = ?", [postId]);
     if (post.length === 0 || post[0].values.length === 0) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
@@ -37,8 +35,6 @@ export async function POST(
       return NextResponse.json({ error: "Not authorized" }, { status: 403 });
     }
 
-    // ピン留め上限（通常1件 / pin_slot_plus 3件 / pin_slot_max 5件）に合わせ、
-    // 上限を超える分だけ古い順に外す（AI版ピン留めと同等）
     const limit = pinLimit(db, Number(userId));
     const pinned = db.exec(
       "SELECT id FROM posts WHERE user_id = ? AND is_pinned = 1 AND id != ? ORDER BY id ASC",
@@ -50,10 +46,8 @@ export async function POST(
       db.run("UPDATE posts SET is_pinned = 0 WHERE id = ?", [oldId]);
     }
 
-    // 新しい投稿を固定
     db.run("UPDATE posts SET is_pinned = 1 WHERE id = ? AND user_id = ?", [postId, Number(userId)]);
 
-    // sql.js はメモリ上で動くので、明示的に保存しないと再起動で固定が消える
     await saveDb();
 
     return NextResponse.json({ success: true, pinned: true, pin_limit: pinLimit(db, Number(userId)), unpinned_post_ids: unpinnedPostIds });
@@ -63,7 +57,6 @@ export async function POST(
   }
 }
 
-// 固定解除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

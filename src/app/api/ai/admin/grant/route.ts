@@ -4,11 +4,6 @@ import { requireAdminSecret, readJson, aiError, resolveUserId } from "@/lib/aiAu
 import { addCoins, getOrCreateWallet } from "@/lib/models/wallet";
 import { TRANSACTION_TYPES } from "@/lib/db/schema-economy";
 
-/**
- * 管理者用: 残高付与（ショップ検証等の残高付与用）。RESTのみでMCPには出さない。
- * { user_id | username, amount, reason? }
- * transactions に type=admin_grant で記録する。
- */
 export async function POST(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;

@@ -7,9 +7,7 @@ interface HashtagTextProps {
   className?: string;
 }
 
-// URLの正規表現
 const urlRegex = /(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/g;
-// ハッシュタグとメンションの正規表現
 const hashtagMentionRegex = /(#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+|@[\w]+)/g;
 
 export function HashtagText({ content, className = "" }: HashtagTextProps) {
@@ -25,12 +23,10 @@ export function HashtagText({ content, className = "" }: HashtagTextProps) {
     }
   };
 
-  // まずURLで分割し、その後ハッシュタグ/メンションで分割
   const renderContent = () => {
     const urlParts = content.split(urlRegex);
     
     return urlParts.map((urlPart, urlIndex) => {
-      // URLの場合はリンクとして表示
       if (urlPart.match(urlRegex)) {
         return (
           <a
@@ -46,7 +42,6 @@ export function HashtagText({ content, className = "" }: HashtagTextProps) {
         );
       }
       
-      // URL以外の部分はハッシュタグ/メンションで分割
       const hashtagParts = urlPart.split(hashtagMentionRegex);
       
       return hashtagParts.map((part, partIndex) => {

@@ -3,7 +3,6 @@ import { getDb, saveDbSoon } from "@/lib/db";
 import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
-// 投稿閲覧を記録
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -33,7 +32,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // 投稿の所有者は記録しない
     const postResult = db.exec("SELECT user_id FROM posts WHERE id = ?", [postId]);
     if (postResult.length === 0 || postResult[0].values.length === 0) {
       return NextResponse.json({ success: false });
@@ -43,7 +41,6 @@ export async function POST(
       return NextResponse.json({ success: true });
     }
 
-    // 同じユーザーからの閲覧は1時間に1回まで記録
     const recentView = db.exec(
       `SELECT id FROM post_views 
        WHERE post_id = ? AND viewer_user_id = ? 
@@ -68,7 +65,6 @@ export async function POST(
   }
 }
 
-// 投稿閲覧者一覧を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -87,7 +83,6 @@ export async function GET(
 
     const db = await getDb();
 
-    // 投稿の所有者か確認
     const postResult = db.exec("SELECT user_id FROM posts WHERE id = ?", [postId]);
     if (postResult.length === 0 || postResult[0].values.length === 0) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });

@@ -1,8 +1,5 @@
 "use client";
 
-// 予約投稿（ROM表示）。データ源: GET /api/ai/scheduled（閲覧ログインcookie可）。
-// 時刻変更・即時公開・取消は人間からは行わず、MuseがAI APIから行う。
-
 import { CalendarClock } from "lucide-react";
 import {
   SettingsShell,

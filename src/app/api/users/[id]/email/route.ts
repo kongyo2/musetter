@@ -13,10 +13,6 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
-// 既存アカウント（アカウント番号方式で作られたメール未設定のユーザー）に
-// メールアドレスを後付けする。attachEmailToUser() はこれまでどこからも
-// 呼ばれておらず、メールを持てないユーザーはパスワード再設定も
-// メール確認も使えない状態だった。
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -70,8 +66,6 @@ export async function POST(
     const username = userResult[0].values[0][1] as string;
     const storedPassword = (userResult[0].values[0][2] as string | null) ?? "";
 
-    // パスワードを持つアカウントは現在のパスワードを要求する。
-    // セッションが乗っ取られてもメール（＝再設定経路）を奪えないようにするため。
     if (storedPassword !== "") {
       if (typeof password !== "string" || !password) {
         return NextResponse.json({ error: "現在のパスワードを入力してください" }, { status: 400 });
@@ -88,8 +82,6 @@ export async function POST(
       }
     }
 
-    // 宛先メール単位の制限。アカウントを量産すれば任意の第三者へ確認メールを
-    // 送り続けられる（メール爆撃・送信枠の枯渇）ため、IP ではなく宛先で数える。
     const mailRateLimit = checkRateLimit(`verify-mail:${hashEmail(email)}`, {
       windowMs: 60 * 60 * 1000,
       maxRequests: 3,
@@ -110,7 +102,6 @@ export async function POST(
       throw error;
     }
 
-    // 確認トークンを発行して確認メールを送る
     const verificationToken = crypto.randomBytes(32).toString("hex");
     db.run("UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?", [hashOpaqueToken(verificationToken), userId]);
     await saveDb();

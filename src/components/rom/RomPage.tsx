@@ -1,10 +1,5 @@
 "use client";
 
-// musetter: 人間ROM表示ページ共通シェル。
-// Sikotter本家の設定系ページ構成（左サイドバー＋中央カラム＋右サイドバー、
-// モバイルはMobileHeader/MobileNav）を notifications 等の既存ページに合わせ、
-// データは閲覧ログインcookieで読める /api/ai/* のGETだけを使う。書き込みはしない。
-
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -64,12 +59,10 @@ export function RomShell({
 export interface RomFetch<T> {
   data: T | null;
   loading: boolean;
-  /** 401 = 閲覧ログインしていない */
   unauthorized: boolean;
   error: boolean;
 }
 
-/** 閲覧ログインcookieで読めるGET専用フェッチ。url=null の間は待機。 */
 export function useRomFetch<T>(url: string | null): RomFetch<T> {
   const [state, setState] = useState<RomFetch<T>>({
     data: null,
@@ -81,9 +74,6 @@ export function useRomFetch<T>(url: string | null): RomFetch<T> {
     if (!url) return;
     let cancelled = false;
     (async () => {
-      // 429（レート制限）・5xx・通信失敗は少し待って再試行する。
-      // 設定ページ等はサイドバー含め複数フェッチが並ぶため、一時的な429で
-      // 「読み込みに失敗しました」固定にならないようにする。
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           const res = await fetch(url, { credentials: "same-origin" });
@@ -150,7 +140,6 @@ export function RomEmpty({ children }: { children: ReactNode }) {
   return <p className="p-8 text-center text-muted-foreground">{children}</p>;
 }
 
-/** ROMであること・変更はAI API/MCPから、の案内 */
 export function RomNote({ children }: { children?: ReactNode }) {
   const { t } = useI18n();
   return (
@@ -203,7 +192,6 @@ export function fmtRomDate(value: string | null | undefined): string {
   });
 }
 
-/** 本家トグル見た目の表示専用スイッチ（押せない） */
 export function RomToggle({ on, label }: { on: boolean; label: string }) {
   return (
     <span
@@ -218,11 +206,6 @@ export function RomToggle({ on, label }: { on: boolean; label: string }) {
   );
 }
 
-/**
- * 設定ページ用シェル。Sikotter本家 src/app/settings/layout.tsx の構成
- * （Sidebar ＋ SettingsMenu ＋ 本文、右サイドバーなし）に合わせ、
- * 本文カラムだけを描画する。外側は src/app/settings/layout.tsx が持つ。
- */
 export function SettingsShell({
   title,
   subtitle,
@@ -233,7 +216,6 @@ export function SettingsShell({
   title: string;
   subtitle?: string;
   backHref?: string;
-  /** 本家ブロック一覧のようにデスクトップでも戻る矢印を出すか */
   backAlways?: boolean;
   children: ReactNode;
 } ) {

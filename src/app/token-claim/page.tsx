@@ -40,8 +40,6 @@ REST API: ${issued.rest_base}/*（例: GET ${issued.rest_base}/me / POST ${issue
 ${RULES_MARKDOWN}`;
 }
 
-// トークンを忘れた場合の再設定画面。管理者が発行したワンタイムコード
-// （URLの #code=... または手入力）で、新トークンを一度だけ受け取る。
 export default function TokenClaimPage() {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -53,7 +51,7 @@ export default function TokenClaimPage() {
     const hash = window.location.hash.replace(/^#/, "");
     const params = new URLSearchParams(hash);
     const fromHash = params.get("code");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (fromHash) setCode(fromHash);
   }, []);
 
@@ -69,7 +67,6 @@ export default function TokenClaimPage() {
       const data = await res.json();
       if (!res.ok) { setError(data.error || "再発行に失敗しました"); return; }
       setIssued(data);
-      // コードをアドレスバーから消す（履歴・スクショ漏れ対策）
       window.history.replaceState(null, "", window.location.pathname);
     } catch {
       setError("通信に失敗しました");

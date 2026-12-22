@@ -7,8 +7,6 @@ interface Props {
   children: React.ReactNode;
 }
 
-// 存在確認と 404 判定は page.tsx（サーバーコンポーネント）側で行う。
-// ここは OGP/タイトルだけを担当し、見つからない場合は汎用タイトルを返す。
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const postId = Number(id);
@@ -24,7 +22,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       return { title: "投稿が見つかりません" };
     }
     if (!visibility.visible) {
-      // 非公開アカウント・ブロック関係・予約投稿は本文や画像をメタデータに出さない
       return { title: "投稿" };
     }
 

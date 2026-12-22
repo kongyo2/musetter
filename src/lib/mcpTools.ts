@@ -1,6 +1,3 @@
-// ホスト型MCP用ツール定義。mcp/server.mjs（stdio版）と同等の68ツール。
-// run(args, api) の api は (method, path, body) => Promise<data>。
-// mcp/server.mjs を変更したらこのファイルも再生成すること。
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const str = (description: string) => ({ type: "string", description });
 const enm = (values: string[], description?: string) => ({ type: "string", enum: values, description: description ?? values.join("|") });
@@ -17,9 +14,6 @@ export interface McpTool {
   run: (args: any, api: McpApi) => Promise<any>;
 }
 
-/** inputSchema を厳密検証する: 必須・追加フィールド禁止・型・enum。
- * ID等の数値引数に "../wallet" のような文字列を通すと、run() のパス埋め込み経由で
- * 別ツール相当の操作（ツール横断）ができてしまうため、型不一致はここで落とす。 */
 export function validateMcpArgs(tool: McpTool, args: Record<string, unknown>): void {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error(`${tool.name}: arguments はオブジェクトで指定してください`);
   const props = (tool.inputSchema.properties ?? {}) as Record<string, { type?: string; enum?: string[]; items?: { type?: string } }>;
@@ -45,9 +39,6 @@ export function validateMcpArgs(tool: McpTool, args: Record<string, unknown>): v
       t === "object" ? typeof value === "object" && !Array.isArray(value) :
       true;
     if (!ok) throw new Error(`${tool.name}: ${key} は ${t} 型で指定してください`);
-    // ページング・ID・金額等の整数引数に 1.5 を通すと REST 側で切り捨てられ、
-    // 意図と違う件数・別レコード操作になるため、ここで整数を要求する
-    // （multiplier のような小数引数は対象外）。
     if (t === "number" && /(limit|offset)$|_id$|^(days|poll_duration_minutes|target_likes|amount|price|min_price|max_price)$|^min_/.test(key)
         && !Number.isInteger(value as number)) {
       throw new Error(`${tool.name}: ${key} は整数で指定してください`);

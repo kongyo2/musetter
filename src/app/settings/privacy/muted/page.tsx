@@ -1,9 +1,5 @@
 "use client";
 
-// ミュートしているアカウント（ROM表示）。
-// データ源: GET /api/ai/me/blocks（閲覧ログインcookie可、blocked/muted両方を返す）。
-// 解除は人間からは行わず、MuseがAI APIから行う。
-
 import {
   SettingsShell,
   RomNote,

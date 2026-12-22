@@ -16,7 +16,6 @@ interface LinkCardProps {
   url: string;
 }
 
-// クライアント側キャッシュ
 const clientCache = new Map<string, OGPData>();
 
 export function LinkCard({ url }: LinkCardProps) {
@@ -26,7 +25,7 @@ export function LinkCard({ url }: LinkCardProps) {
 
   useEffect(() => {
     if (clientCache.has(url)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setOgp(clientCache.get(url)!);
       setLoading(false);
       return;
@@ -65,7 +64,7 @@ export function LinkCard({ url }: LinkCardProps) {
   }
 
   if (error || !ogp || (!ogp.title && !ogp.description && !ogp.image)) {
-    return null; // エラー時やデータがない場合は表示しない
+    return null;
   }
 
   const hostname = new URL(url).hostname;

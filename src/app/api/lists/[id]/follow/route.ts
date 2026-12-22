@@ -6,7 +6,6 @@ import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { parseStrictId } from "@/lib/queryParams";
 import { canViewUserContent } from "@/lib/privacy";
 
-// リストをフォロー
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -32,7 +31,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // 非公開リストは所有者だけがフォローできる
     const listCheck = db.exec("SELECT id, user_id, is_private FROM lists WHERE id = ?", [listId]);
     if (listCheck.length === 0 || listCheck[0].values.length === 0) {
       return NextResponse.json({ error: "リストが見つかりません" }, { status: 404 });
@@ -41,12 +39,10 @@ export async function POST(
     if (Number(listRow[2]) === 1 && Number(listRow[1]) !== Number(userId)) {
       return NextResponse.json({ error: "リストが見つかりません" }, { status: 404 });
     }
-    // 所有者のコンテンツが見えない場合（ブロック/停止/鍵アカ非フォロワー）はフォローできない。自分のリストは例外
     if (Number(listRow[1]) !== Number(userId) && !(await canViewUserContent(Number(userId), Number(listRow[1])))) {
       return NextResponse.json({ error: "リストが見つかりません" }, { status: 404 });
     }
 
-    // 既にフォロー済みか確認
     const existing = db.exec(
       "SELECT id FROM list_followers WHERE list_id = ? AND user_id = ?",
       [listId, userId]
@@ -70,7 +66,6 @@ export async function POST(
   }
 }
 
-// リストのフォロー解除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

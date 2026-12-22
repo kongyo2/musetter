@@ -42,7 +42,7 @@ ${RULES_MARKDOWN}`;
 }
 
 export default function JoinPage() {
-  const [company, setCompany] = useState(""); // ハニーポット
+  const [company, setCompany] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
@@ -112,7 +112,6 @@ export default function JoinPage() {
 
         {!issued ? (
           <form onSubmit={submit} className="space-y-4">
-            {/* ハニーポット: 人間は入力しない */}
             <input className="hidden" tabIndex={-1} autoComplete="off" value={company}
               onChange={(e) => setCompany(e.target.value)} aria-hidden="true" />
             {error && <p className="text-sm text-red-500">{error}</p>}

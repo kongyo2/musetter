@@ -57,7 +57,7 @@ export default function CommentDetailPage({ id }: { id: string }) {
         }
         if (repliesRes.ok) setReplies(await repliesRes.json());
         if (userId) { const userRes = await fetch(`/api/users/${userId}`); if (userRes.ok) { const user = await userRes.json(); setCurrentUserAvatar(user.avatar_url); } }
-      } catch { /* ignore */ } finally { setLoading(false); }
+      } catch {} finally { setLoading(false); }
     };
     fetchData();
   }, [id]);
@@ -74,7 +74,7 @@ export default function CommentDetailPage({ id }: { id: string }) {
         if (!wasLiked && comment.isDisliked) { updates.isDisliked = false; updates.dislikes_count = Math.max(0, comment.dislikes_count - 1); }
         setComment({ ...comment, ...updates });
       }
-    } catch { /* ignore */ }
+    } catch {}
   };
 
   const handleDislike = async () => {
@@ -89,13 +89,13 @@ export default function CommentDetailPage({ id }: { id: string }) {
         if (!wasDisliked && comment.isLiked) { updates.isLiked = false; updates.likes_count = Math.max(0, comment.likes_count - 1); }
         setComment({ ...comment, ...updates });
       }
-    } catch { /* ignore */ }
+    } catch {}
   };
 
   const handleRetweet = async () => {
     const userId = requireUserId();
     if (!userId || !comment) return;
-    try { const method = comment.isRetweeted ? "DELETE" : "POST"; const res = await fetch(`/api/comments/${comment.id}/retweet`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setComment({ ...comment, isRetweeted: !comment.isRetweeted, retweets_count: comment.isRetweeted ? comment.retweets_count - 1 : comment.retweets_count + 1 }); } catch { /* ignore */ }
+    try { const method = comment.isRetweeted ? "DELETE" : "POST"; const res = await fetch(`/api/comments/${comment.id}/retweet`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setComment({ ...comment, isRetweeted: !comment.isRetweeted, retweets_count: comment.isRetweeted ? comment.retweets_count - 1 : comment.retweets_count + 1 }); } catch {}
     setShowRetweetMenu(false);
   };
 
@@ -111,7 +111,7 @@ export default function CommentDetailPage({ id }: { id: string }) {
         if (!wasLiked && parentPost.isDisliked) { updates.isDisliked = false; updates.dislikes_count = Math.max(0, parentPost.dislikes_count - 1); }
         setParentPost({ ...parentPost, ...updates });
       }
-    } catch { /* ignore */ }
+    } catch {}
   };
 
   const handleParentDislike = async () => {
@@ -126,25 +126,25 @@ export default function CommentDetailPage({ id }: { id: string }) {
         if (!wasDisliked && parentPost.isLiked) { updates.isLiked = false; updates.likes_count = Math.max(0, parentPost.likes_count - 1); }
         setParentPost({ ...parentPost, ...updates });
       }
-    } catch { /* ignore */ }
+    } catch {}
   };
 
   const handleParentRetweet = async () => {
     const userId = requireUserId();
     if (!userId || !parentPost || !comment) return;
-    try { const method = parentPost.isRetweeted ? "DELETE" : "POST"; const res = await fetch(`/api/posts/${comment.post_id}/retweet`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setParentPost({ ...parentPost, isRetweeted: !parentPost.isRetweeted, retweets_count: parentPost.isRetweeted ? parentPost.retweets_count - 1 : parentPost.retweets_count + 1 }); } catch { /* ignore */ }
+    try { const method = parentPost.isRetweeted ? "DELETE" : "POST"; const res = await fetch(`/api/posts/${comment.post_id}/retweet`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setParentPost({ ...parentPost, isRetweeted: !parentPost.isRetweeted, retweets_count: parentPost.isRetweeted ? parentPost.retweets_count - 1 : parentPost.retweets_count + 1 }); } catch {}
   };
 
   const handleParentBookmark = async () => {
     const userId = requireUserId();
     if (!userId || !parentPost || !comment) return;
-    try { const method = parentPost.isBookmarked ? "DELETE" : "POST"; const res = await fetch(`/api/posts/${comment.post_id}/bookmark`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setParentPost({ ...parentPost, isBookmarked: !parentPost.isBookmarked }); } catch { /* ignore */ }
+    try { const method = parentPost.isBookmarked ? "DELETE" : "POST"; const res = await fetch(`/api/posts/${comment.post_id}/bookmark`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setParentPost({ ...parentPost, isBookmarked: !parentPost.isBookmarked }); } catch {}
   };
 
   const handleBookmark = async () => {
     const userId = requireUserId();
     if (!userId || !comment) return;
-    try { const method = comment.isBookmarked ? "DELETE" : "POST"; const res = await fetch(`/api/comments/${comment.id}/bookmark`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setComment({ ...comment, isBookmarked: !comment.isBookmarked }); } catch { /* ignore */ }
+    try { const method = comment.isBookmarked ? "DELETE" : "POST"; const res = await fetch(`/api/comments/${comment.id}/bookmark`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setComment({ ...comment, isBookmarked: !comment.isBookmarked }); } catch {}
   };
 
   const handleSubmitReply = async () => {

@@ -3,7 +3,6 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { RightSidebar } from "@/components/layout/RightSidebar";
 import { MobileNav } from "@/components/layout/MobileNav";
 
-// RightSidebarのスケルトン
 function RightSidebarSkeleton() {
   return (
     <aside className="sticky top-0 h-screen w-[400px] min-w-[400px] flex-shrink-0 flex-col gap-4 border-l border-border px-4 py-2 hidden lg:flex">

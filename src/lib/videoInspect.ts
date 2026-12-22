@@ -1,15 +1,3 @@
-/**
- * 動画ファイルの寸法検査とメタデータ除去。
- *
- * 目的:
- *  - moov/tkhd に巨大な width/height を書いた「デコード爆弾」動画を弾く
- *  - MP4/MOV の udta/meta（©xyz の GPS、端末名など）を保存前に落とす
- *
- * ffprobe は導入していないため、コンテナを自前で走査する。
- * 解析できない場合は null を返し、呼び出し側は「寸法不明＝拒否しない」扱いにする
- * （ブラウザも寸法が読めない動画は描画できないため）。
- */
-
 export const MAX_VIDEO_SIDE = 8192;
 
 export type VideoInfo = {
@@ -73,14 +61,12 @@ function childrenOf(buf: Buffer, b: Box): Box[] {
 function readTkhdSize(buf: Buffer, b: Box): { width: number; height: number } {
   const end = b.start + b.size;
   if (end - b.start < b.header + 8) return { width: 0, height: 0 };
-  // width/height はバージョンに依らずボックス末尾の 16.16 固定小数点
   const width = buf.readUInt32BE(end - 8) / 65536;
   const height = buf.readUInt32BE(end - 4) / 65536;
   return { width: Math.round(width), height: Math.round(height) };
 }
 
 function readSampleEntrySize(buf: Buffer, stsd: Box): { width: number; height: number } {
-  // stsd: version/flags(4) + entry_count(4) + sample entry
   const p = stsd.start + stsd.header + 8;
   if (p + 36 > stsd.start + stsd.size) return { width: 0, height: 0 };
   const width = buf.readUInt16BE(p + 32);
@@ -172,11 +158,6 @@ function isXmpUuid(buf: Buffer, b: Box): boolean {
   return buf.toString("hex", p, p + 16).toUpperCase() === XMP_UUID;
 }
 
-/**
- * 削除対象のボックスを、同じ長さの free ボックスで置き換える。
- * 長さを変えないのは、moov が mdat より前にある fast-start 動画で
- * stco/co64 の絶対オフセットを壊さないため（サイズ再計算方式だと再生が壊れる）。
- */
 function freeBox(b: Box): Buffer {
   const out = Buffer.alloc(b.size);
   if (b.header === 16) {
@@ -201,7 +182,6 @@ function stripRange(
   parent: string,
   depth = 0
 ): { out: Buffer; changed: boolean; covered: boolean } | null {
-  // 深く入れ子にした細工MP4で再帰＋各階層の全量コピーを繰り返させない
   if (depth > MAX_MP4_DEPTH) return null;
   const boxes = parseBoxes(buf, start, end);
   if (boxes.length === 0) return null;
@@ -212,9 +192,7 @@ function stripRange(
   let changed = false;
 
   for (const b of boxes) {
-    // udta は GPS（©xyz）・端末名・作成アプリなどのメタデータ置き場
     const isUdta = b.type === "udta";
-    // moov 直下の meta は iTunes 系メタデータ
     const isMeta = b.type === "meta" && parent === "moov";
     if (isUdta || isMeta || isXmpUuid(buf, b)) {
       parts.push(freeBox(b));
@@ -236,7 +214,6 @@ function stripRange(
     parts.push(buf.subarray(b.start, b.start + b.size));
   }
 
-  // 変更なし階層はコピーせず元のビューを返す（階層ごとの全量コピー防止）
   if (!changed) return { out: buf.subarray(start, end), changed, covered };
   return { out: Buffer.concat(parts), changed, covered };
 }
@@ -250,8 +227,6 @@ function stripMp4Metadata(buf: Buffer): Buffer {
     return buf;
   }
 }
-
-// ---- WebM / Matroska ----
 
 function readVint(buf: Buffer, p: number, isId: boolean): { value: number; length: number } | null {
   if (p >= buf.length) return null;
@@ -316,8 +291,6 @@ function inspectWebm(buf: Buffer): VideoInfo | null {
   return { width, height, durationSeconds: null };
 }
 
-// ---- AVI (RIFF) ----
-
 function inspectAvi(buf: Buffer): VideoInfo | null {
   if (buf.length < 12) return null;
   if (buf.toString("latin1", 0, 4) !== "RIFF") return null;
@@ -353,6 +326,5 @@ export function inspectVideo(buf: Buffer, mime: string): VideoInfo | null {
 
 export function stripVideoMetadata(buf: Buffer, mime: string): Buffer {
   if (mime === "video/mp4" || mime === "video/quicktime") return stripMp4Metadata(buf);
-  // WebM の Tags は現状保持（寸法ガードのみ）
   return buf;
 }

@@ -11,11 +11,6 @@ export interface PushPayload {
 
 let vapidConfigured = false;
 
-/**
- * ブラウザの Web Push 購読へ通知を送る。
- * VAPID 鍵や購読が無ければ何もしない。通知の保存処理を妨げないよう、
- * 呼び出し側は await せずに投げる（失敗は握り潰す）。
- */
 export async function sendPushToUser(
   db: Database,
   userId: number,
@@ -40,7 +35,7 @@ export async function sendPushToUser(
       }))
       .filter((s) => isAllowedPushEndpoint(s.endpoint));
   } catch {
-    return; // テーブル未作成など
+    return;
   }
   if (subscriptions.length === 0) return;
 
@@ -76,7 +71,7 @@ export async function sendPushToUser(
 
     if (stale.length > 0) {
       for (const endpoint of stale) {
-        try { db.run("DELETE FROM push_subscriptions WHERE endpoint = ?", [endpoint]); } catch { /* noop */ }
+        try { db.run("DELETE FROM push_subscriptions WHERE endpoint = ?", [endpoint]); } catch {}
       }
       await saveDb();
     }

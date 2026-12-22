@@ -9,17 +9,14 @@ import { getUserOwnEmail } from "@/lib/models/user";
 
 export async function POST(request: NextRequest) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWT認証
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    // パスワード総当たり防止（アカウント単位。15分で10回まで）
     const rateLimit = checkRateLimit(`verify-password:${authUser.userId}`, {
       windowMs: 15 * 60 * 1000,
       maxRequests: 10,
@@ -40,7 +37,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 認証済みユーザーのIDを使用（リクエストのuserIdは無視）
     const userId = authUser.userId;
 
     const db = await getDb();
@@ -65,7 +61,6 @@ export async function POST(request: NextRequest) {
       account_number: (row[4] as string | null) ?? null,
     };
 
-    // パスワードを検証（Pepper対応）
     let isPasswordValid = false;
 
     if (isPepperConfigured()) {
@@ -75,7 +70,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Pepper付きで失敗した場合、Pepperなしでも試す
     if (!isPasswordValid) {
       isPasswordValid = await bcrypt.compare(password, user.password);
     }
@@ -87,7 +81,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // メールアドレスは本人の復号済みアドレスのみ返す（未設定・合成アドレスは null）
     const ownEmail = await getUserOwnEmail(userId);
 
     return NextResponse.json({

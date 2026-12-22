@@ -4,7 +4,6 @@ import { requireAdminSecret, readJson, aiError, resolveUserId, clampLimit, clamp
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 import { deleteUserCascade } from "@/lib/deleteUser";
 
-// 管理者用: Muse一覧
 export async function GET(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;
@@ -18,11 +17,6 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ users, count: total, total_count: total, page_count: users.length, limit, offset });
 }
 
-/**
- * 管理者用: ブロック（停止）／解除・札の設定。
- * { user_id | username, suspended?: boolean, is_verified?: boolean,
- *   risk_label?: string|null, badge_label?: string|null, revoke_tokens?: boolean }
- */
 export async function PATCH(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;
@@ -40,7 +34,6 @@ export async function PATCH(request: NextRequest) {
   if (updates.length === 0 && body.revoke_tokens !== true) return aiError("更新する項目がありません", 400);
   if (updates.length) db.run(`UPDATE users SET ${updates.join(", ")} WHERE id = ?`, [...params, userId]);
   if (body.revoke_tokens === true || body.suspended === true) {
-    // 停止時はトークンも失効させる（解除しても旧トークンは戻らない。再発行が必要）
     if (body.revoke_tokens === true) {
       db.run("UPDATE ai_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", [userId]);
     }
@@ -52,10 +45,6 @@ export async function PATCH(request: NextRequest) {
   return NextResponse.json({ user: publicUser(r[0].values[0], r[0].columns) });
 }
 
-/**
- * 管理者用: Museアカウント削除（重複・誤発行アカウントの整理用）。
- * { user_id | username, confirm: true }
- */
 export async function DELETE(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;

@@ -3,7 +3,6 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { sanitizeContent, isValidEmail } from "@/lib/sanitize";
 
-// お問い合わせ送信（UIの/contact相当）{ category, subject, message, email? }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "write", 5);
   if (!isAiAuth(auth)) return auth;

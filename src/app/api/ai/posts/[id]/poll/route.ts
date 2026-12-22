@@ -6,7 +6,6 @@ import { parseDbDate } from "@/lib/utils/date";
 import { parseId, requirePost, notFound, one } from "@/lib/aiOps";
 import { canInteractWithPost, getPostVisibilityForViewer } from "@/lib/privacy";
 
-// 投票の取得
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
@@ -19,7 +18,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   return NextResponse.json({ poll });
 }
 
-// 投票する { option_id }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "engagement", 60);
   if (!isAiAuth(auth)) return auth;

@@ -58,7 +58,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
       formData.append("file", croppedBlob, "cropped.jpg");
       formData.append("type", cropperType);
 
-      // CSRFトークンとアクセストークンを取得
       const csrfToken = document.cookie
         .split("; ")
         .find((row) => row.startsWith("csrfToken="))
@@ -95,7 +94,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
     setIsSaving(true);
 
     try {
-      // CSRFトークンとアクセストークンを取得
       const csrfToken = document.cookie
         .split("; ")
         .find((row) => row.startsWith("csrfToken="))
@@ -122,7 +120,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
 
       if (response.ok) {
         const data = await response.json();
-        // APIから返された最新のユーザー情報を使用
         const updatedUser = data.user || {
           display_name: editName,
           bio: editBio,
@@ -136,13 +133,11 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
         localStorage.setItem("displayName", updatedUser.display_name || editName);
         if (updatedUser.avatar_url || editAvatarUrl) {
           localStorage.setItem("avatarUrl", updatedUser.avatar_url || editAvatarUrl);
-          // sessionStorageも更新（MobileHeader/Sidebarで使用）
           sessionStorage.setItem("user_avatar", updatedUser.avatar_url || editAvatarUrl);
         } else {
           localStorage.removeItem("avatarUrl");
           sessionStorage.removeItem("user_avatar");
         }
-        // プロフィール更新フラグを設定（フィードのキャッシュをクリアするため）
         localStorage.setItem("profileUpdated", Date.now().toString());
         onClose();
       } else {
@@ -170,7 +165,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
 
       <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
         <div className="rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto bg-background">
-          {/* モーダルヘッダー */}
           <div className="sticky top-0 flex items-center justify-between px-4 py-3 border-b border-border bg-background">
             <div className="flex items-center gap-6">
               <button
@@ -193,7 +187,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
             </button>
           </div>
 
-          {/* バナー画像 */}
           <div
             className={`relative h-48 bg-gradient-to-r from-gray-300 to-gray-400 header-image-bg ${editHeaderUrl ? "" : ""}`}
             style={editHeaderUrl ? { backgroundImage: `url(${editHeaderUrl})` } : undefined}
@@ -228,7 +221,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
             )}
           </div>
 
-          {/* アバター */}
           <div className="px-4 -mt-16 mb-4">
             <div className="relative inline-block">
               <img
@@ -250,7 +242,6 @@ export function ProfileEditModal({ user, onClose, onSave }: ProfileEditModalProp
             </div>
           </div>
 
-          {/* フォーム */}
           <div className="px-4 pb-6 space-y-6">
             <FormField label="名前" value={editName} onChange={setEditName} maxLength={50} />
 

@@ -5,7 +5,6 @@ import { requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { bookmarkFolderLimit } from "@/lib/models/shop";
 
-// フォルダ一覧取得
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -43,7 +42,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// フォルダ作成
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -68,7 +66,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `ブックマークフォルダは${maxFolders}件まで作成できます` }, { status: 400 });
     }
 
-    // 同名フォルダのチェック
     const existingResult = db.exec(
       "SELECT id FROM bookmark_folders WHERE user_id = ? AND name = ?",
       [userId, trimmedName]
@@ -99,7 +96,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// フォルダ削除
 export async function DELETE(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -114,7 +110,6 @@ export async function DELETE(request: NextRequest) {
 
     const db = await getDb();
 
-    // フォルダの所有者確認
     const folderResult = db.exec(
       "SELECT id FROM bookmark_folders WHERE id = ? AND user_id = ?",
       [folderId, userId]
@@ -124,10 +119,8 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Folder not found" }, { status: 404 });
     }
 
-    // フォルダ内のブックマークをフォルダなしに移動
     db.run("UPDATE bookmarks SET folder_id = NULL WHERE folder_id = ?", [folderId]);
 
-    // フォルダを削除
     db.run("DELETE FROM bookmark_folders WHERE id = ?", [folderId]);
 
     await saveDb();
@@ -139,7 +132,6 @@ export async function DELETE(request: NextRequest) {
   }
 }
 
-// フォルダ名変更
 export async function PATCH(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -159,7 +151,6 @@ export async function PATCH(request: NextRequest) {
 
     const db = await getDb();
 
-    // フォルダの所有者確認
     const folderResult = db.exec(
       "SELECT id FROM bookmark_folders WHERE id = ? AND user_id = ?",
       [folderId, userId]
@@ -169,7 +160,6 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Folder not found" }, { status: 404 });
     }
 
-    // 同名フォルダのチェック（自分自身は除く）
     const dupResult = db.exec(
       "SELECT id FROM bookmark_folders WHERE user_id = ? AND name = ? AND id != ?",
       [userId, trimmedName, folderId]

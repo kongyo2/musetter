@@ -7,10 +7,8 @@ import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 
 
 const MAX_EMOJI_LENGTH = 32;
-// オブジェクトのキーとして使うため、プロトタイプを汚染する名前は受け付けない
 const FORBIDDEN_EMOJI_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
-/** リアクション絵文字の検証（型・長さ・プロトタイプキー混入の防止） */
 function normalizeEmoji(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -20,7 +18,6 @@ function normalizeEmoji(value: unknown): string | null {
 }
 
 
-// メッセージのリアクションを取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -74,7 +71,6 @@ export async function GET(
       avatar_url: row[6] as string | null,
     }));
 
-    // 絵文字ごとにグループ化
     const grouped: Record<string, { emoji: string; count: number; users: typeof reactions }> = Object.create(null);
     reactions.forEach((r) => {
       if (!grouped[r.emoji]) {
@@ -91,7 +87,6 @@ export async function GET(
   }
 }
 
-// リアクションを追加
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -121,7 +116,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // メッセージが存在するか確認
     const msg = db.exec(
       `SELECT 1 FROM messages m JOIN conversation_participants cp ON cp.conversation_id = m.conversation_id WHERE m.id = ? AND cp.user_id = ? LIMIT 1`,
       [messageId, Number(userId)]
@@ -130,7 +124,6 @@ export async function POST(
       return NextResponse.json({ error: "Message not found" }, { status: 404 });
     }
 
-    // 既存リアクションの有無で追加／削除を決める（DB障害をトグル扱いしない）
     const existing = db.exec(
       "SELECT id FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
       [messageId, Number(userId), emoji]
@@ -158,7 +151,6 @@ export async function POST(
   }
 }
 
-// リアクションを削除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

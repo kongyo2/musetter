@@ -1,6 +1,5 @@
 import { getDb } from "./db";
 
-// 管理者チェック（is_adminフラグで検証）
 export async function isAdmin(userId: number): Promise<boolean> {
   const db = await getDb();
   const result = db.exec(

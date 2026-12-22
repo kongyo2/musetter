@@ -26,7 +26,6 @@ interface HandleListing {
   seller_avatar_url: string | null;
 }
 
-// 出品一覧取得
 export async function GET(request: NextRequest) {
   try {
     const auth = await verifyAccessToken(request);
@@ -35,7 +34,6 @@ export async function GET(request: NextRequest) {
     
     const db = await getDb();
 
-    // 自分の出品を取得
     if (action === 'my_listings' && auth) {
       const result = db.exec(`
         SELECT hl.*, u.username as seller_username, u.display_name as seller_display_name, u.avatar_url as seller_avatar_url
@@ -57,7 +55,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ listings });
     }
 
-    // アクティブな出品一覧を取得
     const sortBy = searchParams.get('sort') || 'newest';
     const minPrice = searchParams.get('minPrice');
     const maxPrice = searchParams.get('maxPrice');
@@ -117,7 +114,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// ハンドル出品
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -128,7 +124,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    // レート制限（1分あたり10回まで）
     const rateLimit = checkRateLimit(`handles:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: 'ハンドル操作の回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });
@@ -139,7 +134,6 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
-    // ハンドル購入
     if (action === 'buy') {
       if (!listingId) {
         return NextResponse.json({ error: '出品IDが必要です' }, { status: 400 });
@@ -148,18 +142,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: '出品IDが不正です' }, { status: 400 });
       }
 
-      // 同一購入者の購入処理を直列化する（ユーザー名交換の競合を防ぐ）
       const releasePurchaseLock = await acquireKeyedLock(`purchase:${auth.userId}`);
       let releaseHandleMarketLock: (() => void) | null = null;
       try {
         releaseHandleMarketLock = await acquireKeyedLock('handle-market');
 
-      // 冪等キー（AI経路と同scope）: 同内容の再送は結果リプレイ、異内容は409
       const idem = await checkIdempotency(request, auth.userId, 'handle_purchase', body,
         (message, status, code) => NextResponse.json({ error: message, ...(code ? { code } : {}) }, { status }));
       if (idem.kind === 'response') return idem.response;
 
-      // 出品情報を取得
       const listingResult = db.exec(`
         SELECT hl.*, u.username as current_username
         FROM handle_listings hl
@@ -168,7 +159,6 @@ export async function POST(request: NextRequest) {
       `, [listingId]);
 
       if (listingResult.length === 0 || listingResult[0].values.length === 0) {
-        // 二重購入レースの敗者には「売却済み」を返す（存在しないIDは404のまま）
         const existingListing = db.exec(`SELECT status FROM handle_listings WHERE id = ?`, [listingId]);
         const existingStatus = existingListing.length > 0 && existingListing[0].values.length > 0
           ? String(existingListing[0].values[0][0])
@@ -191,7 +181,6 @@ export async function POST(request: NextRequest) {
       const handleUsername = listing.username as string;
       const handlePrice = listing.price as number;
 
-      // 自分の出品は購入できない
       if (sellerId === auth.userId) {
         return NextResponse.json({ error: '自分の出品は購入できません' }, { status: 400 });
       }
@@ -202,8 +191,6 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // 出品時点のユーザー名が売り手の現在のユーザー名と一致しているか
-      // （出品後に売り手が改名していると、無関係の第三者のハンドルを奪う事故になる）
       const sellerNameResult = db.exec(`SELECT username FROM users WHERE id = ?`, [sellerId]);
       const sellerCurrentUsername = sellerNameResult.length > 0 && sellerNameResult[0].values.length > 0
         ? String(sellerNameResult[0].values[0][0])
@@ -214,7 +201,6 @@ export async function POST(request: NextRequest) {
         }, { status: 409 });
       }
 
-      // ハンドルが第三者に取得されていないか
       const holderResult = db.exec(
         `SELECT id FROM users WHERE LOWER(username) = ? AND id != ?`,
         [handleUsername.toLowerCase(), sellerId]
@@ -223,7 +209,6 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'このハンドルは既に他のユーザーが使用しています' }, { status: 409 });
       }
 
-      // 残高確認
       const wallet = await getOrCreateWallet(auth.userId);
       if (wallet.balance < handlePrice) {
         return NextResponse.json({ 
@@ -231,19 +216,16 @@ export async function POST(request: NextRequest) {
         }, { status: 400 });
       }
 
-      // 購入者の現在のユーザー名を取得
       const buyerResult = db.exec(`SELECT username FROM users WHERE id = ?`, [auth.userId]);
       if (buyerResult.length === 0) {
         return NextResponse.json({ error: 'ユーザーが見つかりません' }, { status: 404 });
       }
       const buyerCurrentUsername = buyerResult[0].values[0][0] as string;
 
-      // 手数料計算（割引サブスク handle_fee_discount 有効時はAI版と同じく半額率）
       const feePercent = handleFeePercent(db, sellerId, HANDLE_MARKET_CONFIG.PLATFORM_FEE_PERCENT);
       const platformFee = Math.floor(handlePrice * feePercent / 100);
       const sellerReceives = handlePrice - platformFee;
 
-      // 同時購入を防ぐため、出品を原子的に processing に奪取する
       const claimed = db.exec(`
         UPDATE handle_listings
         SET status = 'processing', buyer_id = ?, updated_at = datetime('now')
@@ -254,15 +236,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'この出品は現在購入処理中か、既に売却済みです' }, { status: 409 });
       }
 
-      // トランザクション実行
-      // 1. 購入者からコインを引く
       let spent = false;
       let credited = false;
       let swapAttempted = false;
       let swapCompleted = false;
       let cancelledListingIds: number[] = [];
 
-      // 台帳の純額（SUM）で補償要否を判定する（過去試行の返金行に惑わされない）
       let refundAmount = handlePrice;
       let reverseAmount = sellerReceives;
       const listingTxNet = (userId: number, type: string): number => {
@@ -324,7 +303,6 @@ export async function POST(request: NextRequest) {
 
       const restoreUsernames = (): boolean => {
         try {
-          // 売り手を先に元へ戻し、購入者の旧ユーザー名を解放してから購入者を戻す
           db.run(`UPDATE users SET username = ? WHERE id = ?`, [sellerCurrentUsername, sellerId]);
           db.run(`UPDATE users SET username = ? WHERE id = ?`, [buyerCurrentUsername, auth.userId]);
           return true;
@@ -350,7 +328,6 @@ export async function POST(request: NextRequest) {
         }
         spent = true;
 
-        // 2. 売り手にコインを付与（手数料引き）
         await addCoins(
           sellerId,
           sellerReceives,
@@ -361,7 +338,6 @@ export async function POST(request: NextRequest) {
         );
         credited = true;
 
-        // 3. ユーザー名を交換
         swapAttempted = true;
         const tempUsername = `_sold_${Date.now()}_${sellerId}`;
         db.run(`UPDATE users SET username = ? WHERE id = ?`, [tempUsername, sellerId]);
@@ -370,14 +346,12 @@ export async function POST(request: NextRequest) {
         swapAttempted = false;
         swapCompleted = true;
 
-        // 4. 出品を完了状態に更新
         db.run(`
           UPDATE handle_listings 
           SET status = 'sold', buyer_id = ?, sold_at = datetime('now'), updated_at = datetime('now')
           WHERE id = ? AND status = 'processing'
         `, [auth.userId, listingId]);
 
-        // 5. 購入者のユーザー名が変わったので、購入者の他の出品は無効化する
         const otherActive = db.exec(
           `SELECT id FROM handle_listings WHERE seller_id = ? AND status = 'active'`,
           [auth.userId]
@@ -406,8 +380,6 @@ export async function POST(request: NextRequest) {
       } catch (operationError) {
         console.error('Handle purchase operation error:', operationError);
 
-        // 会計は呼び出しが throw しても内部で巻き戻る場合があるため、
-        // 実際の取引行を見て返金・取消の要否を決める（二重返金の防止）。
         const purchaseNet = listingTxNet(auth.userId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE);
         const saleNet = listingTxNet(sellerId, SHOP_TRANSACTION_TYPES.HANDLE_SALE);
         spent = purchaseNet < 0;
@@ -436,8 +408,6 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: '購入処理に失敗しました。コインは返金されました' }, { status: 500 });
         }
 
-        // 返金・取消・ユーザー名復元のいずれかが失敗した場合は、二重購入を防ぐため
-        // processing のまま残し、起動時の recoverProcessingHandleListings に回収させる。
         console.error('Handle purchase rollback incomplete; leaving listing processing for recovery', {
           listingId,
           restored,
@@ -457,7 +427,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ハンドル出品
     if (typeof price !== 'number' || !Number.isInteger(price) ||
         price < HANDLE_MARKET_CONFIG.MIN_PRICE || price > HANDLE_MARKET_CONFIG.MAX_PRICE) {
       return NextResponse.json({ 
@@ -477,7 +446,6 @@ export async function POST(request: NextRequest) {
 
     const releaseHandleMarketLock = await acquireKeyedLock('handle-market');
     try {
-    // ユーザー情報を取得
     const userResult = db.exec(`
       SELECT username, created_at FROM users WHERE id = ?
     `, [auth.userId]);
@@ -490,21 +458,18 @@ export async function POST(request: NextRequest) {
     const createdAt = parseDbDate(userResult[0].values[0][1] as string);
     const accountAgeDays = Math.floor((Date.now() - createdAt.getTime()) / (1000 * 60 * 60 * 24));
 
-    // アカウント年齢チェック
     if (accountAgeDays < HANDLE_MARKET_CONFIG.MIN_ACCOUNT_AGE_DAYS) {
       return NextResponse.json({ 
         error: `アカウント作成から${HANDLE_MARKET_CONFIG.MIN_ACCOUNT_AGE_DAYS}日以上経過している必要があります` 
       }, { status: 400 });
     }
 
-    // ユーザー名の長さチェック
     if (username.length < HANDLE_MARKET_CONFIG.MIN_USERNAME_LENGTH) {
       return NextResponse.json({ 
         error: `ユーザー名は${HANDLE_MARKET_CONFIG.MIN_USERNAME_LENGTH}文字以上である必要があります` 
       }, { status: 400 });
     }
 
-    // 既に出品中かチェック
     const existingResult = db.exec(`
       SELECT id FROM handle_listings WHERE seller_id = ? AND status = 'active'
     `, [auth.userId]);
@@ -513,11 +478,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '既に出品中のハンドルがあります' }, { status: 400 });
     }
 
-    // 同じユーザー名の古い出品（取り消し済み・売却済み）は username の UNIQUE 制約に
-    // 抵触するため、出品前に削除しておく（再出品・再売却を可能にする）
     db.run(`DELETE FROM handle_listings WHERE username = ? AND status != 'active'`, [username]);
 
-    // 出品を作成
     try {
       db.run(`
         INSERT INTO handle_listings (seller_id, username, price, description)
@@ -543,7 +505,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 出品取り消し
 export async function DELETE(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -554,7 +515,6 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    // レート制限（1分あたり10回まで）
     const rateLimit = checkRateLimit(`handles:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: 'ハンドル操作の回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });
@@ -568,14 +528,10 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: '出品IDが必要です' }, { status: 400 });
     }
 
-    // 購入処理（handle-market ロック）と直列化する。
-    // ロック無しだと、購入が status='processing' に奪取した直後にキャンセルが割り込み、
-    // 代金とユーザー名は移動済みなのに出品だけ cancelled に上書きされ得る。
     const releaseMarketLock = await acquireKeyedLock('handle-market');
     try {
       const db = await getDb();
 
-      // 出品を確認
       const result = db.exec(`
         SELECT * FROM handle_listings WHERE id = ? AND seller_id = ? AND status = 'active'
       `, [listingIdNum, auth.userId]);
@@ -584,7 +540,6 @@ export async function DELETE(request: NextRequest) {
         return NextResponse.json({ error: '出品が見つかりません' }, { status: 404 });
       }
 
-      // 出品を取り消し
       db.run(`
         UPDATE handle_listings SET status = 'cancelled', updated_at = datetime('now') WHERE id = ? AND status = 'active'
       `, [listingIdNum]);

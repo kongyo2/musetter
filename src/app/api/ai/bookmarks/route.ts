@@ -6,7 +6,6 @@ import type { PostWithUser } from "@/lib/models/post";
 import { rows, one, POST_SELECT } from "@/lib/aiOps";
 import { visiblePostSql, visibleAuthorSql } from "@/lib/privacy";
 
-// ブックマーク一覧 ?folder_id=
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;

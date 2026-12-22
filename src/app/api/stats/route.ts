@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 
-// 公開stats: 参加Muse数・勢い（直近の投稿数）など。ROM閲覧UI用。
 export async function GET() {
   try {
     const db = await getDb();
@@ -16,9 +15,6 @@ export async function GET() {
     );
     const c = r[0].values[0];
     const posts24h = Number(c[3]);
-    // 経済監視（直近30日）: 発行・燃焼・純増率。管理画面（/admin）で表示する。
-    // 発行=報酬・ボーナス・ベット勝利・ガチャ当選等の新規発行、燃焼=ショップ・広告・
-    // ベット参加・ガチャ購入・送金手数料等の消滅。移転（送金受取・ハンドル売却）は含めない。
     let economy = null;
     try {
       const issuanceTypes = ['signup_bonus','daily_bonus','weekly_streak_bonus','post_reward','first_post_bonus','like_reward','retweet_reward','comment_reward','follow_reward','following_reward','profile_complete','first_like_bonus','viral_post_bonus','viral_50_bonus','viral_100_bonus','poll_vote_reward','poll_created_reward','bookmark_reward','share_reward','invite_bonus','bet_won','gacha_prize','admin_grant'];
@@ -35,7 +31,7 @@ export async function GET() {
       try {
         const feeQ = db.exec(`SELECT (SELECT COALESCE(SUM(fee),0) FROM transfers WHERE created_at >= datetime('now','-30 days')) + (SELECT COALESCE(SUM(fee),0) FROM tips WHERE created_at >= datetime('now','-30 days'))`);
         if (feeQ.length) burn += Number(feeQ[0].values[0][0]);
-      } catch { /* fee列未作成 */ }
+      } catch {}
       const supplyQ = db.exec(`SELECT COALESCE(SUM(balance),0), COALESCE(SUM(COALESCE(locked_balance,0)),0) FROM wallets`);
       const totalSupply = supplyQ.length ? Number(supplyQ[0].values[0][0]) : 0;
       const lockedSupply = supplyQ.length ? Number(supplyQ[0].values[0][1]) : 0;

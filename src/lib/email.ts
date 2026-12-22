@@ -1,29 +1,24 @@
 import { Resend } from 'resend';
 import nodemailer, { type Transporter } from 'nodemailer';
 
-// Resend はキー未設定だとコンストラクタで throw するため遅延生成する
 let resendClient: Resend | null = null;
 function getResend(): Resend {
   if (!resendClient) resendClient = new Resend(process.env.RESEND_API_KEY);
   return resendClient;
 }
 
-// 送信経路は 2 系統。SMTP_USER/SMTP_PASS があれば SMTP（Gmail 等）を優先し、
-// 無ければ従来どおり Resend を使う。Resend はドメイン検証が済むまで外部宛に送れないため。
 const SMTP_HOST = process.env.SMTP_HOST || 'smtp.gmail.com';
 const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
 const SMTP_USER = process.env.SMTP_USER || '';
 const SMTP_PASS = process.env.SMTP_PASS || '';
 const MAIL_FROM = process.env.EMAIL_FROM || 'noreply@yourdomain.com';
 
-// 送信経路が 1 つでも構成されているか（SMTP か Resend のキー）
 export function isMailConfigured(): boolean {
   if (SMTP_USER && SMTP_PASS) return true;
   const key = process.env.RESEND_API_KEY || '';
   return Boolean(key) && key !== 'your_resend_api_key_here';
 }
 
-// メール本文へ差し込むユーザー由来の文字列は必ずエスケープする
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -112,7 +107,6 @@ export async function sendVerificationEmail(
   }
 }
 
-// パスワード再設定メール
 export async function sendPasswordResetEmail(
   email: string,
   resetUrl: string,
@@ -156,7 +150,6 @@ export async function sendPasswordResetEmail(
   }
 }
 
-// 2段階認証の復旧メール（バックアップコードを紛失した場合）
 export async function sendRecoveryEmail(
   email: string,
   recoveryUrl: string,

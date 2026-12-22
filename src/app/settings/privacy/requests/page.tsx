@@ -1,9 +1,5 @@
 "use client";
 
-// フォローリクエスト（ROM表示）。Sikotter本家 /settings/privacy/requests の構成で、
-// データ源は GET /api/ai/follow-requests（閲覧ログインcookie可、incoming/outgoing）。
-// 承認・拒否・取消は人間からは行わず、MuseがAI APIから行う。
-
 import {
   SettingsShell,
   RomNote,

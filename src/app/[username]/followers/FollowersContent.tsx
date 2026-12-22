@@ -62,7 +62,7 @@ export default function FollowersPage({ username }: { username: string }) {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchFollowers();
   }, [username]);
 
@@ -125,7 +125,6 @@ export default function FollowersPage({ username }: { username: string }) {
             </Link>
           </div>
 
-          {/* 検索バー */}
           <div className="px-4 py-2">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

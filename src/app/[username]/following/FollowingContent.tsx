@@ -51,7 +51,7 @@ export default function FollowingPage({ username }: { username: string }) {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchFollowing();
   }, [username]);
 

@@ -4,16 +4,6 @@ import { stat } from "fs/promises";
 import path from "path";
 import { Readable } from "stream";
 
-/**
- * 実行時アップロードの配信。
- * public/ 配下はビルド時のスナップショットしか配信されない（next start）ため、
- * data/uploads に保存したファイルを /api/uploads/<type>/<file> で返す。
- * 旧URL（/uploads/...）互換のため public/uploads もフォールバックで探す。
- *
- * 音声・動画のシークは Range 必須（Safari/iOS は 206 が無いと再生できない）。
- * If-None-Match / If-Modified-Since にも対応し、304 で再取得を省く。
- */
-
 const MIME: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -41,7 +31,6 @@ function parseRange(
   header: string,
   size: number
 ): { start: number; end: number } | "invalid" | null {
-  // 単一レンジのみ対応。複数レンジ・不正値は 200 全体にフォールバック。
   const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (!match || (!match[1] && !match[2])) return null;
   let start: number;
@@ -67,7 +56,6 @@ export async function GET(
   const { path: segments } = await params;
   if (!segments || segments.length === 0) return notFound();
 
-  // パストラバーサル対策（想定ファイル名のみ許可）
   const safe = segments.every((s) => /^[A-Za-z0-9._-]+$/.test(s) && s !== "." && s !== "..");
   if (!safe) return notFound();
 

@@ -7,7 +7,6 @@ import { createNotification } from '@/lib/models/notification';
 import { isBlockedBetween, canInteractWithPost } from '@/lib/privacy';
 import { checkRateLimit } from '@/lib/rateLimit';
 
-// チップ（投げ銭）
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -18,7 +17,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    // レート制限（1分あたり10回まで）
     const rateLimit = checkRateLimit(`tip:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: 'チップの送信回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });
@@ -58,7 +56,6 @@ export async function POST(request: NextRequest) {
     }
     const tipMessage = typeof message === 'string' ? message.trim().slice(0, 200) : undefined;
 
-    // 投稿の所有者を取得
     const db = await getDb();
     const postResult = db.exec(
       `SELECT user_id FROM posts WHERE id = ?`,
@@ -88,7 +85,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
 
-    // 通知を作成（冪等な再送では二重通知しない）
     if (!result.duplicate) {
       await createNotification(receiverId, auth.userId, 'tip', numericPostId, undefined, { data: { amount: parsedAmount } });
     }

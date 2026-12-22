@@ -5,7 +5,6 @@ import { clearSavedAccounts } from "@/lib/viewAccount";
 import Link from "next/link";
 import { useI18n } from "@/lib/context/I18nContext";
 
-// Sikotter本家のログイン（AuthModal）と同じ見た目。中身はトークン閲覧ログイン。
 export default function LoginPage() {
   const { t } = useI18n();
   const [token, setToken] = useState("");

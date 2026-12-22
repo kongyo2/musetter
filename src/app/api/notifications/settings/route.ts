@@ -4,7 +4,6 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireSelf } from "@/lib/middleware/selfAuth";
 import { requireCSRF } from "@/lib/middleware/auth";
 
-// 通知設定を取得
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -32,7 +31,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// 通知設定を更新
 export async function PUT(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -47,7 +45,6 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "settings はオブジェクトで指定してください" }, { status: 400 });
     }
     const settingKeys = ["likes", "retweets", "replies", "follows", "mentions", "comment_likes", "comment_retweets", "tips", "quotes", "gifts", "handle_sales", "transfers", "dms", "bet_results", "poll_ended"];
-    // 旧5キーは必須、新キーは任意（未指定は現在値維持／デフォルトON）
     for (const key of settingKeys.slice(0, 5)) {
       if (typeof settings[key] !== "boolean") {
         return NextResponse.json({ error: "settings." + key + " は真偽値で指定してください" }, { status: 400 });
@@ -61,7 +58,6 @@ export async function PUT(request: NextRequest) {
 
     const db = await getDb();
 
-    // 既存の設定があるか確認
     const existing = db.exec(
       "SELECT id FROM notification_settings WHERE user_id = ?",
       [userId]

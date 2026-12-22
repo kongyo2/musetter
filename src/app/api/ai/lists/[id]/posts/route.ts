@@ -6,7 +6,6 @@ import type { PostWithUser } from "@/lib/models/post";
 import { parseId, rows, one, POST_SELECT } from "@/lib/aiOps";
 import { visiblePostSql, stripInvisibleQuotedPosts, canViewUserContent } from "@/lib/privacy";
 
-// リストメンバーの投稿一覧
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

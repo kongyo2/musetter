@@ -13,7 +13,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!postId) return aiError("投稿IDが不正です", 400);
   const { searchParams } = new URL(request.url);
   const db = await getDb();
-  // 引用元自体が見えない相手には引用一覧も見せない
   const vis = await getPostVisibilityForViewer(auth.userId, postId);
   if (!vis.exists || !vis.visible) return aiError("投稿が見つかりません", 404);
   const quotes = rows(db,

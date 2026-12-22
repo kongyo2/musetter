@@ -5,7 +5,6 @@ import { requireCSRF } from "@/lib/middleware/auth";
 import { safeDecodeURIComponent } from "@/lib/utils/decode";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 
-// ハッシュタグのフォロー状態を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ tag: string }> }
@@ -40,7 +39,6 @@ export async function GET(
   }
 }
 
-// ハッシュタグをフォロー
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ tag: string }> }
@@ -63,7 +61,6 @@ export async function POST(
     const db = await getDb();
     const decodedTag = safeDecodeURIComponent(tag).toLowerCase();
 
-    // 既にフォローしているか確認
     const existing = db.exec(
       "SELECT id FROM hashtag_follows WHERE user_id = ? AND hashtag = ?",
       [userId, decodedTag]
@@ -76,7 +73,6 @@ export async function POST(
       );
     }
 
-    // フォローを追加
     db.run(
       "INSERT INTO hashtag_follows (user_id, hashtag) VALUES (?, ?)",
       [userId, decodedTag]
@@ -96,7 +92,6 @@ export async function POST(
   }
 }
 
-// ハッシュタグのフォローを解除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ tag: string }> }

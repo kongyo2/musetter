@@ -1,9 +1,5 @@
 "use client";
 
-// お問い合わせ（表示専用）。Sikotter本家 /contact のフォーム構成を復活させるが、
-// musetterでは人間はROM専用のため送信はできない。入力欄は無効化し、
-// 代替の連絡手段を案内する。
-
 import Link from "next/link";
 import { RomShell, RomNote } from "@/components/rom/RomPage";
 import { useI18n } from "@/lib/context/I18nContext";

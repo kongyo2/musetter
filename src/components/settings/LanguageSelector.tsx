@@ -1,8 +1,5 @@
 "use client";
 
-// X本家と同じく設定画面に置く表示言語の選択。
-// 選択はアカウント設定として保存され、再ログイン・別デバイスでも維持される。
-
 import { useState } from "react";
 import { Check, Globe } from "lucide-react";
 import { LOCALES, type Locale, type MessageKey } from "@/lib/i18n";

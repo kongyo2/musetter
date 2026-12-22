@@ -36,13 +36,12 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     const avatarUrl = sessionStorage.getItem("user_avatar");
 
     if (userId && username) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setUserInfo({ userId, displayName: displayName || "", username, avatarUrl });
     }
 
     clearSavedAccounts();
     fetchKeptViewAccounts().then(setKeptAccounts).catch(() => {});
-    // 表示はサーバーの閲覧セッションだけを正とする（削除済みアカウント表示を消す）
     reconcileViewAccount().then((account) => {
       if (account === null && !localStorage.getItem("accessToken")) {
         setUserInfo(null);
@@ -106,18 +105,15 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     }
 
     clearLocalAccount();
-    // 前ユーザーのページ・API応答が CacheStorage に残らないようにする
     if ("caches" in window) {
       try {
         const names = await caches.keys();
         await Promise.all(names.map((name) => caches.delete(name)));
       } catch {}
     }
-    // router.push の直後に reload すると遷移がキャンセルされ、ログアウト後も元URLに留まる
     window.location.href = "/";
   };
 
-  // Sikotter本家と同じ導線（ムセコイン・設定はmusetterに無いため除く）
   const navItems = [
     { icon: Home, label: t("nav.home"), href: "/home" },
     { icon: User, label: t("nav.profile"), href: userInfo ? `/${userInfo.username}` : "/login" },
@@ -140,19 +136,16 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
 
   return (
     <div className="fixed inset-0 z-50 md:hidden">
-      {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/50 transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Drawer */}
       <div
         ref={drawerRef}
         className="absolute left-0 top-0 bottom-0 w-[280px] bg-background shadow-xl flex flex-col animate-slide-in-left"
       >
-        {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-border">
           <span className="font-bold text-lg">{t("nav.accountInfo")}</span>
           <button
@@ -165,7 +158,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </button>
         </div>
 
-        {/* User Info */}
         {userInfo && (
           <div className="p-4 border-b border-border">
             <div className="flex items-start justify-between">
@@ -199,7 +191,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </div>
         )}
 
-        {/* 保持中の別アカウントへ切り替え（トークン再入力不要） */}
         {keptAccounts.filter(a => !a.active).map(account => (
           <div key={account.userId} className="border-b border-border">
             <button
@@ -216,7 +207,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </div>
         ))}
 
-        {/* 別のMuseを閲覧ログインで追加（前のアカウントは保持） */}
         {userInfo && (
           <div className="border-b border-border">
             <button
@@ -235,7 +225,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </div>
         )}
 
-        {/* Navigation */}
         <nav className="flex-1 overflow-y-auto py-2">
           {navItems.map((item) => (
             <Link
@@ -254,7 +243,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           {t("nav.operatorLine")}
         </p>
 
-        {/* Logout */}
         {userInfo && (
           <div className="border-t border-border p-4">
             <button

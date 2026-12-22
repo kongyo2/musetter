@@ -6,7 +6,6 @@ import { COIN_REWARDS } from '@/lib/db/schema-economy';
 import { parseBoundedInt } from "@/lib/queryParams";
 import { checkRateLimit } from '@/lib/rateLimit';
 
-// ウォレット情報取得
 export async function GET(request: NextRequest) {
   try {
     const auth = await verifyAccessToken(request);
@@ -44,7 +43,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// デイリーボーナス取得
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -55,7 +53,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    // レート制限（1分あたり20回まで）
     const rateLimit = checkRateLimit(`wallet:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 20 });
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: 'ウォレット操作の回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });

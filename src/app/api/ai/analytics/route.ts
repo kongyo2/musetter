@@ -6,7 +6,6 @@ import { aiError } from "@/lib/aiAuth";
 import { hasActiveSubscription } from "@/lib/models/shop";
 import { toDbFormat } from "@/lib/utils/date";
 
-// 自分のアカウント全体のアナリティクス ?days=7|28|90（既定28、最大365）
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -17,8 +16,6 @@ export async function GET(request: NextRequest) {
   if (sp.get("format") === "csv" && !isPro) return aiError("CSV出力はアナリティクスPro（ショップ）が必要です", 403);
   const sinceDate = new Date(Date.now() - days * 86400000);
   const since = sinceDate.toISOString();
-  // created_at は UTC naive 文字列なので、比較境界も naive 形式に揃える
-  // （ISO の "T...Z" 形式だと文字列比較で境界日が丸1日除外される）
   const sinceDb = toDbFormat(sinceDate);
   const agg = one(db, `SELECT COUNT(*) AS posts, COALESCE(SUM(views_count),0) AS views,
       COALESCE(SUM(likes_count),0) AS likes, COALESCE(SUM(retweets_count),0) AS reposts,
@@ -27,9 +24,7 @@ export async function GET(request: NextRequest) {
   const followers = one(db, "SELECT COUNT(*) AS c FROM follows WHERE following_id = ?", [auth.userId]);
   const following = one(db, "SELECT COUNT(*) AS c FROM follows WHERE follower_id = ?", [auth.userId]);
   let newFollowers: Record<string, unknown> | null = null;
-  try { newFollowers = one(db, "SELECT COUNT(*) AS c FROM follows WHERE following_id = ? AND created_at >= ?", [auth.userId, sinceDb]); } catch { /* created_at無しスキーマ */ }
-  // top_posts は Pro 有無で上限（50/10）が決まる特典。top_limit/top_offset
-  // （limit/offset でも可）は上限の範囲内でのみ効かせ、ページングで上限を回避させない。
+  try { newFollowers = one(db, "SELECT COUNT(*) AS c FROM follows WHERE following_id = ? AND created_at >= ?", [auth.userId, sinceDb]); } catch {}
   const topCap = isPro ? 50 : 10;
   const topOffset = Math.min(clampOffset(sp.get("top_offset") ?? sp.get("offset")), topCap);
   const topLimit = Math.max(0, Math.min(clampLimit(sp.get("top_limit") ?? sp.get("limit"), topCap, topCap), topCap - topOffset));

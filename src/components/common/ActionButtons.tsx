@@ -109,8 +109,6 @@ export function ActionButtons({
     onQuote();
   };
 
-  // musetter: 人間はROM専用。いいね・リポスト・引用・ブックマーク等の書き込みボタンは
-  // 無効化し、件数表示だけにする（返信一覧への遷移のみ許可）。
   const readOnlyBar = (
     <div
       className={`flex items-center justify-between text-muted-foreground ${size === "large" ? "border-b border-border py-2" : "pt-1"}`}
@@ -138,7 +136,6 @@ export function ActionButtons({
         <BarChart2 className={iconSize} />
         {viewsCount > 0 && <span className="text-[13px]">{formatCount(viewsCount)}</span>}
       </span>
-      {/* チップ／ベットはボタン1つに統合し、メニューで選ぶ。モーダルは表示専用 */}
       <div className="relative">
         <button
           type="button"
@@ -353,7 +350,6 @@ export function ActionButtons({
   );
   }
 
-  // Small size (default)
   return (
     <div className="mt-3 flex flex-wrap items-center -ml-2 gap-y-1">
       <button

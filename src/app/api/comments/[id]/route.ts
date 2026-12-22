@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
 
 function validateId(id: string): number | null {
-  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
   if (!/^[0-9]+$/.test(id)) return null;
   const num = Number.parseInt(id, 10);
   if (!Number.isSafeInteger(num) || num <= 0) return null;
@@ -53,13 +52,11 @@ export async function GET(
       comment[col] = row[idx];
     });
 
-    // カウントがnullの場合は0にする
     comment.likes_count = comment.likes_count || 0;
     comment.dislikes_count = comment.dislikes_count || 0;
     comment.retweets_count = comment.retweets_count || 0;
     comment.views_count = comment.views_count || 0;
 
-    // ブロック関係にある相手のコメントは見せない
     {
       const { getViewerId, canViewUserContent } = await import('@/lib/privacy');
       const viewerId = await getViewerId(request);
@@ -69,7 +66,6 @@ export async function GET(
       }
     }
 
-    // 元の投稿情報を取得
     const { getPostVisibility } = await import('@/lib/privacy');
     const parentVisibility = await getPostVisibility(request, Number(comment.post_id));
     if (!parentVisibility.exists || !parentVisibility.visible) {
@@ -103,7 +99,6 @@ export async function GET(
       comment.parent_post = parentPost;
     }
 
-    // ユーザーの状態を取得（トークンがあればそちらを優先）
     const { getViewerId } = await import('@/lib/privacy');
     const viewerId = await getViewerId(request);
     if (viewerId) {
@@ -125,7 +120,6 @@ export async function GET(
       );
       comment.isBookmarked = bookmarkResult.length > 0 && bookmarkResult[0].values.length > 0;
 
-      // タタナイ状態（テーブル未作成の環境も考慮）
       try {
         const dislikeResult = db.exec(
           'SELECT id FROM comment_dislikes WHERE comment_id = ? AND user_id = ?',
@@ -137,8 +131,6 @@ export async function GET(
       }
     }
 
-    // musetter: 人間GETでは閲覧数を増やさない。
-
     return NextResponse.json(comment);
   } catch (error) {
     console.error('Get comment error:', error);
@@ -146,11 +138,6 @@ export async function GET(
   }
 }
 
-/**
- * 返信（コメント）を削除する。
- * 返信は posts ではなく comments テーブルに入るため、投稿削除とは別経路が必要。
- * 本人（または管理者）のみ削除できる。関連行と親投稿の comments_count も同時に整える。
- */
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

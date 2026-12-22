@@ -33,7 +33,7 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
 
   useEffect(() => {
     if (!isOpen) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setActiveTab(initialTab);
   }, [isOpen, initialTab]);
 
@@ -92,7 +92,6 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div className="bg-background rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col">
-        {/* ヘッダー */}
         <div className="flex items-center justify-between p-4 border-b border-border">
           <h2 className="text-xl font-bold">エンゲージメント</h2>
           <button
@@ -105,7 +104,6 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
           </button>
         </div>
 
-        {/* タブ */}
         <div className="flex border-b border-border">
           <button
             type="button"
@@ -154,7 +152,6 @@ export function EngagementModal({ isOpen, onClose, postId, initialTab = "likes" 
           </button>
         </div>
 
-        {/* ユーザーリスト */}
         <div className="flex-1 overflow-y-auto">
           {loading ? (
             <div className="p-8 text-center text-muted-foreground">読み込み中...</div>

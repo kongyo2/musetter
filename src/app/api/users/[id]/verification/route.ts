@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { parseStrictId } from "@/lib/queryParams";
 
-// ユーザーの認証バッジ状態を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

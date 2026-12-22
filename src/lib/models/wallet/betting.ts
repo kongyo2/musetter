@@ -1,14 +1,9 @@
-/**
- * ベット機能
- */
-
 import { getDb, saveDb } from '../../db';
 import { acquireKeyedLock } from '../../locks';
 import { Bet, BetWithDetails } from './types';
 import { addCoins, refundSpentCoins, spendCoins } from './core';
 import { createNotification } from '../notification';
 
-// ベットが進行中の投稿かどうか（いいね数が賭けの判定材料になるため、賭けた本人のいいね操作を禁止する）
 export async function hasActiveBetOnPost(userId: number, postId: number): Promise<boolean> {
   if (!Number.isInteger(userId) || !Number.isInteger(postId)) return false;
   const db = await getDb();
@@ -19,7 +14,6 @@ export async function hasActiveBetOnPost(userId: number, postId: number): Promis
   return result.length > 0 && result[0].values.length > 0;
 }
 
-// ベットを作成
 export async function placeBet(
   userId: number,
   postId: number,
@@ -27,7 +21,6 @@ export async function placeBet(
   targetLikes: number,
   multiplier: number
 ): Promise<{ success: boolean; bet?: Bet; error?: string }> {
-  // 同一ユーザー・同一投稿への同時ベットを直列化し、二重課金と active 重複を防ぐ
   const release = await acquireKeyedLock(`bet:${userId}:${postId}`);
   try {
     const { BET_CONFIG, TRANSACTION_TYPES } = await import('../../db/schema-economy');
@@ -53,8 +46,6 @@ export async function placeBet(
 
     const db = await getDb();
 
-    // メール確認が済むまでベットできない（検証前の使い捨てアカウントからのベット防止）
-    // あわせて作成7日未満のアカウントもベット不可（複垢ファーミング封じ）
     const { ECONOMY_CONFIG } = await import('../../db/schema-economy');
     const verifiedResult = db.exec(
       `SELECT email_verified, created_at <= datetime('now', ?) FROM users WHERE id = ?`,
@@ -77,7 +68,6 @@ export async function placeBet(
       return { success: false, error: '自分の投稿にはベットできません' };
     }
 
-    // 現在いいね数が目標の50%以上だと終盤のほぼ必勝ベットになるため拒否する（インフレ封じ）
     const currentLikes = (postResult[0].values[0][1] as number) || 0;
     if (currentLikes >= targetLikes * BET_CONFIG.MAX_PROGRESS_RATIO) {
       return { success: false, error: '既に目標の半分以上のいいねが付いている投稿にはベットできません' };
@@ -147,7 +137,6 @@ export async function placeBet(
   }
 }
 
-// ベットを精算
 export async function settleBets(): Promise<{ settled: number; won: number; lost: number }> {
   const release = await acquireKeyedLock('bets:settle');
   try {
@@ -157,8 +146,6 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
   let settled = 0, won = 0, lost = 0;
   let recovered = false;
 
-  // 支払い済みなのに settling のまま残ったベットを取引記録から回収する。
-  // 勝ち取引の description に bet#<id> を含めることで、同一投稿への別ベットの入金と区別する。
   const settlingBets = db.exec(`SELECT * FROM bets WHERE status = 'settling'`);
   if (settlingBets.length > 0) {
     for (const row of settlingBets[0].values) {
@@ -186,9 +173,6 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
     if (recovered) await saveDb();
   }
   
-  // 精算のいいね集計は、ベット時点で作成7日以上かつメール確認済みのアカウントの
-  // いいねだけを数える（複垢を作っていいねを水増しして勝つSybil封じ。
-  // ベット資格と同じ条件に揃える。本人のいいねも数えない）
   const activeBets = db.exec(`
     SELECT b.*,
       (SELECT COUNT(*) FROM likes l
@@ -220,8 +204,6 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
     const likesCount = bet.likes_count as number;
     const postId = bet.post_id as number;
     
-    // 精算の二重実行を防ぐため、先に active→settling を原子的に奪取する
-    // getRowsModified() は saveDb（db.export）で 0 にリセットされるため RETURNING で奪取の成否を判定する
     const claimed = db.exec(`UPDATE bets SET status = 'settling' WHERE id = ? AND status = 'active' RETURNING id`, [betId]);
     if (claimed.length === 0 || claimed[0].values.length !== 1) continue;
 
@@ -244,8 +226,6 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
     }
       settled++;
     } catch (error) {
-      // addCoins が成功した後に won 更新で失敗した場合、active に戻すと次回二重支払いになる。
-      // 支払い取引の有無で分岐し、支払い済みなら won に確定させる。
       const payoutTx = db.exec(
         `SELECT id FROM transactions WHERE user_id = ? AND type = ? AND related_post_id = ? AND description LIKE ? LIMIT 1`,
         [userId, TRANSACTION_TYPES.BET_WON, postId, `%bet#${betId} %`]
@@ -257,7 +237,7 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
           db.run(`UPDATE bets SET status = 'active' WHERE id = ? AND status = 'settling'`, [betId]);
         }
         await saveDb();
-      } catch { /* 次回起動時の settling 回収に委ねる */ }
+      } catch {}
       throw error;
     }
   }
@@ -269,7 +249,6 @@ export async function settleBets(): Promise<{ settled: number; won: number; lost
   }
 }
 
-// ユーザーのベット履歴を取得
 export async function getUserBets(userId: number, status?: string, limit?: number, offset = 0): Promise<BetWithDetails[]> {
   const db = await getDb();
   

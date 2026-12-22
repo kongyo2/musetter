@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
 
-// X(Twitter)の投稿を FxTwitter(api.fxtwitter.com) 経由で取得して正規化する。
-// X公式の埋め込み(platform.twitter.com/widgets.js)は外部スクリプト＋iframe前提で
-// テーマ追従・CSP・表示速度の面で扱いにくいため、サーバ側で取得してJSONを返す。
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CACHE_TTL = 10 * 60 * 1000; // 10分
+const CACHE_TTL = 10 * 60 * 1000;
 const CACHE_MAX = 800;
 const FETCH_TIMEOUT = 8000;
 
@@ -65,7 +61,6 @@ export interface XTweet {
 }
 
 const cache = new Map<string, { data: XTweet; at: number }>();
-// 削除済み・非公開のポストは 1 時間キャッシュして上流への連打を避ける
 const missing = new Map<string, number>();
 const MISSING_TTL = 60 * 60 * 1000;
 
@@ -97,7 +92,6 @@ function normalizeMedia(raw: unknown): XMedia[] {
 
     let url = asStr(m.url);
     if (type !== "photo") {
-      // 動画はビットレート最大の mp4 を選ぶ
       const mp4s = asArr(m.variants)
         .map((v) => asRec(v))
         .filter((v) => {
@@ -220,9 +214,6 @@ export async function GET(
 
   const code = asNum(payload.code) ?? 0;
   if (code !== 200 || !payload.tweet) {
-    // 削除・非公開・凍結などは 200 + notFound で返す。
-    // 404 だとブラウザのコンソールにエラーが積もるため、呼び出し側は notFound を見て
-    // 素のリンク（Xで開く）へフォールバックする。
     missing.set(id, Date.now());
     if (missing.size > CACHE_MAX) {
       const oldestMiss = Array.from(missing.entries()).sort((a, b) => a[1] - b[1]).slice(0, Math.floor(CACHE_MAX / 2));

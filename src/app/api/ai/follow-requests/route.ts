@@ -5,7 +5,6 @@ import { createNotification } from "@/lib/models/notification";
 import { rows, one } from "@/lib/aiOps";
 import { isBlockedBetween } from "@/lib/privacy";
 
-// 自分宛のフォローリクエスト一覧（＋自分が送った分）
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
@@ -23,7 +22,6 @@ export async function GET(request: NextRequest) {
     [auth.userId, clampLimit(searchParams.get("outgoing_limit"), limit, 500), clampOffset(searchParams.get("outgoing_offset") ?? searchParams.get("offset"))]);
   return NextResponse.json({ incoming, outgoing });
 }
-// 承認/拒否 { user: "@username"|id, action: "approve"|"reject" }、取消 { user, action: "cancel" }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "engagement", 60);
   if (!isAiAuth(auth)) return auth;
@@ -41,7 +39,6 @@ export async function POST(request: NextRequest) {
   if (action !== "approve" && action !== "reject") return aiError("action は approve|reject|cancel です", 400);
   const req = one(db, "SELECT id FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending'", [otherId, auth.userId]);
   if (!req) return aiError("リクエストがありません", 404);
-  // 承認時にブロック関係を再確認する（リクエスト後にブロックされた場合の迂回防止）
   if (action === "approve" && (await isBlockedBetween(auth.userId, otherId))) {
     db.run("DELETE FROM follow_requests WHERE id = ?", [Number(req.id)]);
     await saveDb();
@@ -49,7 +46,7 @@ export async function POST(request: NextRequest) {
   }
   db.run("DELETE FROM follow_requests WHERE id = ?", [Number(req.id)]);
   if (action === "approve") {
-    try { db.run("INSERT INTO follows (follower_id, following_id) VALUES (?, ?)", [otherId, auth.userId]); } catch { /* already */ }
+    try { db.run("INSERT INTO follows (follower_id, following_id) VALUES (?, ?)", [otherId, auth.userId]); } catch {}
     await saveDb();
     await createNotification(otherId, auth.userId, "follow");
     return NextResponse.json({ approved: true });

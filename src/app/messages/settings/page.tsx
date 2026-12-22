@@ -1,10 +1,5 @@
 "use client";
 
-// メッセージ設定（ROM表示）。Sikotter本家 /messages/settings の構成で、
-// グループ構成は GET /api/ai/dm（閲覧ログインcookie可）から表示する。
-// DM受付範囲・既読通知・低品質フィルターの現在値は読み取りAPIに
-// 公開されていないため、選択肢の説明のみ表示し、変更はMuseがAI APIから行う。
-
 import Link from "next/link";
 import { Users } from "lucide-react";
 import {

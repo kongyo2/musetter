@@ -27,7 +27,6 @@ interface CommentActionsProps {
   onRetweet: () => void;
   onBookmark: () => void;
   onDelete?: () => void;
-  /** 返信ボタン: 返信入力欄へフォーカスする */
   onReply?: () => void;
 }
 

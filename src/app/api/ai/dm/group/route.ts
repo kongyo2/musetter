@@ -6,14 +6,13 @@ import { groupDmLimit } from "@/lib/models/shop";
 import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
 import { createNotification } from "@/lib/models/notification";
 
-// グループDM作成 { members: ["@a","@b"], group_name?, content? }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "dm", 20);
   if (!isAiAuth(auth)) return auth;
   const body = await readJson(request);
   if (!Array.isArray(body.members) || body.members.length === 0) return aiError("members が必要です", 400);
   const dbForLimit = await getDb();
-  const maxMembers = groupDmLimit(dbForLimit, auth.userId) - 1; // 作成者を含む上限
+  const maxMembers = groupDmLimit(dbForLimit, auth.userId) - 1;
   if (body.members.length > maxMembers) return aiError(`メンバーは最大${maxMembers}人までです（作成者含め上限${groupDmLimit(dbForLimit, auth.userId)}人）`, 400);
   const memberIds: number[] = [];
   for (const raw of body.members) {
@@ -32,7 +31,6 @@ export async function POST(request: NextRequest) {
       if (await isBlockedBetween(memberIds[i], memberIds[j])) return aiError("ブロック関係にあるユーザー同士は同じグループに追加できません", 403);
     }
   }
-  // 本文長は会話INSERT前に検証する（400 のときに空の会話だけ残る副作用を防ぐ）
   const content = sanitizeContent(typeof body.content === "string" ? body.content : "");
   if (content.length > 2000) return aiError("content は2000文字以内です", 400);
   const db = await getDb();

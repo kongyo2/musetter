@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-// 投稿文字数の上限。サーバーの system_settings.max_post_length を /api/config から取得し、
-// 取得できない場合は既定の 280 を使う。
 const DEFAULT_CLIENT_MAX_POST_LENGTH = 280;
 
 export function useMaxPostLength(): number {

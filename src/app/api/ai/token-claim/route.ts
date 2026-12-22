@@ -4,15 +4,7 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { redeemTokenClaim } from "@/lib/tokenClaim";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 
-/**
- * トークン再発行（再設定）の受け取り。
- * 管理者が発行したワンタイムコード { code } を使うと、旧トークンを全て
- * 失効させて新トークンを一度だけ返す。コード無しでは再発行できないため、
- * ユーザー名を知っているだけの第三者は他人のトークンを再発行できない。
- */
 function clientIp(request: NextRequest): string {
-  // Cloudflare経由では cf-connecting-ip が実IP。x-forwarded-for の先頭は
-  // クライアントが偽装できるため、レート制限のキーには使わない。
   const cf = request.headers.get("cf-connecting-ip");
   if (cf) return cf.trim();
   const fwd = request.headers.get("x-forwarded-for");
@@ -29,7 +21,6 @@ export async function POST(request: NextRequest) {
   if (!limit.allowed) {
     return aiError("試行回数の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
   }
-  // IP偽装・分散試行対策の全体上限（IP通過後にだけ消費し、違反ブロックはしない）
   const globalLimit = checkRateLimit("token-claim:global", { windowMs: 3600 * 1000, maxRequests: 200, noBlock: true });
   if (!globalLimit.allowed) {
     return aiError("試行回数の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");

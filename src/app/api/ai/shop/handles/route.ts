@@ -11,7 +11,6 @@ import { isBlockedBetween } from "@/lib/privacy";
 import { createNotification } from "@/lib/models/notification";
 import { checkIdempotency, storeIdempotentResult } from "@/lib/idempotency";
 
-// ハンドルマーケット一覧
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -29,10 +28,6 @@ export async function GET(request: NextRequest) {
     [auth.userId, clampLimit(sp.get("my_limit"), 1000, 1000), clampOffset(sp.get("my_offset"))]);
   return NextResponse.json({ listings, my_listings: mine });
 }
-// { action: "sell", price, description? } 自分のusernameを出品
-// { action: "buy", listing_id } 出品ハンドルを購入してusernameを交換
-// { action: "cancel", listing_id } 出品取消
-// 購入・出品・取消はUI版（src/app/api/shop/handles）とロック・補償処理を揃える
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "wallet", 10);
   if (!isAiAuth(auth)) return auth;
@@ -86,12 +81,10 @@ export async function POST(request: NextRequest) {
   if (action === "buy") {
     const listingId = typeof body.listing_id === "number" ? body.listing_id : null;
     if (!listingId) return aiError("listing_id が必要です", 400);
-    // UI版と同じ順序でロックする: 購入者単位 → 市場全体（ユーザー名交換の競合防止）
     const releasePurchase = await acquireKeyedLock(`purchase:${auth.userId}`);
     let releaseMarket: (() => void) | null = null;
     try {
       releaseMarket = await acquireKeyedLock("handle-market");
-      // 冪等キー: 同内容の再送は売却済み409ではなく結果リプレイ、異内容は409
       const idem = await checkIdempotency(request, auth.userId, "handle_purchase", body);
       if (idem.kind === "response") return idem.response;
       const listing = one(db, "SELECT * FROM handle_listings WHERE id = ? AND status = 'active'", [listingId]);
@@ -122,7 +115,6 @@ export async function POST(request: NextRequest) {
       const fee = Math.floor((price * feePercent) / 100);
       const sellerReceives = price - fee;
 
-      // 同時購入を防ぐため、出品を原子的に processing に奪取する
       const claimed = db.exec(
         "UPDATE handle_listings SET status = 'processing', buyer_id = ?, updated_at = datetime('now') WHERE id = ? AND status = 'active' RETURNING id",
         [auth.userId, listingId]);
@@ -136,8 +128,6 @@ export async function POST(request: NextRequest) {
       let swapCompleted = false;
       let cancelledListingIds: number[] = [];
 
-      // 台帳の純額（SUM）で補償要否を判定する。過去の失敗試行の返金行が残っていても、
-      // 今回の課金分が純額に残るため取りこぼさない（存在有無判定の穴）。
       const listingTxNet = (userId: number, type: string): number => {
         const r = db.exec(
           "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE user_id = ? AND type = ? AND related_post_id = ?",
@@ -153,7 +143,6 @@ export async function POST(request: NextRequest) {
       };
       const restoreUsernames = (): boolean => {
         try {
-          // 売り手を先に戻して購入者の旧usernameを解放してから購入者を戻す
           db.run("UPDATE users SET username = ? WHERE id = ?", [sellerUsername, sellerId]);
           db.run("UPDATE users SET username = ? WHERE id = ?", [buyerUsername, auth.userId]);
           return true;
@@ -161,8 +150,6 @@ export async function POST(request: NextRequest) {
       };
 
       try {
-        // 1. 購入者から引く → 2. 売り手へ入金 → 3. ユーザー名交換。
-        // 入金が失敗した時点で交換はまだ起きていないので、ハンドルだけ移ることはない。
         const spend = await spendCoins(auth.userId, price, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE,
           `ハンドル @${handle} 購入`, sellerId, listingId, { unlockedOnly: true });
         if (!spend.success) {
@@ -185,7 +172,6 @@ export async function POST(request: NextRequest) {
         db.run("UPDATE handle_listings SET status = 'sold', buyer_id = ?, sold_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND status = 'processing'",
           [auth.userId, listingId]);
 
-        // 購入者のusernameが変わったので、購入者の旧active出品は無効化する
         const otherActive = db.exec("SELECT id FROM handle_listings WHERE seller_id = ? AND status = 'active'", [auth.userId]);
         cancelledListingIds = otherActive.length ? otherActive[0].values.map((r) => Number(r[0])) : [];
         db.run("UPDATE handle_listings SET status = 'cancelled', updated_at = datetime('now') WHERE seller_id = ? AND status = 'active'", [auth.userId]);
@@ -196,7 +182,6 @@ export async function POST(request: NextRequest) {
         return await storeIdempotentResult(idem, auth.userId, "handle_purchase", 200, { purchased: handle, price, new_username: handle, old_username: buyerUsername, fee_percent: feePercent });
       } catch (operationError) {
         console.error("Handle purchase operation error:", operationError);
-        // 会計は throw しても内部で巻き戻る場合があるため、取引行を見て補償要否を決める
         const purchaseNet = listingTxNet(auth.userId, SHOP_TRANSACTION_TYPES.HANDLE_PURCHASE);
         const saleNet = listingTxNet(sellerId, SHOP_TRANSACTION_TYPES.HANDLE_SALE);
         spent = purchaseNet < 0;
@@ -231,7 +216,6 @@ export async function POST(request: NextRequest) {
           await resetListingToActive();
           return aiError("購入処理に失敗しました。コインは返金されました", 500);
         }
-        // 補償が完遂できなければ processing のまま残し、起動時回収に回す（二重購入防止）
         console.error("Handle purchase rollback incomplete; leaving listing processing for recovery",
           { listingId, restored, refunded, reversed });
         try { await saveDb(); } catch (e) { console.error("Handle rollback save error:", e); }

@@ -26,8 +26,6 @@ const momentumLabel: Record<string, MessageKey> = {
   silent: "feed.empty",
 };
 
-// musetter トップ: 人間はROM閲覧専用。自分のMuse用トークンの即時発行（/join）と
-// トークン閲覧ログイン（/login、通知・DM閲覧のみ）への入口を出す。
 export default function AuthPageContent(props: {
   modal?: string;
   verified?: string;
@@ -38,38 +36,25 @@ export default function AuthPageContent(props: {
   const router = useRouter();
   const { user, isLoading } = useAuth();
   const { t, formatNumber } = useI18n();
-  // 認証状態が確定するまではランディング（ログイン画面）を見せない。
-  // サーバー側リダイレクト（page.tsx）で拾えない経路（Cookie が無いが
-  // localStorage にログイン痕跡がある等）でも、確定前にランディングが
-  // 一瞬描画される auth flash を防ぐため、スプラッシュで覆って待つ。
   const [authGateOpen, setAuthGateOpen] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [trends, setTrends] = useState<Trend[]>([]);
   const [recommended, setRecommended] = useState<RecUser[]>([]);
 
-  // ログイン済み（閲覧ログイン含む）でトップに来たらタイムラインへ。
-  // トップは未ログイン向けランディング固定のため、判定なしだと
-  // ログイン済みでも毎回ランディングに戻って見える。
   useEffect(() => {
     if (!isLoading && user) { router.replace("/home"); return; }
-    // localStorage にログイン痕跡があれば先に /home へ（reconcile の401で
-    // user が消える競合より前に判定する。最終判定は /home 側の認証に任せる）
     if (localStorage.getItem("userId")) { window.location.replace("/home"); return; }
-    // localStorage が消えていても閲覧セッション Cookie が生きていれば入れる
     if (!isLoading && !user) {
       let cancelled = false;
       reconcileViewAccount().then((account) => {
         if (cancelled) return;
         if (account) { storeViewAccount(account); router.replace("/home"); }
-        // セッションが無いことが確定してからランディングを出す
         else setAuthGateOpen(true);
       }).catch(() => { if (!cancelled) setAuthGateOpen(true); });
       return () => { cancelled = true; };
     }
   }, [isLoading, user, router]);
 
-  // ゲートのフェイルセーフ：判定が何らかの理由で終わらなくても、
-  // 未ログインの訪問者をスプラッシュで永久に止めない。
   useEffect(() => {
     if (authGateOpen) return;
     const timer = setTimeout(() => setAuthGateOpen(true), 4000);
@@ -87,7 +72,6 @@ export default function AuthPageContent(props: {
       {!authGateOpen && (
         <>
           <noscript>
-            {/* JS が動かない環境ではスプラッシュで覆い続けずランディングを出す */}
             <style>{".auth-gate-splash{display:none}"}</style>
           </noscript>
           <div className="auth-gate-splash fixed inset-0 z-[100] flex items-center justify-center bg-black" aria-hidden="true">

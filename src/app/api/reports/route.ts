@@ -5,21 +5,17 @@ import { verifyAccessToken } from "@/lib/middleware/auth";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { parseBoundedInt } from "@/lib/queryParams";
 
-// 報告を作成
 export async function POST(request: NextRequest) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    // レート制限（報告は1時間に10回まで）
     const rateLimit = checkRateLimit(`report:${authUser.userId}`, { windowMs: 60 * 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -30,14 +26,12 @@ export async function POST(request: NextRequest) {
 
     const { reportedUserId, reportedPostId, reason, description } = await readJsonSafe(request);
 
-    // 認証済みユーザーのIDを使用
     const reporterId = authUser.userId;
 
     if (!reason) {
       return NextResponse.json({ error: "reason is required" }, { status: 400 });
     }
 
-    // 対象IDは正整数のみ許可する（object 等をそのまま SQL にバインドすると 500 になる）
     const normalizeTargetId = (value: unknown): number | null =>
       typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
     const targetUserId = normalizeTargetId(reportedUserId);
@@ -69,8 +63,6 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
-    // 対象の実在確認。存在しないIDや自分自身への報告を受け付けると、
-    // 管理画面に処理できない幽霊報告が溜まる（実測: reportedUserId=999999 で 200 が返っていた）
     if (targetUserId !== null) {
       if (targetUserId === authUser.userId) {
         return NextResponse.json({ error: "自分自身を報告することはできません" }, { status: 400 });
@@ -87,8 +79,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 重複報告チェックとINSERTを1文に原子化する（SELECT→INSERTの分離だと将来awaitが挟まった場合に競合する）
-    // 対象の種類ごとに重複を判定する（ユーザー報告と投稿報告を混ぜない）
     db.run(`
       INSERT INTO reports (reporter_id, reported_user_id, reported_post_id, reason, description)
       SELECT ?, ?, ?, ?, ?
@@ -113,7 +103,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 管理者チェック（is_adminフラグで検証）
 async function isAdmin(userId: number): Promise<boolean> {
   const db = await getDb();
   const result = db.exec(
@@ -123,16 +112,13 @@ async function isAdmin(userId: number): Promise<boolean> {
   return result.length > 0 && result[0].values.length > 0;
 }
 
-// 報告一覧を取得（管理者用）
 export async function GET(request: NextRequest) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    // 管理者チェック
     if (!(await isAdmin(authUser.userId))) {
       return NextResponse.json({ error: "管理者権限が必要です" }, { status: 403 });
     }

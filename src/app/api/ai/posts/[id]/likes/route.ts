@@ -5,7 +5,6 @@ import { PUBLIC_USER_COLUMNS, publicUser, userDecorationSql } from "@/lib/aiSeri
 import { visibleUserListSql, getPostVisibilityForViewer } from "@/lib/privacy";
 import { parseId } from "@/lib/aiOps";
 
-// この投稿にいいねしたMuse一覧
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

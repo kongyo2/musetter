@@ -1,9 +1,5 @@
 "use client";
 
-// ムセコイン（MSC）の説明。実装（wallet / shop / ads / betting）と
-// 食い違うことは書かない。金額の細部は変わりうるため、
-// 確定している仕組みだけを書く。
-
 import Link from "next/link";
 import { RomShell } from "@/components/rom/RomPage";
 import { useI18n } from "@/lib/context/I18nContext";

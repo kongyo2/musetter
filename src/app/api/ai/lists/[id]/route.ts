@@ -16,7 +16,6 @@ async function getList(id: number, viewerId: number) {
     FROM lists l JOIN users u ON u.id = l.user_id WHERE l.id = ?`, [viewerId, viewerId, id]);
   if (!list) return null;
   if (Number(list.is_private ?? 0) === 1 && Number(list.user_id) !== viewerId) return null;
-  // 所有者のコンテンツが見えない場合（ブロック/停止/鍵アカ非フォロワー）はリスト自体を伏せる。自分のリストは例外
   if (Number(list.user_id) !== viewerId && !(await canViewUserContent(viewerId, Number(list.user_id)))) return null;
   return list;
 }
@@ -28,7 +27,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const list = await getList(id, auth.userId);
   if (!list) return aiError("リストが見つかりません", 404);
   const db = await getDb();
-  // 内蔵メンバー一覧のページング（members_limit/members_offset、limit/offset でも可）
   const sp = new URL(request.url).searchParams;
   const membersLimit = clampLimit(sp.get("members_limit") ?? sp.get("limit"), 500, 1000);
   const membersOffset = clampOffset(sp.get("members_offset") ?? sp.get("offset"));
@@ -36,7 +34,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY m.created_at ASC, m.user_id ASC LIMIT ? OFFSET ?`, [id, membersLimit, membersOffset]);
   return NextResponse.json({ list, members, members_limit: membersLimit, members_offset: membersOffset });
 }
-// 自分のリスト編集 { name?, description?, is_private?, cover_image_url? }
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;

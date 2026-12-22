@@ -1,6 +1,3 @@
-/**
- * 招待コードの適用（サインアップ時・本人申告時に共通で使う）
- */
 import { getDb, saveDb } from '../db';
 
 export async function applyInviteBonus(
@@ -13,8 +10,6 @@ export async function applyInviteBonus(
 
   const db = await getDb();
 
-  // メール確認が済むまで招待ボーナスは付与しない（検証前の使い捨てアドレスでの多重取得を防ぐ）。
-  // 確認完了後は POST /api/invite から自己申告で受け取れる。
   const verifiedStmt = db.prepare('SELECT email_verified FROM users WHERE id = ?');
   verifiedStmt.bind([newUserId]);
   const isVerified = verifiedStmt.step() && verifiedStmt.get()[0] === 1;
@@ -33,8 +28,6 @@ export async function applyInviteBonus(
   const inviterId = inviterRow[0] as number;
   inviterStmt.free();
 
-  // 招待コードは1アカウントにつき1回だけ。異なる招待者を次々に適用して
-  // ボーナスを多重取得できる穴を塞ぐ（招待者・被招待者の双方に付与されるため）。
   const checkStmt = db.prepare('SELECT invited_by FROM users WHERE id = ?');
   checkStmt.bind([newUserId]);
   let hasInvitedBy = false;

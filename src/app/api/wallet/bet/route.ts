@@ -6,7 +6,6 @@ import { BET_CONFIG } from '@/lib/db/schema-economy';
 import { canInteractWithPost } from '@/lib/privacy';
 import { checkRateLimit } from '@/lib/rateLimit';
 
-// ベットを作成
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -17,7 +16,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    // レート制限（1分あたり10回まで）
     const rateLimit = checkRateLimit(`bet:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: 'ベットの回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });
@@ -47,7 +45,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '投稿が見つかりません' }, { status: 404 });
     }
 
-    // ティアの検証
     const tier = BET_CONFIG.TIERS.find(t => t.likes === targetLikes && t.multiplier === multiplier);
     if (!tier) {
       return NextResponse.json({ error: '無効なベットティアです' }, { status: 400 });
@@ -69,7 +66,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// ベット履歴を取得
 export async function GET(request: NextRequest) {
   try {
     const auth = await verifyAccessToken(request);
@@ -81,14 +77,12 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status') || undefined;
     const action = searchParams.get('action');
 
-    // 期限切れベットの自動精算（読み取り時にも走らせる）
     try {
       await settleBets();
     } catch (e) {
       console.error('Auto settle bets failed:', e);
     }
 
-    // ベット精算（管理用）
     if (action === 'settle') {
       const { isAdmin } = await import('@/lib/admin');
       if (!(await isAdmin(auth.userId))) {
@@ -101,7 +95,6 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // ベット設定を取得
     if (action === 'config') {
       return NextResponse.json({ config: BET_CONFIG });
     }

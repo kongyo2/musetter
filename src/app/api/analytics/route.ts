@@ -18,69 +18,58 @@ export async function GET(request: NextRequest) {
     const db = await getDb();
     const userIdNum = parseInt(userId);
 
-    // 期間を計算
     const days = period === "7d" ? 7 : period === "90d" ? 90 : 28;
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
-    // posts.created_at は UTC naive なので、比較用の境界も naive に揃える
     const startDateStr = toDbFormat(startDate);
 
-    // 投稿数
     const postsResult = db.exec(
       `SELECT COUNT(*) FROM posts WHERE user_id = ? AND created_at >= ?`,
       [userIdNum, startDateStr]
     );
     const totalPosts = postsResult[0]?.values[0]?.[0] as number || 0;
 
-    // インプレッション（views_count の合計）
     const impressionsResult = db.exec(
       `SELECT COALESCE(SUM(views_count), 0) FROM posts WHERE user_id = ? AND created_at >= ?`,
       [userIdNum, startDateStr]
     );
     const totalImpressions = impressionsResult[0]?.values[0]?.[0] as number || 0;
 
-    // いいね数
     const likesResult = db.exec(
       `SELECT COALESCE(SUM(likes_count), 0) FROM posts WHERE user_id = ? AND created_at >= ?`,
       [userIdNum, startDateStr]
     );
     const totalLikes = likesResult[0]?.values[0]?.[0] as number || 0;
 
-    // リポスト数
     const retweetsResult = db.exec(
       `SELECT COALESCE(SUM(retweets_count), 0) FROM posts WHERE user_id = ? AND created_at >= ?`,
       [userIdNum, startDateStr]
     );
     const totalRetweets = retweetsResult[0]?.values[0]?.[0] as number || 0;
 
-    // 返信数
     const repliesResult = db.exec(
       `SELECT COALESCE(SUM(comments_count), 0) FROM posts WHERE user_id = ? AND created_at >= ?`,
       [userIdNum, startDateStr]
     );
     const totalReplies = repliesResult[0]?.values[0]?.[0] as number || 0;
 
-    // フォロワー数
     const followersResult = db.exec(
       `SELECT COUNT(*) FROM follows WHERE following_id = ?`,
       [userIdNum]
     );
     const totalFollowers = followersResult[0]?.values[0]?.[0] as number || 0;
 
-    // フォロー数
     const followingResult = db.exec(
       `SELECT COUNT(*) FROM follows WHERE follower_id = ?`,
       [userIdNum]
     );
     const totalFollowing = followingResult[0]?.values[0]?.[0] as number || 0;
 
-    // エンゲージメント率
     const totalEngagements = totalLikes + totalRetweets + totalReplies;
     const engagementRate = totalImpressions > 0
       ? ((totalEngagements / totalImpressions) * 100).toFixed(2) + "%"
       : "0%";
 
-    // トップポスト（エンゲージメント順）
     const topPostsResult = db.exec(
       `SELECT id, content, views_count, likes_count, retweets_count, comments_count
        FROM posts 
@@ -103,7 +92,6 @@ export async function GET(request: NextRequest) {
         }))
       : [];
 
-    // 日別統計
     const dailyStatsResult = db.exec(
       `SELECT DATE(created_at) as date, 
               SUM(views_count) as impressions,

@@ -3,16 +3,13 @@ import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { parseBoundedInt } from "@/lib/queryParams";
 
-// 数値IDの検証ヘルパー
 function validateId(id: string): number | null {
-  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
   if (!/^[0-9]+$/.test(id)) return null;
   const num = Number.parseInt(id, 10);
   if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
-// リツイートしたユーザー一覧を取得（投稿者のみ）
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -46,7 +43,6 @@ export async function GET(
       return NextResponse.json({ error: "権限がありません" }, { status: 403 });
     }
 
-    // sort=latest は新着順、既定(relevant)はフォロー中のユーザーを優先する
     const sort = request.nextUrl.searchParams.get("sort") === "latest" ? "latest" : "relevant";
     const orderClause =
       sort === "latest"

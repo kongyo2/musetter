@@ -5,7 +5,6 @@ import { getClientIp } from '@/lib/middleware/auth';
 import { getViewerId, getBlockRelatedUserIds } from '@/lib/privacy';
 import { parseBoundedInt } from "@/lib/queryParams";
 
-// LIKE句用のエスケープ関数
 function escapeLikePattern(str: string): string {
   return str.replace(/[%_\\]/g, '\\$&');
 }
@@ -14,13 +13,12 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q');
-    const type = searchParams.get('type') || 'top'; // top, latest, accounts, media
+    const type = searchParams.get('type') || 'top';
 
     if (!query || query.trim().length === 0) {
       return NextResponse.json({ posts: [], users: [] });
     }
 
-    // レート制限チェック
     const clientIp = getClientIp(request);
     const rateLimit = checkRateLimit(`search:${clientIp}`, rateLimitPresets.search);
     if (!rateLimit.allowed) {
@@ -32,8 +30,6 @@ export async function GET(request: NextRequest) {
 
     const db = await getDb();
 
-    // 検索演算子（高度な検索フォームが生成する from:/min_faves:/since:/until:）を解釈する。
-    // 以前は演算子ごと LIKE に渡していたため、条件を1つでも付けると常に0件になっていた。
     let filterFrom: string | null = null;
     let filterMinFaves = 0;
     let filterSince: string | null = null;
@@ -62,16 +58,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ posts: [], users: [] });
     }
 
-    // LIKE句の特殊文字をエスケープ
     const escapedQuery = escapeLikePattern(textQuery);
     const userSearchTerm = `%${escapedQuery.toLowerCase()}%`;
     const searchTerm = `%${escapedQuery}%`;
 
-    // 閲覧者とブロック関係の解決はユーザー検索でも使うので先に求める
     const viewerId = await getViewerId(request);
     const blockedIds = viewerId ? new Set(await getBlockRelatedUserIds(viewerId)) : new Set<number>();
-    // ミュートした相手は /api/posts と同じく検索結果からも除外する
-    // （ブロックと違い相手には通知されないが、閲覧者にとっては非表示が一貫すべき）
     if (viewerId) {
       const mutedResult = db.exec("SELECT muted_user_id FROM user_mutes WHERE user_id = ?", [viewerId]);
       if (mutedResult.length > 0) {
@@ -79,10 +71,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // ユーザー検索（本文クエリがあるときのみ）
-    // 投稿側と同じく、ブロック・ミュート関係の相手と非公開アカウント（非フォロワー）はSQLのLIMIT前に除外する
     const viewerForFilter = viewerId ?? -1;
-    const excludedIdList = [...blockedIds]; // ブロック＋ミュート
+    const excludedIdList = [...blockedIds];
     const userBlockFilter = excludedIdList.length > 0
       ? `AND id NOT IN (${excludedIdList.map(() => '?').join(',')})`
       : '';
@@ -118,7 +108,6 @@ export async function GET(request: NextRequest) {
           }));
         })();
 
-    // 投稿検索（本文 + 演算子の絞り込み）
     const postConditions: string[] = ["(p.is_published = 1 OR p.is_published IS NULL)"];
     const postParams: (string | number)[] = [];
 
@@ -146,8 +135,6 @@ export async function GET(request: NextRequest) {
       postConditions.push("p.image_url IS NOT NULL AND p.image_url != ''");
     }
 
-    // ブロック／ミュート関係と非公開アカウント（非フォロワー）をSQLのLIMIT前に除外する。
-    // LIMIT後にfilterすると、非表示の投稿がページ枠を消費して検索結果が痩せる。
     postConditions.push(`(
       u.is_private = 0 OR u.is_private IS NULL OR u.id = ?
       OR EXISTS (
@@ -156,7 +143,6 @@ export async function GET(request: NextRequest) {
       )
     )`);
     postParams.push(viewerForFilter, viewerForFilter);
-    // 停止中のアカウントの投稿は検索結果に出さない
     postConditions.push("COALESCE(u.is_suspended, 0) = 0");
     if (excludedIdList.length > 0) {
       postConditions.push(`u.id NOT IN (${excludedIdList.map(() => '?').join(',')})`);
@@ -176,7 +162,6 @@ export async function GET(request: NextRequest) {
     if (type === 'latest') {
       postsQuery += ' ORDER BY p.created_at DESC, p.id DESC';
     } else {
-      // top: エンゲージメント順
       postsQuery += ' ORDER BY (p.likes_count + p.retweets_count + p.comments_count) DESC, p.created_at DESC, p.id DESC';
     }
 
@@ -205,7 +190,6 @@ export async function GET(request: NextRequest) {
         }))
       : [];
 
-    // ユーザーのいいね・ブックマーク・リツイート状態を取得
     if (viewerId && posts.length > 0) {
       const postIds = posts.map(p => p.id);
       const placeholders = postIds.map(() => '?').join(',');

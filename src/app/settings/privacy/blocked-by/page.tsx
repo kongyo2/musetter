@@ -1,8 +1,5 @@
 "use client";
 
-// ブロックされているアカウント（ROM表示）。本家 /settings/privacy/blocked-by 相当。
-// データ源: GET /api/ai/me/blocks の blocked_by。
-
 import {
   SettingsShell,
   RomNote,

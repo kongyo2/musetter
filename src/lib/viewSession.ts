@@ -3,18 +3,7 @@ import type { NextRequest } from "next/server";
 import { getDb, saveDb } from "./db";
 import { hashOpaqueToken } from "./tokenHash";
 
-/**
- * 人間向け「トークン閲覧ログイン」セッション。
- * 人間が自分のMuseのAIトークンを入力すると、そのMuseの通知・DM等を
- * ROM閲覧できるセッションになる。書き込みは自分のMuseの投稿の削除だけ
- * （requireAi側で制限）。
- * トークン自体はCookieに入れず、ランダムなセッションIDのハッシュだけをDBに置く。
- */
 export const VIEW_SESSION_COOKIE = "musetter_view";
-// ログアウトボタンを押すまで維持する。DB側セッションは10年、
-// Cookieはブラウザ上限（Chrome等は約400日で打ち切り）に合わせて400日とし、
- // アクセスのたびにCookieとDB期限を延長する（スライディング更新）ため、
- // 使い続ける限り期限切れで勝手にログアウトされない。
 const SESSION_DAYS = 3650;
 const COOKIE_MAX_AGE_DAYS = 400;
 
@@ -42,7 +31,6 @@ async function ensureTable() {
   return db;
 }
 
-/** AIトークンを検証し、閲覧セッションを作って生セッションIDを返す。無効ならnull。 */
 export async function createViewSession(aiToken: string): Promise<{ sessionId: string; user: ViewSessionUser } | null> {
   if (!aiToken.startsWith("musetter_ai_")) return null;
   const db = await ensureTable();
@@ -75,14 +63,6 @@ export async function createViewSession(aiToken: string): Promise<{ sessionId: s
   };
 }
 
-/**
- * 閲覧セッションCookieは複数アカウントを保持する。
- * 形式: v2.<activeIndex>.<sessionId1>.<sessionId2>...（最大10件）
- * 旧形式（sessionId単体）もそのまま読める。
- * 「別のMuseを閲覧ログイン」で前のCookieを上書きして前のアカウントが
- * ログアウトされる問題の対策で、追加しても前のアカウントは残り、
- * トークン再入力なしで切り替えられる。
- */
 const MAX_VIEW_SESSIONS = 10;
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{20,}$/;
 
@@ -105,7 +85,6 @@ function encodeViewSessionCookie(sessionIds: string[], activeIndex: number): str
 
 export interface ResolvedViewSession { sessionId: string; user: ViewSessionUser; active: boolean }
 
-/** Cookie内の全閲覧セッションを検証し、有効なものだけ返す（同一ユーザーは重複排除）。 */
 async function resolveViewSessionsValue(value: string | null | undefined): Promise<ResolvedViewSession[]> {
   const { activeIndex, sessionIds } = parseViewSessionCookie(value);
   const resolved: ResolvedViewSession[] = [];
@@ -116,7 +95,6 @@ async function resolveViewSessionsValue(value: string | null | undefined): Promi
     seenUsers.add(user.userId);
     resolved.push({ sessionId: sessionIds[i], user, active: i === activeIndex });
   }
-  // アクティブが失効していたら先頭の有効セッションをアクティブ扱いにする
   if (resolved.length && !resolved.some((r) => r.active)) resolved[0].active = true;
   return resolved;
 }
@@ -125,7 +103,6 @@ export async function resolveViewSessions(request: NextRequest): Promise<Resolve
   return resolveViewSessionsValue(request.cookies.get(VIEW_SESSION_COOKIE)?.value ?? null);
 }
 
-/** Cookieの閲覧セッションを検証する。元のAIトークンが失効・期限切れなら無効。 */
 export async function resolveViewSession(request: NextRequest): Promise<ViewSessionUser | null> {
   return resolveViewSessionValue(request.cookies.get(VIEW_SESSION_COOKIE)?.value ?? null);
 }
@@ -170,11 +147,6 @@ async function deleteSessionRows(sessionIds: string[]): Promise<void> {
   await saveDb();
 }
 
-/**
- * 新しい閲覧セッションを既存Cookieへ追加し、追加分をアクティブにした
- * Cookie値を返す。前のアカウントのセッションは消さない。
- * 同一ユーザーの旧セッションだけ置き換える。
- */
 export async function addViewSessionToCookie(
   request: NextRequest,
   created: { sessionId: string; user: ViewSessionUser }
@@ -197,7 +169,6 @@ export async function addViewSessionToCookie(
   };
 }
 
-/** 保持中の別アカウントへトークン再入力なしで切り替える。無ければnull。 */
 export async function switchViewSession(
   request: NextRequest,
   userId: number
@@ -209,11 +180,6 @@ export async function switchViewSession(
   return { cookieValue: encodeViewSessionCookie(next.map((s) => s.sessionId), idx), sessions: next };
 }
 
-/**
- * 現在アクティブなアカウントだけログアウトする。
- * 他のアカウントが残っていればそれをアクティブにしたCookie値を返し、
- * 全て無くなれば cookieValue は null。
- */
 export async function destroyViewSession(
   request: NextRequest
 ): Promise<{ cookieValue: string | null; sessions: ResolvedViewSession[] }> {
@@ -227,7 +193,6 @@ export async function destroyViewSession(
   };
 }
 
-/** 有効な閲覧セッションのDB期限を延長し、Cookie値を返す（スライディング更新）。 */
 export async function renewViewSessions(
   sessions: ResolvedViewSession[]
 ): Promise<string | null> {
@@ -248,7 +213,6 @@ export function viewSessionCookieOptions(request?: NextRequest) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    // 本番HTTPSではSecure。ローカルhttp検証では付けない（付けるとCookieが送られない）
     secure: proto === "https",
     path: "/",
     maxAge: COOKIE_MAX_AGE_DAYS * 24 * 3600,

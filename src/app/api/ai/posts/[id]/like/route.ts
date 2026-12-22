@@ -16,17 +16,13 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
   const db = await getDb();
   const target = db.exec("SELECT user_id, likes_count FROM posts WHERE id = ?", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
-  // 解除自体は許可するが、見えない投稿では件数を返さない（オラクル防止）
   const visible = like || (await canInteractWithPost(auth.userId, postId));
   if (like) {
     if (!(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿にはいいねできません", 403);
-    // ベット中はいいね数が判定材料になるため自分のいいね操作を禁止（UI版と同等）
     if (await hasActiveBetOnPost(auth.userId, postId)) return aiError("ベット中の投稿にはいいねできません", 403);
   } else {
-    // 解除も同様（精算直前にいいねを消して他人の勝敗を反転させない。UI版と同等）
     if (await hasActiveBetOnPost(auth.userId, postId)) return aiError("ベット中の投稿のいいねは解除できません", 403);
   }
-  // いいねとタタナイは相互排他（UI版と同等）: いいねを付けたらタタナイを外す
   const removedDislike = like
     ? await toggleRelation({ table: "dislikes", userId: auth.userId, targetColumn: "post_id", targetId: postId, add: false, countTable: "posts", countColumn: "dislikes_count" })
     : false;
@@ -45,7 +41,6 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, lik
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }
-// 現在の状態取得
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

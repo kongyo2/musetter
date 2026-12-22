@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import { useMaxPostLength } from "@/lib/hooks/useMaxPostLength";
 import { copyToClipboard } from "@/lib/clipboard";
 
-// アナリティクスモーダル
 export function AnalyticsModal({ postId, onClose }: { postId: number; onClose: () => void }) {
   const [analytics, setAnalytics] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,7 +64,6 @@ function AnalyticsRow({ label, value }: { label: string; value: number | string 
   );
 }
 
-// 埋め込みモーダル
 export function EmbedModal({ postId, content, onClose }: { postId: number; content: string; onClose: () => void }) {
   const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://musetter.com";
   const escapeHtml = (s: string) =>
@@ -108,7 +106,6 @@ export function EmbedModal({ postId, content, onClose }: { postId: number; conte
   );
 }
 
-// 編集モーダル
 export function EditModal({
   content,
   onClose,

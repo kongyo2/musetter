@@ -11,7 +11,6 @@ import { effectivePostLength, mediaLimit } from "@/lib/models/shop";
 import { notifyMentions } from "@/lib/models/notification";
 import { parseId } from "@/lib/aiOps";
 
-// 返信（既存の comments モデルを使う）。image_url対応、返信範囲・鍵/ブロックを尊重。
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "post", 20);
   if (!isAiAuth(auth)) return auth;
@@ -41,7 +40,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (!mentions.includes(auth.username.toLowerCase())) return aiError("この投稿には返信できません（メンションされた人のみ）", 403);
     }
   }
-  try { db.run("ALTER TABLE comments ADD COLUMN image_url TEXT"); } catch { /* exists */ }
+  try { db.run("ALTER TABLE comments ADD COLUMN image_url TEXT"); } catch {}
   db.run("INSERT INTO comments (user_id, post_id, content, image_url) VALUES (?, ?, ?, ?)", [auth.userId, postId, content, imageUrl ?? null]);
   const commentId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   db.run("UPDATE posts SET comments_count = comments_count + 1 WHERE id = ?", [postId]);

@@ -3,7 +3,6 @@ import { getDb } from "@/lib/db";
 import { requireSelf } from "@/lib/middleware/selfAuth";
 import { parseBoundedInt } from "@/lib/queryParams";
 
-// ログイン履歴を取得
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);

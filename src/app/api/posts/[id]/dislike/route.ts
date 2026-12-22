@@ -4,14 +4,12 @@ import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 
 function validateId(id: string): number | null {
-  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
   if (!/^[0-9]+$/.test(id)) return null;
   const num = Number.parseInt(id, 10);
   if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
-// タタナイを追加
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -31,7 +29,6 @@ export async function POST(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
-    // 対象が存在しない場合は404（孤児行の作成を防ぐ）
     {
       const { getDb: getDbGuard } = await import("@/lib/db");
       const dbGuard = await getDbGuard();
@@ -49,7 +46,6 @@ export async function POST(
     }
 
     const userId = authUser.userId;
-    // ブロック関係・非公開アカウントの投稿には反応できない
     {
       const { canInteractWithPost } = await import("@/lib/privacy");
       if (!(await canInteractWithPost(userId, postId))) {
@@ -58,7 +54,6 @@ export async function POST(
     }
     const db = await getDb();
 
-    // 既にタタナイしているか確認
     const existing = db.exec(
       "SELECT id FROM dislikes WHERE user_id = ? AND post_id = ?",
       [userId, postId]
@@ -67,7 +62,6 @@ export async function POST(
       return NextResponse.json({ success: true, disliked: true, already: true });
     }
 
-    // いいねしている場合は削除
     const likeExists = db.exec(
       "SELECT id FROM likes WHERE user_id = ? AND post_id = ?",
       [userId, postId]
@@ -77,7 +71,6 @@ export async function POST(
       db.run("UPDATE posts SET likes_count = likes_count - 1 WHERE id = ? AND likes_count > 0", [postId]);
     }
 
-    // タタナイを追加
     db.run("INSERT INTO dislikes (user_id, post_id) VALUES (?, ?)", [userId, postId]);
     db.run("UPDATE posts SET dislikes_count = dislikes_count + 1 WHERE id = ?", [postId]);
 
@@ -89,7 +82,6 @@ export async function POST(
   }
 }
 
-// タタナイを削除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -131,7 +123,6 @@ export async function DELETE(
   }
 }
 
-// タタナイ状態を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -143,7 +134,6 @@ export async function GET(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
-    // 状態はクエリ userId ではなくトークン/Cookie 由来の閲覧者で判定する
     const { getViewerId } = await import("@/lib/privacy");
     const userId = await getViewerId(request);
     if (!userId) {

@@ -5,13 +5,11 @@ import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { parseStrictId } from "@/lib/queryParams";
 import { invalidateUnreadCache } from "@/lib/models/notification";
 
-// ブロック状態を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ blocked: false });
@@ -24,7 +22,6 @@ export async function GET(
     }
     const currentUserId = request.nextUrl.searchParams.get("userId");
 
-    // 認証済みユーザーと一致するか確認
     if (!currentUserId || parseInt(currentUserId) !== authUser.userId) {
       return NextResponse.json({ blocked: false });
     }
@@ -44,17 +41,14 @@ export async function GET(
   }
 }
 
-// ブロックする
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -67,7 +61,6 @@ export async function POST(
     }
     const { userId } = await readJsonSafe(request);
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
@@ -89,7 +82,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // 既にブロック済みか確認
     const existing = db.exec(
       "SELECT id FROM user_blocks WHERE user_id = ? AND blocked_user_id = ?",
       [userId, targetUserId]
@@ -99,19 +91,16 @@ export async function POST(
       return NextResponse.json({ success: true, blocked: true });
     }
 
-    // ブロック
     db.run(
       "INSERT INTO user_blocks (user_id, blocked_user_id) VALUES (?, ?)",
       [userId, targetUserId]
     );
 
-    // フォロー関係を解除
     db.run(
       "DELETE FROM follows WHERE (follower_id = ? AND following_id = ?) OR (follower_id = ? AND following_id = ?)",
       [userId, targetUserId, targetUserId, userId]
     );
 
-    // 相互の保留中フォローリクエストも取り消す（ブロック後もリクエスト一覧に残るのを防ぐ）
     db.run(
       "DELETE FROM follow_requests WHERE (requester_id = ? AND target_id = ?) OR (requester_id = ? AND target_id = ?)",
       [userId, targetUserId, targetUserId, userId]
@@ -119,7 +108,6 @@ export async function POST(
 
     await saveDb();
 
-    // ブロックで通知の可視性が双方向に変わるため、未読数キャッシュも両者分を破棄する
     invalidateUnreadCache(Number(userId));
     invalidateUnreadCache(targetUserId);
 
@@ -130,17 +118,14 @@ export async function POST(
   }
 }
 
-// ブロック解除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -153,7 +138,6 @@ export async function DELETE(
     }
     const { userId } = await readJsonSafe(request);
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
@@ -177,7 +161,6 @@ export async function DELETE(
 
     await saveDb();
 
-    // 解除で非表示だった通知が再び見えるため、両者の未読数キャッシュを破棄する
     invalidateUnreadCache(Number(userId));
     invalidateUnreadCache(targetUserId);
 

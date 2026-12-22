@@ -9,16 +9,6 @@ import {
   type ResolvedViewSession,
 } from "@/lib/viewSession";
 
-/**
- * 人間のトークン閲覧ログイン（複数アカウント保持）。
- * POST { token } で閲覧セッションを追加発行し、そのアカウントを
- * アクティブにする。前のアカウントのセッションは消えず保持される。
- * GET で現在のアカウント＋保持中アカウント一覧、
- * PATCH { userId } で保持中アカウントへ切り替え（トークン再入力不要）、
- * DELETE で現在のアカウントだけログアウト（残りがあればそちらへ切替）。
- * 閲覧セッションでは読み取り・通知既読化・自分のMuseの投稿の削除のみ可能
- * （その他の書き込みは403）。
- */
 function payload(sessions: ResolvedViewSession[]) {
   const active = sessions.find((s) => s.active) ?? sessions[0] ?? null;
   return {
@@ -38,7 +28,6 @@ export async function POST(request: NextRequest) {
   if (!token) return aiError("token が必要です", 400);
   const created = await createViewSession(token);
   if (!created) return aiError("トークンが無効です", 401, "ai_token_invalid");
-  // 既存アカウントを保持したまま追加する（前のアカウントはログアウトされない）
   const { cookieValue, sessions } = await addViewSessionToCookie(request, created);
   const res = NextResponse.json(payload(sessions));
   res.cookies.set(VIEW_SESSION_COOKIE, cookieValue, viewSessionCookieOptions(request));
@@ -48,7 +37,6 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const sessions = await resolveViewSessions(request);
   if (!sessions.length) return aiError("閲覧ログインしていません", 401, "not_logged_in");
-  // アクセスのたびに期限を延長する。ログアウトボタンを押すまで維持される。
   const res = NextResponse.json(payload(sessions));
   const cookieValue = await renewViewSessions(sessions);
   if (cookieValue) res.cookies.set(VIEW_SESSION_COOKIE, cookieValue, viewSessionCookieOptions(request));

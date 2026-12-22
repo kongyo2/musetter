@@ -21,7 +21,6 @@ export interface Poll {
 export async function getPollByPostId(postId: number, userId?: number): Promise<Poll | null> {
   const db = await getDb();
 
-  // 投票を取得
   const pollResult = db.exec(
     'SELECT id, post_id, duration_minutes, ends_at FROM polls WHERE post_id = ?',
     [postId]
@@ -34,7 +33,6 @@ export async function getPollByPostId(postId: number, userId?: number): Promise<
   const pollRow = pollResult[0].values[0];
   const pollId = pollRow[0] as number;
 
-  // 選択肢を取得
   const optionsResult = db.exec(
     'SELECT id, option_text, votes_count FROM poll_options WHERE poll_id = ? ORDER BY id',
     [pollId]
@@ -50,7 +48,6 @@ export async function getPollByPostId(postId: number, userId?: number): Promise<
 
   const totalVotes = options.reduce((sum, opt) => sum + opt.votes_count, 0);
 
-  // ユーザーの投票状態を確認
   let hasVoted = false;
   let userVoteOptionId: number | undefined;
 
@@ -89,7 +86,6 @@ export async function getPollsByPostIds(postIds: number[], userId?: number): Pro
 
   const placeholders = postIds.map(() => '?').join(',');
 
-  // 投票を取得
   const pollsResult = db.exec(
     `SELECT id, post_id, duration_minutes, ends_at FROM polls WHERE post_id IN (${placeholders})`,
     postIds
@@ -113,7 +109,6 @@ export async function getPollsByPostIds(postIds: number[], userId?: number): Pro
     });
   }
 
-  // 選択肢を取得
   const optPlaceholders = pollIds.map(() => '?').join(',');
   const optionsResult = db.exec(
     `SELECT id, poll_id, option_text, votes_count FROM poll_options WHERE poll_id IN (${optPlaceholders}) ORDER BY id`,
@@ -135,7 +130,6 @@ export async function getPollsByPostIds(postIds: number[], userId?: number): Pro
     }
   }
 
-  // ユーザーの投票状態を取得
   const userVotes = new Map<number, number>();
   if (userId && pollIds.length > 0) {
     const votesResult = db.exec(
@@ -150,7 +144,6 @@ export async function getPollsByPostIds(postIds: number[], userId?: number): Pro
     }
   }
 
-  // 結果をまとめる
   for (const [pollId, pollData] of pollDataMap) {
     const options = optionsByPollId.get(pollId) || [];
     const totalVotes = options.reduce((sum, opt) => sum + opt.votes_count, 0);

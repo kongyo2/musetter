@@ -13,13 +13,11 @@ type MessageReactionSummary = {
   users: { user_id: number; username: string; display_name: string; avatar_url: string | null; created_at: string }[];
 };
 
-// 会話のメッセージ取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -32,11 +30,9 @@ export async function GET(
     }
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
-    // 会話履歴は最新500件までに制限する（sql.js は単一スレッドのため全件取得は DoS の温床）
     const msgLimit = parseBoundedInt(searchParams.get('limit'), 500, 1, 500);
     const msgOffset = parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000);
 
-    // 認証済みユーザーと一致するか確認
     const readerId = parseStrictId(userId);
     if (readerId === null || readerId !== authUser.userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
@@ -44,7 +40,6 @@ export async function GET(
 
     const db = await getDb();
 
-    // 会話の参加者であることを検証（他者のDMへ書き込めないようにする）
     const memberCheck = db.exec(
       'SELECT 1 FROM conversation_participants WHERE conversation_id = ? AND user_id = ? LIMIT 1',
       [conversationId, readerId]
@@ -53,8 +48,6 @@ export async function GET(
       return NextResponse.json({ error: 'この会話に参加していません' }, { status: 403 });
     }
 
-    // ブロック関係は1対1のDMと参加者2人のグループに適用する。3人以上のグループで1人でも
-    // ブロックすると参加者全員が会話を読めなくなるため、グループは作成時にメンバーを検証済みとする。
     const conversationKind = db.exec('SELECT is_group FROM conversations WHERE id = ?', [conversationId]);
     const isGroupConversation = conversationKind.length > 0 && conversationKind[0].values.length > 0 && Number(conversationKind[0].values[0][0]) === 1;
     const participantCountResult = db.exec(
@@ -85,15 +78,11 @@ export async function GET(
       }
     }
 
-    // image_url カラムを追加（既存DBの場合）
     try {
       db.run("ALTER TABLE messages ADD COLUMN image_url TEXT");
     } catch {
-      // カラムが既に存在する場合は無視
     }
 
-    // メッセージを取得
-    // 最新500件に絞ってから昇順に並べ直す（sql.js は単一スレッドのため全件取得は DoS の温床）
     const result = db.exec(`
       SELECT * FROM (
         SELECT 
@@ -113,7 +102,6 @@ export async function GET(
       ORDER BY created_at ASC, id ASC
     `, [conversationId, readerId, readerId, msgLimit, msgOffset]);
 
-    // 閲覧者の DM 設定（既読通知・低品質フィルター）を取得する
     const readerSettingResult = db.exec(
       'SELECT show_read_receipts, filter_low_quality FROM users WHERE id = ?',
       [readerId]
@@ -122,11 +110,8 @@ export async function GET(
       readerSettingResult.length > 0 && readerSettingResult[0].values.length > 0
         ? readerSettingResult[0].values[0]
         : null;
-    // 未設定（NULL）はどちらも有効として扱う
     const filterLowQuality = readerSettingRow ? Number(readerSettingRow[1]) !== 0 : true;
 
-    // 「既読通知を表示」は相手に自分の既読を知らせない設定であり、自分の未読管理は止めない。
-    // 既読フラグ自体は常に立て、相手の設定がオフなら送信者向けの表示だけを伏せる。
     const otherReceiptSetting = db.exec(
       'SELECT u.show_read_receipts, COALESCE(cp.last_read_message_id, 0) FROM conversation_participants cp JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ? AND cp.user_id != ?',
       [conversationId, readerId]
@@ -144,7 +129,6 @@ export async function GET(
     const messages = result.length > 0
       ? result[0].values.map(row => {
           const content = String(row[1] ?? '');
-          // 相手からのメッセージのみスパム判定する（自分の発言は常に表示）
           const isFiltered =
             filterLowQuality &&
             Number(row[2]) !== readerId &&
@@ -167,7 +151,6 @@ export async function GET(
         })
       : [];
 
-    // リアクションは会話単位で1回だけ取得して各メッセージへ同梱する（クライアントのN+1を防ぐ）
     const reactionMap = new Map<number, Map<string, MessageReactionSummary>>();
     const messageIds = messages.map((message) => Number(message.id));
     if (messageIds.length > 0) {
@@ -203,7 +186,6 @@ export async function GET(
       return { ...message, reactions: grouped ? Array.from(grouped.values()) : [] };
     });
 
-    // 開いた時点で閲覧者ごとの既読位置を更新する（グループでも他人の未読を消さない）
     const latestUnreadResult = db.exec(
       'SELECT MAX(id) FROM messages WHERE conversation_id = ? AND sender_id != ? AND sender_id NOT IN (SELECT blocked_user_id FROM user_blocks WHERE user_id = ? UNION SELECT user_id FROM user_blocks WHERE blocked_user_id = ?)',
       [conversationId, readerId, readerId, readerId]
@@ -216,7 +198,6 @@ export async function GET(
         'UPDATE conversation_participants SET last_read_message_id = ? WHERE conversation_id = ? AND user_id = ?',
         [latestUnreadId, conversationId, readerId]
       );
-      // 1対1と参加者2人のグループは従来のメッセージ単位フラグも維持する
       if (!isGroupConversation || participantCount <= 2) {
         db.run(
           'UPDATE messages SET is_read = 1 WHERE conversation_id = ? AND sender_id != ? AND sender_id NOT IN (SELECT blocked_user_id FROM user_blocks WHERE user_id = ? UNION SELECT user_id FROM user_blocks WHERE blocked_user_id = ?)',
@@ -233,23 +214,19 @@ export async function GET(
   }
 }
 
-// メッセージ送信
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    // 送信スパム対策: ユーザー単位で 30 通/分 に制限する
     const rateLimit = checkRateLimit(`message-send:${authUser.userId}`, { windowMs: 60 * 1000, maxRequests: 30 });
     if (!rateLimit.allowed) {
       const retryAfter = rateLimit.retryAfter ?? Math.ceil((rateLimit.resetTime - Date.now()) / 1000);
@@ -266,7 +243,6 @@ export async function POST(
     }
     const { userId, content, imageUrl } = await readJsonSafe(request);
 
-    // 非文字列が来ると content.slice で TypeError → 500 になるため事前に弾く
     if (
       (content !== undefined && content !== null && typeof content !== 'string') ||
       (imageUrl !== undefined && imageUrl !== null && typeof imageUrl !== 'string')
@@ -274,7 +250,6 @@ export async function POST(
       return NextResponse.json({ error: 'content と imageUrl は文字列で指定してください' }, { status: 400 });
     }
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
@@ -288,7 +263,6 @@ export async function POST(
       return NextResponse.json({ error: 'メッセージは1000文字以内で入力してください' }, { status: 400 });
     }
 
-    // 画像URLはアップロード済みの内部URLのみ許可（javascript: 等のスキーム混入を防ぐ）
     let safeImageUrl: string | null = null;
     if (hasImageBody) {
       const trimmedImage = imageUrl.trim();
@@ -303,7 +277,6 @@ export async function POST(
 
     const db = await getDb();
 
-    // 会話の参加者であることを検証（他者のDMへ書き込めないようにする）
     const memberCheck = db.exec(
       'SELECT 1 FROM conversation_participants WHERE conversation_id = ? AND user_id = ? LIMIT 1',
       [conversationId, userId]
@@ -312,8 +285,6 @@ export async function POST(
       return NextResponse.json({ error: 'この会話に参加していません' }, { status: 403 });
     }
 
-    // ブロック関係は1対1のDMと参加者2人のグループに適用する。3人以上のグループで1人でも
-    // ブロックすると参加者全員が会話を読めなくなるため、グループは作成時にメンバーを検証済みとする。
     const conversationKind = db.exec('SELECT is_group FROM conversations WHERE id = ?', [conversationId]);
     const isGroupConversation = conversationKind.length > 0 && conversationKind[0].values.length > 0 && Number(conversationKind[0].values[0][0]) === 1;
     const participantCountResult = db.exec(
@@ -340,20 +311,16 @@ export async function POST(
       }
     }
 
-    // image_url カラムを追加（既存DBの場合）
     try {
       db.run("ALTER TABLE messages ADD COLUMN image_url TEXT");
     } catch {
-      // カラムが既に存在する場合は無視
     }
 
-    // メッセージを追加
     db.run(
       'INSERT INTO messages (conversation_id, sender_id, content, image_url) VALUES (?, ?, ?, ?)',
       [conversationId, userId, content ? content.slice(0, 1000) : '', safeImageUrl]
     );
 
-    // 会話の更新日時を更新
     db.run('UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [conversationId]);
 
     const msgResult = db.exec('SELECT last_insert_rowid()');
@@ -382,17 +349,14 @@ export async function POST(
   }
 }
 
-// メッセージ削除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -405,7 +369,6 @@ export async function DELETE(
     }
     const { userId, messageId } = await readJsonSafe(request);
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
@@ -416,7 +379,6 @@ export async function DELETE(
 
     const db = await getDb();
 
-    // メッセージの所有者確認
     const msg = db.exec(
       'SELECT sender_id, image_url FROM messages WHERE id = ? AND conversation_id = ?',
       [messageId, conversationId]

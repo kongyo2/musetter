@@ -29,14 +29,12 @@ export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
 
-/** ブラウザ言語（navigator.language 等）から対応ロケールを推定する。 */
 export function detectLocale(language: string | null | undefined): Locale {
   if (!language) return DEFAULT_LOCALE;
   const primary = language.toLowerCase().split("-")[0];
   return isLocale(primary) ? primary : DEFAULT_LOCALE;
 }
 
-/** Intl 用の BCP47 タグ。 */
 export function intlLocale(locale: Locale): string {
   switch (locale) {
     case "zh":
@@ -50,7 +48,6 @@ export function intlLocale(locale: Locale): string {
 
 export type TranslateParams = Record<string, string | number>;
 
-/** 辞書引き。欠落キーは ja にフォールバックし、{name} 形式を置換する。 */
 export function translate(locale: Locale, key: MessageKey, params?: TranslateParams): string {
   let text = dictionaries[locale][key] ?? ja[key] ?? key;
   if (params) {

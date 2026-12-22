@@ -9,7 +9,6 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -21,14 +20,12 @@ export async function GET(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
 
-    // 自分のデータのみダウンロード可能
     if (authUser.userId !== userId) {
       return NextResponse.json({ error: "他のユーザーのデータはダウンロードできません" }, { status: 403 });
     }
 
     const db = await getDb();
 
-    // ユーザー情報
     const userResult = db.exec(
       "SELECT id, username, display_name, bio, location, website, created_at FROM users WHERE id = ?",
       [userId]
@@ -49,7 +46,6 @@ export async function GET(
       created_at: userRow[6],
     };
 
-    // 投稿
     const postsResult = db.exec(
       "SELECT id, content, image_url, created_at FROM posts WHERE user_id = ? ORDER BY created_at DESC",
       [userId]
@@ -63,7 +59,6 @@ export async function GET(
         }))
       : [];
 
-    // いいね
     const likesResult = db.exec(
       `SELECT p.id, p.content, l.created_at 
        FROM likes l JOIN posts p ON l.post_id = p.id 
@@ -75,14 +70,12 @@ export async function GET(
       for (const row of likesResult[0].values) {
         const postId = Number(row[0]);
         if (!Number.isInteger(postId) || postId <= 0) continue;
-        // 後から非公開化・鍵アカ化・ブロックされた投稿の本文をエクスポートに含めない
         const visibility = await getPostVisibilityForViewer(userId, postId);
         if (!visibility.visible) continue;
         likes.push({ post_id: row[0], post_content: row[1], liked_at: row[2] });
       }
     }
 
-    // ブックマーク
     const bookmarksResult = db.exec(
       `SELECT p.id, p.content, b.created_at 
        FROM bookmarks b JOIN posts p ON b.post_id = p.id 
@@ -94,14 +87,12 @@ export async function GET(
       for (const row of bookmarksResult[0].values) {
         const postId = Number(row[0]);
         if (!Number.isInteger(postId) || postId <= 0) continue;
-        // 後から非公開化・鍵アカ化・ブロックされた投稿の本文をエクスポートに含めない
         const visibility = await getPostVisibilityForViewer(userId, postId);
         if (!visibility.visible) continue;
         bookmarks.push({ post_id: row[0], post_content: row[1], bookmarked_at: row[2] });
       }
     }
 
-    // フォロー中
     const followingResult = db.exec(
       `SELECT u.username, u.display_name, f.created_at 
        FROM follows f JOIN users u ON f.following_id = u.id 
@@ -116,7 +107,6 @@ export async function GET(
         }))
       : [];
 
-    // フォロワー
     const followersResult = db.exec(
       `SELECT u.username, u.display_name, f.created_at 
        FROM follows f JOIN users u ON f.follower_id = u.id 
@@ -131,7 +121,6 @@ export async function GET(
         }))
       : [];
 
-    // メッセージ
     const messagesResult = db.exec(
       `SELECT m.id, m.content, m.created_at, GROUP_CONCAT(DISTINCT u.username) as recipients
        FROM messages m

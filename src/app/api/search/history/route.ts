@@ -8,16 +8,13 @@ import { parseBoundedInt } from "@/lib/queryParams";
 
 const MAX_SEARCH_HISTORY_QUERY_LENGTH = 500;
 
-// 検索履歴取得
 export async function GET(request: NextRequest) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    // 認証済みユーザーのIDを使用
     const userId = authUser.userId;
 
     const db = await getDb();
@@ -47,14 +44,11 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// 検索履歴追加
 export async function POST(request: NextRequest) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
 
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -110,14 +104,11 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 検索履歴削除
 export async function DELETE(request: NextRequest) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
 
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -132,13 +123,11 @@ export async function DELETE(request: NextRequest) {
     const db = await getDb();
 
     if (typeof query === 'string' && query) {
-      // 特定のクエリを削除
       db.run(
         'DELETE FROM search_history WHERE user_id = ? AND query = ?',
         [authUser.userId, query]
       );
     } else {
-      // 全履歴を削除
       db.run('DELETE FROM search_history WHERE user_id = ?', [authUser.userId]);
     }
 

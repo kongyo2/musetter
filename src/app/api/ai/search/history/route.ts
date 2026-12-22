@@ -26,14 +26,9 @@ export async function POST(request: NextRequest) {
   await saveDb();
   return NextResponse.json({ saved: true, query }, { status: 201 });
 }
-// 削除は明示指定のみ: { id: number } 単件 / { query: string } 文字列指定（UI相当）/ { all: true } 全削除。
-// それ以外（空・文字列id・不正JSON等）は400で、何も削除しない。
 export async function DELETE(request: NextRequest) {
   const auth = await requireAi(request, "write", 60);
   if (!isAiAuth(auth)) return auth;
-  // 他の AI 経路と同じくサイズ上限付きで読む（request.json() 直読みだと
-  // 上限なしに巨大ボディを受け付けてしまう）。空・不正・超過・配列は {} になり、
-  // 下の指定チェックで 400 になる。
   const b = await readJson(request);
   if (Object.keys(b).length === 0) {
     return aiError("JSONボディが必要です（{ id } / { query } / { all: true }）", 400);

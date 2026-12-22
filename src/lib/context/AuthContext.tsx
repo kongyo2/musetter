@@ -29,26 +29,22 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// トークンの有効期限をチェック（JWTのペイロードから）
 function isTokenExpired(token: string): boolean {
   try {
     const payload = JSON.parse(atob(token.split(".")[1]));
-    const exp = payload.exp * 1000; // ミリ秒に変換
-    return Date.now() >= exp - 60000; // 1分前に期限切れとみなす
+    const exp = payload.exp * 1000;
+    return Date.now() >= exp - 60000;
   } catch {
     return true;
   }
 }
 
-// CacheStorage はオリジン単位でユーザーと無関係に共有される。
-// ログアウト後に前ユーザーのページや API 応答が残らないよう削除する。
 async function clearClientCaches(): Promise<void> {
   if (typeof window === "undefined" || !("caches" in window)) return;
   try {
     const names = await caches.keys();
     await Promise.all(names.map((name) => caches.delete(name)));
   } catch {
-    // キャッシュ削除の失敗でログアウトを止めない
   }
 }
 
@@ -57,9 +53,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [accessToken, setAccessToken] = useState<string | null>(null);
 
-  // 期限切れ accessToken で 401 になった画面が空のまま残る問題を、fetch 側で
-  // 「1回だけ refresh して再試行」させる。ここでそのラッパを導入し、
-  // リフレッシュ結果を accessToken state に反映する。
   useEffect(() => {
     installAuthFetchInterceptor();
     const handleRefreshed = (event: Event) => {
@@ -71,9 +64,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshAccessToken = useCallback(async (): Promise<string | null> => {
-    // リフレッシュは authFetchInterceptor の単一フライト実装に集約する。
-    // 別経路で同時に POST /api/auth/refresh すると、サーバ側のローテーションが
-    // 先着1本だけを成功させるため、後発の401で誤ログアウトしていた。
     const result = await refreshSessionTokens();
 
     if (result.ok && result.accessToken) {
@@ -82,10 +72,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (result.status === 401) {
-      // 閲覧ログイン（musetter_view Cookie）が有効なら、通常セッションの
-      // refresh 401 でログアウト扱いにしない。閲覧ログインには
-      // accessToken/refreshToken が無いため、ここで消すと毎回
-      // 「ログインしたのにログアウトされる」状態になる。
       const viewAccount = await reconcileViewAccount().catch(() => undefined);
       if (viewAccount) {
         setAccessToken(null);
@@ -97,10 +83,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         return null;
       }
-      // セッションはもう復活できない（期限切れ・失効済み）。
-      // localStorage のユーザー情報だけが残ると「ログイン済みに見えるのに認証APIは全部401」という
-      // 無言の壊れ方をするので、ここで確実にログアウト状態へ戻す。
-      // （ネットワーク断など 401 以外は、一時的な失敗と区別してログアウトしない）
       setAccessToken(null);
       setUser(null);
       await clearClientCaches();
@@ -113,7 +95,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
 
-    // 401以外（5xx・ネットワーク等）は一時的な失敗として扱い、ログイン状態は維持する
     setAccessToken(null);
     localStorage.removeItem("accessToken");
     console.log("Token refresh failed transiently, keeping user session");
@@ -129,7 +110,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // まずlocalStorageのデータで即座にユーザー状態を設定（UIブロックを防ぐ）
     const username = localStorage.getItem("username") || "";
     const displayName = localStorage.getItem("displayName") || username;
     const avatarUrl = localStorage.getItem("avatarUrl");
@@ -143,8 +123,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setIsLoading(false);
 
-    // 閲覧ログイン表示はサーバーセッションを正とする。
-    // 削除済み・存在しないアカウントが localStorage に残っていても消える。
     reconcileViewAccount().then((account) => {
       if (account === null && !localStorage.getItem("accessToken")) {
         setUser(null);
@@ -154,8 +132,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }).catch(() => {});
 
-    // トークンがあれば設定、なければリフレッシュを試みる（バックグラウンド）
-    // CSRFトークンがない場合もリフレッシュを試みる
     const csrfToken = document.cookie
       .split("; ")
       .find((row) => row.startsWith("csrfToken="))
@@ -164,13 +140,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (storedToken && !isTokenExpired(storedToken) && csrfToken) {
       setAccessToken(storedToken);
     } else if (storedToken || csrfToken) {
-      // 通常ログインの痕跡がある場合だけリフレッシュを試みる。
-      // 閲覧ログイン（accessToken/csrfTokenなし）で呼ぶと必ず401になり、
-      // 401処理がlocalStorageを消してログアウト状態に戻していた。
       refreshAccessToken().catch(() => {});
     }
 
-    // バックグラウンドでAPIから最新情報を取得（遅延実行でメインスレッドをブロックしない）
     setTimeout(async () => {
       try {
         const res = await fetch(`/api/users/${userId}`);
@@ -183,7 +155,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             avatarUrl: data.avatar_url,
             email: data.email,
           });
-          // localStorageも更新（プロフィールリンクで使用）
           localStorage.setItem("username", data.username);
           localStorage.setItem("displayName", data.display_name || data.username);
           if (data.avatar_url) {
@@ -191,7 +162,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             sessionStorage.setItem("user_avatar", data.avatar_url);
           }
         } else if (res.status === 404) {
-          // ユーザーが見つからない場合のみログアウト
           localStorage.removeItem("userId");
           localStorage.removeItem("username");
           localStorage.removeItem("displayName");
@@ -201,17 +171,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAccessToken(null);
         }
       } catch {
-        // ネットワークエラー時はlocalStorageのデータで継続（既に設定済み）
       }
     }, 100);
   }, [refreshAccessToken]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refreshUser();
   }, [refreshUser]);
 
-  // トークンの自動リフレッシュ（14分ごと）
   useEffect(() => {
     if (!accessToken) return;
 
@@ -219,7 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (accessToken && isTokenExpired(accessToken)) {
         await refreshAccessToken();
       }
-    }, 14 * 60 * 1000); // 14分
+    }, 14 * 60 * 1000);
 
     return () => clearInterval(interval);
   }, [accessToken, refreshAccessToken]);
@@ -236,7 +204,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     
     clearSavedAccounts();
     
-    // CSRFトークンがない場合はリフレッシュを試みる（Cookieを設定するため）
     const csrfToken = document.cookie
       .split("; ")
       .find((row) => row.startsWith("csrfToken="))
@@ -248,7 +215,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshUser();
   }, [refreshUser, refreshAccessToken]);
 
-  // CSRF ヘッダを Cookie から組み立てる（ログアウトは verifyCSRFToken 必須のため）
   const buildLogoutHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {};
     const token = localStorage.getItem("accessToken");
@@ -262,7 +228,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    // 共有端末で前ユーザー宛の通知が届き続けないよう、先に購読行を外す
     await detachDevicePushSubscription();
     try {
       await fetch("/api/auth/logout", {
@@ -271,7 +236,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: buildLogoutHeaders(),
       });
     } catch {
-      // エラーでもローカルはクリア
     }
     await clearClientCaches();
     localStorage.removeItem("userId");
@@ -292,7 +256,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: buildLogoutHeaders(),
       });
     } catch {
-      // エラーでもローカルはクリア
     }
     await clearClientCaches();
     localStorage.removeItem("userId");
@@ -311,13 +274,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const getAuthHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {};
     
-    // アクセストークンを設定
     const token = accessToken || localStorage.getItem("accessToken");
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
     
-    // CSRFトークンをCookieから取得
     const csrfToken = document.cookie
       .split("; ")
       .find((row) => row.startsWith("csrfToken="))

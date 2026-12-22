@@ -4,7 +4,6 @@ import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { parseStrictId, parseBoundedInt } from "@/lib/queryParams";
 import { isBlockedBetween } from "@/lib/privacy";
 
-// プロフィール閲覧を記録
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -24,25 +23,21 @@ export async function POST(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
 
-    // 自分のプロフィールは記録しない
     if (profileUserId === authUser.userId) {
       return NextResponse.json({ success: true });
     }
 
     const db = await getDb();
 
-    // 存在しないユーザーへの閲覧記録は作らない
     const targetUser = db.exec("SELECT id FROM users WHERE id = ?", [profileUserId]);
     if (targetUser.length === 0 || targetUser[0].values.length === 0) {
       return NextResponse.json({ success: true });
     }
 
-    // ブロック関係にある相手の閲覧は記録しない
     if (await isBlockedBetween(authUser.userId, profileUserId)) {
       return NextResponse.json({ success: true });
     }
 
-    // 同じユーザーからの閲覧は1時間に1回まで記録
     const recentView = db.exec(
       `SELECT id FROM profile_views 
        WHERE profile_user_id = ? AND viewer_user_id = ? 
@@ -68,7 +63,6 @@ export async function POST(
   }
 }
 
-// プロフィール閲覧者一覧を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -85,7 +79,6 @@ export async function GET(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
 
-    // 自分のプロフィールの閲覧者のみ取得可能
     if (profileUserId !== authUser.userId) {
       return NextResponse.json({ error: "権限がありません" }, { status: 403 });
     }
@@ -93,7 +86,6 @@ export async function GET(
 
     const db = await getDb();
     
-    // 最新の閲覧者を取得（同一ユーザーは最新のみ）
     const result = db.exec(
       `SELECT u.id, u.username, u.display_name, u.avatar_url, u.is_verified,
               MAX(pv.viewed_at) as last_viewed_at,

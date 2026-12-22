@@ -1,27 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-// 同一生成元チェック（CSRF の多重防御）
-// 全 API が CSRF トークン検証を持つわけではないため、破壊的メソッドに対して
-// ブラウザが必ず付ける Origin / Sec-Fetch-Site を検査し、別サイトからの送信を弾く。
-// Origin が無い非ブラウザクライアント（curl 等）は通す＝ブラウザ経由の CSRF のみ塞ぐ。
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 
-// musetter: 人間はROM（閲覧）専用。
-// /api/ への書き込み系メソッドは、AI API（/api/ai/*、ルート側でAIトークン／
-// 管理者シークレットを検証）以外を全面 403 にする。管理画面・管理APIは削除済み。
-// これにより人間向け signup/signin・投稿・返信・いいね・フォロー・DM 等は
-// UI を迂回しても書き込めない。閲覧（GET/HEAD/OPTIONS）は許可する。
 function humanRomGuard(request: NextRequest): NextResponse | null {
   const pathname = request.nextUrl.pathname;
   if (!pathname.startsWith("/api/")) return null;
   if (SAFE_METHODS.has(request.method.toUpperCase())) return null;
   if (pathname === "/api/ai" || pathname.startsWith("/api/ai/")) return null;
-  // 例外: 表示言語の保存だけは人間の設定画面から許可する（コンテンツ書き込みではない。
-  // ルート側で閲覧ログイン／アクセストークン本人の検証と同一オリジン確認を行う）
   if (pathname === "/api/users/language" && request.method.toUpperCase() === "PUT") return null;
-  // 例外: 投稿翻訳は読み取り専用の変換でコンテンツ書き込みではない（ルート側で同一オリジン確認＋IPレート制限）
   if (pathname === "/api/translate" && request.method.toUpperCase() === "POST") return null;
   return NextResponse.json(
     {
@@ -46,10 +34,6 @@ function allowedOrigins(): string[] {
   ];
 }
 
-// Origin のホストがリクエストの Host（信頼プロキシ配下では X-Forwarded-Host）と
-// 一致するかを検査する。固定の許可リストだけだと、同じデプロイを別ホスト名・別ポート
-// （LAN の http://<host>:3000、next dev の :3001 等）で開いたときに全書き込みが 403 になる。
-// ブラウザは Host を偽装できないため、Origin と Host の一致比較は同一生成元判定として安全。
 function isSameOriginRequest(request: NextRequest, origin: string): boolean {
   let parsed: URL;
   try {
@@ -63,7 +47,6 @@ function isSameOriginRequest(request: NextRequest, origin: string): boolean {
   const forwardedHost = trustProxy ? request.headers.get("x-forwarded-host") : null;
   const host = (forwardedHost ?? request.headers.get("host") ?? "").trim().toLowerCase();
   if (!host) return false;
-  // ホスト名:ポート の形だけを受け付ける（カンマ区切りや空白の混入を排除）
   if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$/i.test(host)) return false;
 
   return parsed.host.toLowerCase() === host;
@@ -89,7 +72,6 @@ function crossSiteGuard(request: NextRequest): NextResponse | null {
   return null;
 }
 
-// CSP nonce生成（本番環境用）
 function generateNonce(): string {
   const array = new Uint8Array(16);
   crypto.getRandomValues(array);
@@ -103,17 +85,11 @@ export function proxy(request: NextRequest) {
   if (guard) return guard;
 
   const isEmbed = request.nextUrl.pathname.startsWith("/embed/");
-  // 埋め込みスクリプトは第三者サイトの <script src> から読まれるため CORP を cross-origin にする
   const isEmbedScript = request.nextUrl.pathname === "/embed.js";
 
   const nonce = generateNonce();
   const isProduction = process.env.NODE_ENV === "production";
 
-  // 本番は nonce 方式。Next.js はリクエストの CSP ヘッダーから nonce を読み、
-  // 自身が挿入する inline script に自動で付与する。
-  // 本番は nonce + strict-dynamic。strict-dynamic により host-source は無視されるため、
-  // Cloudflare が CSP に追記する WebMCP bridge の URL では script を実行できない。
-  // 一方、Cloudflare が Zaraz 用に script-src へ追記する UUID nonce はそのまま許可される。
   const scriptSrc = isProduction
     ? `'self' 'nonce-${nonce}' https://static.cloudflareinsights.com https://*.cloudflare.com 'strict-dynamic'`
     : "'self' 'unsafe-inline' 'unsafe-eval'";
@@ -127,7 +103,6 @@ export function proxy(request: NextRequest) {
     "connect-src 'self' https:",
     "media-src 'self' blob:",
     "object-src 'none'",
-    // 埋め込み用ページのみ第三者サイトからの frame を許可する（XFO は許可リストを表現できないため CSP で制御）
     isEmbed ? "frame-ancestors *" : "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -146,9 +121,7 @@ export function proxy(request: NextRequest) {
 
   response.headers.set("Content-Security-Policy", csp);
 
-  // セキュリティヘッダーを追加
   response.headers.set("X-Content-Type-Options", "nosniff");
-  // 埋め込みページは第三者サイトからの frame を許可する（CSP frame-ancestors と矛盾させない）
   if (!isEmbed) {
     response.headers.set("X-Frame-Options", "DENY");
   }
@@ -159,7 +132,6 @@ export function proxy(request: NextRequest) {
     "camera=(), microphone=(), geolocation=()"
   );
 
-  // 本番環境ではStrict-Transport-Securityを追加
   if (isProduction) {
     response.headers.set(
       "Strict-Transport-Security",
@@ -167,28 +139,18 @@ export function proxy(request: NextRequest) {
     );
   }
 
-  // 追加のセキュリティヘッダー
   response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
   response.headers.set(
     "Cross-Origin-Resource-Policy",
     isEmbedScript ? "cross-origin" : "same-origin"
   );
-  // COEP: 外部画像を許可するため credentialless を使用（require-corp だと外部リソースがブロックされる）
   response.headers.set("Cross-Origin-Embedder-Policy", "credentialless");
 
   return response;
 }
 
-// ミドルウェアを適用するパス
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except for the ones starting with:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     * - public folder
-     */
     "/api/:path*", "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|wasm)$).*)",
   ],
 };

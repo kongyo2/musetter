@@ -6,21 +6,17 @@ import { logAudit } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 
-// 2FAセットアップを完了（コードを検証して有効化）
 export async function POST(request: NextRequest) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // アクセストークンで認証
     const payload = await verifyAccessToken(request);
     if (!payload) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    // レート制限（15分に5回まで）
     const rateLimit = checkRateLimit(`2fa-verify:${payload.userId}`, { windowMs: 15 * 60 * 1000, maxRequests: 5 });
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -39,7 +35,6 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
-    // 一時シークレットを取得
     const userResult = db.exec(
       "SELECT totp_secret_temp, backup_codes_temp FROM users WHERE id = ?",
       [payload.userId]
@@ -62,7 +57,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 保存時に暗号化されたシークレットを復号して検証
     const { revealTotpSecret } = await import("@/lib/twoFactor");
     const isValid = await verifyTOTP(revealTotpSecret(tempSecret), code);
     if (!isValid) {
@@ -72,7 +66,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2FAを有効化
     db.run(
       `UPDATE users SET 
         totp_secret = totp_secret_temp,
@@ -91,7 +84,6 @@ export async function POST(request: NextRequest) {
       details: "2FA successfully enabled",
     });
 
-    // バックアップコードを復号化して返す
     const { decrypt, isEncryptionConfigured } = await import("@/lib/crypto");
     let backupCodes: string[];
     try {

@@ -14,8 +14,6 @@ interface List { id: number; name: string; description: string | null; is_privat
 interface Member { id: number; username: string; display_name: string; avatar_url: string | null; bio: string | null; }
 interface Post { id: number; username: string; display_name: string; avatar_url: string | null; content: string; image_url: string | null; image_alt?: string | null; created_at: string; likes_count: number; comments_count: number; views_count: number; retweets_count: number; isLiked?: boolean; isBookmarked?: boolean; isRetweeted?: boolean; }
 
-// Sikotter本家のリスト詳細。人間はROM専用のため編集・削除・メンバー追加・
-// フォローの書き込みUIは出さない。
 export default function ListDetailPage({ id }: { id: string }) {
   const [list, setList] = useState<List | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
@@ -41,16 +39,16 @@ export default function ListDetailPage({ id }: { id: string }) {
           if (postsRes.ok) setPosts(await postsRes.json());
         }
       }
-    } catch { /* ignore */ } finally { setLoading(false); }
+    } catch {} finally { setLoading(false); }
   };
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchListData(); }, [id]);
 
 
   const handleShare = async () => {
     const url = `${window.location.origin}/lists/${id}`;
-    if (navigator.share) { try { await navigator.share({ title: list?.name, url }); } catch { /* ignore */ } }
+    if (navigator.share) { try { await navigator.share({ title: list?.name, url }); } catch {} }
     else { const ok = await copyToClipboard(url); alert(ok ? "リンクをコピーしました" : "リンクをコピーできませんでした"); }
   };
 

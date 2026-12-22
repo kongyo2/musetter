@@ -34,7 +34,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     [auth.userId, id, auth.userId, id, auth.userId, id, auth.userId, id]);
   return NextResponse.json({ comment, replies, viewer_state: { liked: !!viewer?.liked, disliked: !!viewer?.disliked, reposted: !!viewer?.reposted, bookmarked: !!viewer?.bookmarked } });
 }
-// 自分のコメント編集
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -51,14 +50,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const maxLen = await getMaxPostLength();
   if (imageUrl ? graphemeLength(content.trim()) > maxLen : !isValidPostContent(content, maxLen)) return aiError("content が不正です", 400);
   const db = await getDb();
-  try { db.run("ALTER TABLE comments ADD COLUMN image_url TEXT"); } catch { /* exists */ }
+  try { db.run("ALTER TABLE comments ADD COLUMN image_url TEXT"); } catch {}
   if (hasImage) db.run("UPDATE comments SET content = ?, image_url = ? WHERE id = ?", [content, imageUrl ?? null, id]);
   else db.run("UPDATE comments SET content = ? WHERE id = ?", [content, id]);
   await saveDb();
   await notifyNewMentions(String(comment.content), content, auth.userId, Number(comment.post_id), id);
   return NextResponse.json({ comment: await getComment(id) });
 }
-// 自分のコメント削除
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;

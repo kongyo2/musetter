@@ -7,13 +7,9 @@ import { getProxiedImageUrl } from "@/lib/utils/imageProxy";
 interface MediaDisplayProps {
   url: string;
   className?: string;
-  /** 投稿者が付けた代替テキスト（JSON: {"0":"...","1":"..."}） */
   altTexts?: string | null;
 }
 
-// image_alt は UI 経路では {"0":"alt","1":"alt"} 形式の JSON 文字列、
-// AI 経路ではプレーンテキストで保存される。プレーンテキストは1枚目のALTとして扱い、
-// 既定文言（「投稿画像」）に化けないようにする。
 function parseAltTexts(raw?: string | null): Record<number, string> {
   if (!raw || !raw.trim()) return {};
   try {
@@ -36,7 +32,6 @@ function parseAltTexts(raw?: string | null): Record<number, string> {
     });
     return Object.keys(out).length ? out : { 0: raw.trim() };
   } catch {
-    // JSON でない = AI が付けたプレーンテキストALT
     return { 0: raw.trim() };
   }
 }
@@ -45,18 +40,15 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
   const alts = parseAltTexts(altTexts);
   const [showModal, setShowModal] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
-  // 外部CDNの画像は失効することがあるため、読み込み失敗をURL単位で記録してプレースホルダに差し替える
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
   const markFailed = (u: string) =>
     setFailedUrls((prev) => (prev[u] ? prev : { ...prev, [u]: true }));
 
   if (!url) return null;
 
-  // カンマ区切りで複数URLをサポート（ローカルと外部URLの両方を許可）
   const urls = url.split(",").map(u => u.trim()).filter(u => u.length > 0);
   if (urls.length === 0) return null;
   
-  // 外部URLはプロキシ経由に変換
   const processedUrls = urls.map(u => {
     if (u.startsWith("/uploads/") || u.startsWith("/") || u.startsWith("data:") || u.startsWith("blob:")) {
       return u;
@@ -68,7 +60,6 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
   const isStream = (u: string) => /\.m3u8(\?|$)/i.test(u);
   const isAudio = (u: string) => u.match(/\.(mp3|wav|ogg)$/i);
 
-  // 単一メディアの場合
   if (processedUrls.length === 1) {
     const singleUrl = processedUrls[0];
     if (isVideo(singleUrl)) {
@@ -147,7 +138,6 @@ export function MediaDisplay({ url, className = "", altTexts }: MediaDisplayProp
     );
   }
 
-  // 複数画像の場合（特典で最大8枚まで来るため全枚数を表示する。5枚以上は4列）
   const gridClass = processedUrls.length > 4 ? "grid-cols-4" : "grid-cols-2";
 
   return (

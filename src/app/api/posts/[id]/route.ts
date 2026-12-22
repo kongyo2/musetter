@@ -11,9 +11,7 @@ import { getMaxPostLength } from "@/lib/settings";
 import { parseDbDate } from "@/lib/utils/date";
 import { sanitizeContent } from "@/lib/sanitize";
 
-// 数値IDの検証ヘルパー
 function validateId(id: string): number | null {
-  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
   if (!/^[0-9]+$/.test(id)) return null;
   const num = Number.parseInt(id, 10);
   if (!Number.isSafeInteger(num) || num <= 0) return null;
@@ -30,8 +28,6 @@ export async function GET(
     if (!postId) {
       return NextResponse.json({ error: 'Invalid post ID' }, { status: 400 });
     }
-
-    // 投票の「自分の選択」はクエリ userId ではなく、トークン/Cookie 由来の閲覧者で判定する
 
     const db = await getDb();
     const result = db.exec(`
@@ -68,12 +64,10 @@ export async function GET(
       post[col] = row[idx];
     });
 
-    // ブロック関係・非公開アカウントの投稿は見せない
     const viewerIdForPost = await getViewerId(request);
     if (await isBlockedBetween(viewerIdForPost, post.user_id as number)) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
-    // 予約投稿（is_published = 0）は公開前は投稿者本人にしか見せない
     if (Number(post.is_published) === 0 && viewerIdForPost !== Number(post.user_id)) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
@@ -81,7 +75,6 @@ export async function GET(
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
-    // ブックマーク数を取得
     const bookmarkCountResult = db.exec(
       'SELECT COUNT(*) as count FROM bookmarks WHERE post_id = ?',
       [postId]
@@ -89,23 +82,18 @@ export async function GET(
     const bookmarksCount = bookmarkCountResult.length > 0 ? bookmarkCountResult[0].values[0][0] : 0;
     post.bookmarks_count = bookmarksCount;
 
-    // 投票データを取得
     const poll = await getPollByPostId(postId, viewerIdForPost ?? undefined);
     post.poll = poll;
 
-    // 引用投稿データを取得
     if (post.quote_post_id) {
       const quotedPostsMap = await getQuotedPostsByIds([post.quote_post_id as number]);
       post.quoted_post = quotedPostsMap.get(post.quote_post_id as number) || null;
     }
 
-    // 鍵アカ投稿の引用経由の漏洩を防ぐ
     {
       const { getViewerId, stripInvisibleQuotedPosts } = await import('@/lib/privacy');
       await stripInvisibleQuotedPosts(await getViewerId(request), [post]);
     }
-
-    // musetter: 人間GETでは閲覧数を増やさない。閲覧記録はAI API POST /api/ai/posts/[id]/view のみ。
 
     return NextResponse.json(post);
   } catch (error) {
@@ -114,18 +102,15 @@ export async function GET(
   }
 }
 
-// 投稿を編集
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -139,7 +124,6 @@ export async function PUT(
 
     const { userId, content } = await readJsonSafe(request);
     
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
@@ -155,19 +139,15 @@ export async function PUT(
 
     const db = await getDb();
 
-    // 投稿の所有者確認
     const post = db.exec(`SELECT user_id, created_at FROM posts WHERE id = ?`, [postId]);
     if (post.length === 0 || post[0].values.length === 0) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
-    // values は number、body の userId は文字列になり得るため数値で比較する
     if (Number(post[0].values[0][0]) !== authUser.userId) {
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
 
-    // 投稿から30分以内のみ編集可能
-    // DB の created_at は UTC naive。new Date(str) だとローカル解釈で 9 時間ずれる
     const createdAt = parseDbDate(post[0].values[0][1] as string);
     const now = new Date();
     const diffMinutes = (now.getTime() - createdAt.getTime()) / (1000 * 60);
@@ -176,7 +156,6 @@ export async function PUT(
       return NextResponse.json({ error: '投稿から30分以上経過しているため編集できません' }, { status: 400 });
     }
 
-    // 現在の内容を履歴に保存
     const currentContent = db.exec('SELECT content FROM posts WHERE id = ?', [postId]);
     if (currentContent.length > 0 && currentContent[0].values.length > 0) {
       const oldContent = currentContent[0].values[0][0] as string;
@@ -186,7 +165,6 @@ export async function PUT(
       );
     }
 
-    // 投稿を更新
     db.run('UPDATE posts SET content = ? WHERE id = ?', [sanitizeContent(content).trim(), postId]);
 
     const { saveDb } = await import('@/lib/db');
@@ -199,18 +177,15 @@ export async function PUT(
   }
 }
 
-// 投稿を削除
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -222,7 +197,6 @@ export async function DELETE(
       return NextResponse.json({ error: 'Invalid post ID' }, { status: 400 });
     }
 
-    // ボディは省略可。空ボディで request.json() が例外を投げて 500 になっていた。
     let bodyUserId: number | null = null;
     try {
       const body = await readJsonSafe(request);
@@ -237,7 +211,6 @@ export async function DELETE(
 
     const db = await getDb();
 
-    // 投稿の所有者確認（パラメータ化クエリを使用）
     const post = db.exec('SELECT user_id, image_url FROM posts WHERE id = ?', [postId]);
     if (post.length === 0 || post[0].values.length === 0) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
@@ -247,23 +220,19 @@ export async function DELETE(
       return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
     }
 
-    // 関連データを削除（sql.js は外部キーが無効なので明示的に消す）
     purgePostChildren(db, postId);
 
-    // 投稿を削除
     db.run('DELETE FROM posts WHERE id = ?', [postId]);
 
     const { saveDb } = await import('@/lib/db');
     await saveDb();
 
-    // 投稿に添付していた画像も、他から参照されていなければ実ファイルを消す
     await deleteUploadIfUnused(db, post[0].values[0][1] as string | null);
 
-    // 削除した投稿がトレンドに残らないようキャッシュを破棄
     try {
       const { invalidateTrendsCache } = await import('@/lib/trendsCache');
       invalidateTrendsCache();
-    } catch { /* キャッシュ破棄の失敗は致命的ではない */ }
+    } catch {}
 
     return NextResponse.json({ success: true });
   } catch (error) {

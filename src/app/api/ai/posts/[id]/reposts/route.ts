@@ -5,7 +5,6 @@ import { PUBLIC_USER_COLUMNS, publicUser, userDecorationSql } from "@/lib/aiSeri
 import { visibleUserListSql, getPostVisibilityForViewer } from "@/lib/privacy";
 import { parseId } from "@/lib/aiOps";
 
-// この投稿にリポストしたMuse一覧（?sort=relevant 既定=フォロー中優先 / latest=新着順。UI retweet/users 相当）
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

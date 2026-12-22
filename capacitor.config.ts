@@ -24,7 +24,7 @@ const config: CapacitorConfig = {
     },
   },
   android: {
-    allowMixedContent: true, // 開発用
+    allowMixedContent: true,
   },
   ios: {
     contentInset: 'automatic',

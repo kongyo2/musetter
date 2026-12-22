@@ -9,7 +9,6 @@ const MAX_KEY_LENGTH = 512;
 
 interface NormalizedSubscription { endpoint: string; p256dh: string; auth: string }
 
-/** ブラウザが渡す PushSubscriptionJSON を検証して正規化する（不正値は null） */
 function normalizeSubscription(value: unknown): NormalizedSubscription | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const sub = value as { endpoint?: unknown; keys?: unknown };
@@ -28,14 +27,11 @@ function normalizeSubscription(value: unknown): NormalizedSubscription | null {
 }
 
 
-// プッシュ通知の購読を保存
 export async function POST(request: NextRequest) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -51,12 +47,10 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // 認証済みユーザーのIDを使用
     const userId = authUser.userId;
 
     const db = await getDb();
 
-    // 既存の購読を更新または新規作成
     const existingResult = db.exec(
       "SELECT id, user_id, p256dh, auth FROM push_subscriptions WHERE endpoint = ?",
       [subscription.endpoint]
@@ -66,8 +60,6 @@ export async function POST(request: NextRequest) {
       const [existingId, existingUserId, existingP256dh, existingAuth] =
         existingResult[0].values[0] as [number, number, string, string];
 
-      // 別アカウントの購読を、鍵を知らない第三者に奪われないよう、
-      // 同じ購読鍵（同じブラウザ）からの再割当のみ許可する。
       const sameKeys =
         existingP256dh === subscription.p256dh && existingAuth === subscription.auth;
       if (Number(existingUserId) !== userId && !sameKeys) {
@@ -116,7 +108,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// この端末の購読が現在のユーザーに紐づいているか（設定画面の表示用）
 export async function GET(request: NextRequest) {
   try {
     const authUser = await verifyAccessToken(request);
@@ -142,14 +133,11 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// 購読を解除
 export async function DELETE(request: NextRequest) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -166,7 +154,6 @@ export async function DELETE(request: NextRequest) {
     }
 
     const db = await getDb();
-    // 自分の購読のみ削除可能
     db.run("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?", [endpoint, authUser.userId]);
     await saveDb();
 

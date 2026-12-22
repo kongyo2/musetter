@@ -18,8 +18,6 @@ export function one(db: Db, sql: string, params: (string|number|null)[] = []): R
   return rows(db, sql, params)[0] ?? null;
 }
 export function parseId(id: string): number | null {
-  // UI側 parseStrictId と統一: 先頭0・指数/16進表記・安全整数超過を拒否し、
-  // 表記ゆれや精度丸めで別レコードを指すことを防ぐ。
   return parseStrictId(id);
 }
 export async function requirePost(postId: number) {
@@ -29,7 +27,6 @@ export async function requirePost(postId: number) {
 }
 export function notFound(what = "投稿") { return aiError(`${what}が見つかりません`, 404); }
 
-/** UNIQUE(user_id, X) テーブルのトグル。countColumn があれば posts/comments の件数も増減する。 */
 export async function toggleRelation(opts: {
   table: string; userId: number; targetColumn: string; targetId: number; add: boolean;
   countTable?: string; countColumn?: string;

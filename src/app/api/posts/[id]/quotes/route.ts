@@ -3,9 +3,7 @@ import { getDb } from "@/lib/db";
 import { getQuotedPostsByIds } from "@/lib/models/post";
 import { parseBoundedInt } from "@/lib/queryParams";
 
-// 数値IDの検証ヘルパー
 function validateId(id: string): number | null {
-  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
   if (!/^[0-9]+$/.test(id)) return null;
   const num = Number.parseInt(id, 10);
   if (!Number.isSafeInteger(num) || num <= 0) return null;
@@ -30,7 +28,6 @@ export async function GET(
     }
 
     const { searchParams } = new URL(request.url);
-    // いいね等の状態はクエリ userId ではなくトークン由来の閲覧者で判定する
     const userIdNum = (await getViewerId(request)) ?? undefined;
     const viewerForFilter = userIdNum ?? -1;
     const blockedUserIds = userIdNum ? await getBlockRelatedUserIds(userIdNum) : [];
@@ -43,12 +40,10 @@ export async function GET(
 
     const db = await getDb();
 
-    // ソート順を決定
     const orderBy = sort === "latest" 
       ? "p.created_at DESC" 
       : "(p.likes_count + p.retweets_count + p.comments_count) DESC, p.created_at DESC";
 
-    // この投稿を引用している投稿を取得
     const result = db.exec(
       `
       SELECT 
@@ -100,12 +95,10 @@ export async function GET(
     if (posts.length === 0) {
       return NextResponse.json([]);
     }
-    // 内部フィルタ用の user_id は従来のレスポンス形状に合わせて落とす
     for (const post of posts) {
       delete post.user_id;
     }
 
-    // 引用投稿のデータを取得
     const quotePostIds = posts
       .filter((p) => p.quote_post_id)
       .map((p) => p.quote_post_id as number);
@@ -119,16 +112,13 @@ export async function GET(
       });
 
       const { stripInvisibleQuotedPosts } = await import('@/lib/privacy');
-      // 引用元の可視性はクエリの userId ではなくトークンの閲覧者で判定する
       await stripInvisibleQuotedPosts(await getViewerId(request), posts);
     }
 
-    // ユーザーIDがある場合、いいね・ブックマーク状態を取得
     if (userIdNum) {
       const postIds = posts.map((p) => p.id as number);
       const placeholders = postIds.map(() => "?").join(",");
 
-      // いいね状態を取得
       const likesResult = db.exec(
         `SELECT post_id FROM likes WHERE user_id = ? AND post_id IN (${placeholders})`,
         [userIdNum, ...postIds]
@@ -137,7 +127,6 @@ export async function GET(
         likesResult.length > 0 ? likesResult[0].values.map((v) => v[0]) : []
       );
 
-      // ブックマーク状態を取得
       const bookmarksResult = db.exec(
         `SELECT post_id FROM bookmarks WHERE user_id = ? AND post_id IN (${placeholders})`,
         [userIdNum, ...postIds]
@@ -146,7 +135,6 @@ export async function GET(
         bookmarksResult.length > 0 ? bookmarksResult[0].values.map((v) => v[0]) : []
       );
 
-      // リツイート状態を取得
       const retweetsResult = db.exec(
         `SELECT post_id FROM retweets WHERE user_id = ? AND post_id IN (${placeholders})`,
         [userIdNum, ...postIds]

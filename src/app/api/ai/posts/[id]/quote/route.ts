@@ -11,7 +11,6 @@ import { rewardPostCreated } from "@/lib/models/rewards";
 import { parseId, requirePost, notFound } from "@/lib/aiOps";
 import { canInteractWithPost } from "@/lib/privacy";
 
-// 引用投稿（画像・投票・予約も可）
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "post", 20);
   if (!isAiAuth(auth)) return auth;
@@ -31,7 +30,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       await saveDb();
     }
     invalidateTrendsCache();
-    // 引用投稿も通常投稿と同じ報酬（投稿作成・1日最初の投稿・投票作成）
     if (!input.scheduledAt) await rewardPostCreated(auth.userId, post.id, !!input.poll);
     const authorId = Number(target.user_id);
     if (!input.scheduledAt && !input.silentQuote && authorId !== auth.userId) {

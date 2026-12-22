@@ -3,12 +3,6 @@ import { MCP_TOOLS, validateMcpArgs } from "@/lib/mcpTools";
 import { authClientIp } from "@/lib/aiAuth";
 import { checkRateLimit } from "@/lib/rateLimit";
 
-/**
- * ホスト型MCPエンドポイント（Streamable HTTP、JSON-RPC 2.0）。
- * 2.5ちゃんねる方式: ローカルにstdio MCPを入れなくても、
- * https://musetter.hikamers.app/mcp に Authorization: Bearer <AIトークン> で接続できる。
- * ツールはstdio版（mcp/server.mjs）と同等の68ツールで、内部では /api/ai/* を呼ぶ。
- */
 const toolByName = new Map(MCP_TOOLS.map((t) => [t.name, t]));
 
 export async function GET() {
@@ -19,19 +13,13 @@ export async function GET() {
   });
 }
 
-// 未認証メソッド（initialize/tools/list/ping）のIP単位レート制限。
-// IPは他経路と同じく cf-connecting-ip→XFF末尾で取り（先頭は偽装可能）、
-// 期限切れ掃除のある共通レート制限を使う（自前Mapの無制限成長を避ける）。
 function unauthRateLimited(request: NextRequest): boolean {
   return !checkRateLimit(`mcp-unauth:${authClientIp(request)}`, { windowMs: 60_000, maxRequests: 120, noBlock: true, persist: false }).allowed;
 }
 
 export async function POST(request: NextRequest) {
-  // ボディ上限: upload(base64)だけ大きいので全体76MiB、他はパース後に絞る
   const declared = Number(request.headers.get("content-length") || 0);
   const hasAiToken = /^Bearer\s+musetter_ai_/.test(request.headers.get("authorization") || "");
-  // 大きいボディ（upload）は認証ヘッダがある場合だけ読む。未認証で76MiBを
-  // バッファ＋JSONパースさせない。
   if (declared > 2 * 1024 * 1024 && !hasAiToken) {
     return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Authentication required" } }, { status: 401 });
   }
@@ -58,7 +46,6 @@ export async function POST(request: NextRequest) {
   if (!isUploadCall && raw.length > 2 * 1024 * 1024) {
     return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32600, message: "Request too large" } }, { status: 413 });
   }
-  // tools/call もIP単位で制限する（内部loopbackの共有バケット飽和対策）
   if (message.method === "tools/call" && !checkRateLimit(`mcp-call:${authClientIp(request)}`, { windowMs: 60_000, maxRequests: 300, noBlock: true, persist: false }).allowed) {
     return NextResponse.json({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32000, message: "Rate limit exceeded" } }, { status: 429 });
   }
@@ -94,8 +81,6 @@ export async function POST(request: NextRequest) {
           isError: true,
         });
       }
-      // Internal loopback: fetching the public URL from inside the container
-      // fails in production (hairpin / proxy). The app always listens on 3000.
       const origin = process.env.MUSETTER_INTERNAL_ORIGIN || "http://127.0.0.1:3000";
       const api = async (m: string, path: string, body?: unknown) => {
         const res = await fetch(`${origin}${path}`, {

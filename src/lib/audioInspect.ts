@@ -1,23 +1,11 @@
-// 音声ファイル（MP3/WAV/OGG）の構造検査とメタデータ除去。
-// 目的:
-//  - 再生時に過大なメモリを確保させる不正なサンプルレート/チャンネル/長さを拒否する
-//  - ID3v2/ID3v1/APEv2、WAV の LIST/id3/bext 等、Ogg Vorbis/Opus のコメントを除去する
-//  - 解析できないファイルは保存しない（画像・動画と同じ方針）
-// ffprobe は本番コンテナに無いため、コンテナ構造を自前で走査する。
-
 export const MAX_AUDIO_DURATION_SECONDS = 6 * 60 * 60;
 const MIN_SAMPLE_RATE = 8000;
 const MAX_SAMPLE_RATE = 192000;
 const MAX_CHANNELS = 8;
 const MIN_BITS_PER_SAMPLE = 8;
 const MAX_BITS_PER_SAMPLE = 32;
-// 極小チャンク/ページの大量配置によるメモリ増幅を防ぐ上限。
 const MAX_WAV_CHUNKS = 100_000;
 const MAX_OGG_PAGES = 100_000;
-// セグメント総数の上限。極小/空セグメントを大量に並べた細工ファイルで
-// パケットオブジェクトを量産させてヒープを膨らませる増幅を防ぐ。
-// 正規のOpus/Vorbisは1セグメントあたり平均数十バイト以上あるため、
-// ファイルサイズ/4 を上限にしても正規ファイルは当たらない。
 const MAX_OGG_SEGMENTS_BASE = 200_000;
 
 export interface AudioInfo {
@@ -48,10 +36,6 @@ function isSampleRateValid(value: number): boolean {
 function isChannelsValid(value: number): boolean {
   return Number.isInteger(value) && value >= 1 && value <= MAX_CHANNELS;
 }
-
-// ---------------------------------------------------------------------------
-// MP3
-// ---------------------------------------------------------------------------
 
 const MP3_BITRATES_V1: Record<number, number[]> = {
   1: [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
@@ -130,8 +114,6 @@ function findMp3FrameStart(buf: Buffer, start: number): number {
     const header = parseMp3Header(buf, offset);
     if (!header) continue;
     if (offset + header.frameLength > buf.length) continue;
-    // 連続する次フレームが存在する位置だけをフレーム先頭として採用する。
-    // ID3v2 内の偶然の FF Ex バイト列を音声と誤認しないための確認。
     if (parseMp3Header(buf, offset + header.frameLength)) return offset;
   }
   return -1;
@@ -174,7 +156,6 @@ function parseMp3Layout(buf: Buffer): Mp3Layout | null {
   while (offset + 4 <= end) {
     const header = parseMp3Header(buf, offset);
     if (!header) {
-      // 末尾の 0 埋めだけは許容する。それ以外は破損として拒否する。
       let onlyZero = true;
       for (let i = offset; i < end; i++) {
         if (buf[i] !== 0) { onlyZero = false; break; }
@@ -216,10 +197,6 @@ function stripMp3Metadata(buf: Buffer): Buffer | null {
   if (!layout) return null;
   return buf.subarray(layout.start, layout.end);
 }
-
-// ---------------------------------------------------------------------------
-// WAV
-// ---------------------------------------------------------------------------
 
 interface WavChunk {
   id: string;
@@ -308,10 +285,6 @@ function stripWavMetadata(buf: Buffer): Buffer | null {
   return Buffer.concat([header, wave, ...outChunks]);
 }
 
-// ---------------------------------------------------------------------------
-// OGG (Vorbis / Opus)
-// ---------------------------------------------------------------------------
-
 const OGG_CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let i = 0; i < 256; i++) {
@@ -392,9 +365,6 @@ function parseOggPages(buf: Buffer): OggPage[] | null {
   return pages;
 }
 
-// ヘッダパケット（先頭4件）だけ実体化し、それ以降は数えるだけにする。
-// 全パケットを Buffer.concat で実体化すると、極小パケット大量配置の
-// 細工ファイルで入力の数百倍のヒープを確保させられるため。
 function extractOggPackets(buf: Buffer, pages: OggPage[]): { packets: OggPacket[]; packetCount: number } {
   const packets: OggPacket[] = [];
   let packetCount = 0;
@@ -655,10 +625,6 @@ function stripOggMetadata(buf: Buffer): Buffer | null {
   }
   return Buffer.concat(out);
 }
-
-// ---------------------------------------------------------------------------
-// 公開 API
-// ---------------------------------------------------------------------------
 
 export function inspectAudio(buf: Buffer, mimeType: string): AudioInfo | null {
   if (buf.length === 0) return null;

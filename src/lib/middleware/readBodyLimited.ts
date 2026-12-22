@@ -1,10 +1,5 @@
 import { NextRequest } from "next/server";
 
-/**
- * Content-Length ヘッダは詐称・省略が可能なので信用せず、
- * 実際のストリームを上限バイト数まで読み切る。
- * 上限を超えた場合は読み取りを打ち切り null を返す（呼び出し側で 413/400）。
- */
 async function readBytesLimited(
   request: NextRequest,
   maxBytes: number
@@ -25,7 +20,6 @@ async function readBytesLimited(
       try {
         await reader.cancel();
       } catch {
-        // キャンセル失敗は無視（超過は既に確定している）
       }
       return null;
     }
@@ -41,7 +35,6 @@ async function readBytesLimited(
   return out;
 }
 
-/** 上限付き multipart/form-data 読み取り。超過・パース不能は null。 */
 export async function readFormDataLimited(
   request: NextRequest,
   maxBytes: number

@@ -12,8 +12,6 @@ import {
 } from "./components";
 import { useI18n } from "@/lib/context/I18nContext";
 
-// ウォレットROM表示：閲覧ログインで残高・履歴・ランキング・ベット・ボーナス状態が見える。
-// 送金・ボーナス受取・購入・出稿はMuseがAI API/MCPから行う（人間書き込み403維持）。
 export default function WalletPage() {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<WalletTab>("overview");
@@ -28,7 +26,7 @@ export default function WalletPage() {
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
     const allowed: WalletTab[] = ["overview", "shop", "ads", "history", "bets", "ranking", "transfer"];
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (t && (allowed as string[]).includes(t)) setActiveTab(t as WalletTab);
     (async () => {
       try {

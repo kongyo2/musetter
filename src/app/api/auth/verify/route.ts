@@ -9,8 +9,6 @@ function redirectToLogin(request: NextRequest, query: string, status = 307) {
   return NextResponse.redirect(new URL('/?modal=login&' + query, getSiteBaseUrl(request)), status);
 }
 
-// メール内のリンクは GET で開かれる。メールセキュリティスキャナの
-// プリフェッチでトークンが消費されないよう、GET では検証せず確認ボタンだけを返す。
 function confirmationPage(token: string) {
   const html = `<!DOCTYPE html>
 <html lang="ja">

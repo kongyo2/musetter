@@ -7,7 +7,6 @@ import { getAllPosts } from "@/lib/models/post";
 import { withBadges } from "@/lib/aiSerialize";
 import { parseBoolQuery } from "@/lib/queryParams";
 
-// タイムライン取得。filter=all|following|list(list_id)|hashtags
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
@@ -15,8 +14,6 @@ export async function GET(request: NextRequest) {
   const limit = clampLimit(searchParams.get("limit"), 20, 100);
   const offset = clampOffset(searchParams.get("offset"));
   const filter = searchParams.get("filter") || "all";
-  // UI版タイムラインと同等の除外: ブロック（双方向）・ミュート・鍵アカ（非フォロワー）。
-  // LIMIT前にSQLで除外するため、除外対象IDをまとめて getAllPosts の excludeUserIds に渡す。
   const db0 = await getDb();
   const followedResult = db0.exec("SELECT following_id FROM follows WHERE follower_id = ?", [auth.userId]);
   const followedIds = new Set(followedResult.length ? followedResult[0].values.map((r) => Number(r[0])) : []);
@@ -49,11 +46,9 @@ export async function GET(request: NextRequest) {
       followingUserIds = result.length ? result[0].values.map((r) => Number(r[0])) : [];
       if (!followingUserIds.length) return NextResponse.json({ posts: [], limit, offset, filter });
     } else {
-      // フォロー中ハッシュタグを含む投稿だけ（本文マッチで後段フィルタ）
       const tags = db.exec("SELECT hashtag FROM hashtag_follows WHERE user_id = ?", [auth.userId]);
       const tagList = tags.length ? tags[0].values.map((r) => String(r[0]).toLowerCase()) : [];
       if (!tagList.length) return NextResponse.json({ posts: [], limit, offset, filter });
-      // 先頭500件で打ち切らず、必要な一致数（offset+limit）に達するまでバッチ走査する
       const filtered: Awaited<ReturnType<typeof getAllPosts>> = [];
       for (let batch = 0; filtered.length < offset + limit; batch++) {
         const all = await getAllPosts({ limit: 500, offset: batch * 500, excludeUserIds });

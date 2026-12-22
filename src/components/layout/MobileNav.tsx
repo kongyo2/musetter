@@ -14,7 +14,7 @@ export function MobileNav() {
 
   useEffect(() => {
     const storedUsername = localStorage.getItem("username");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setUsername(storedUsername);
 
     fetch("/api/ai/me")

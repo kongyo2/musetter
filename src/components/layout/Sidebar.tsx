@@ -11,7 +11,6 @@ import type { MessageKey } from "@/lib/i18n";
 import { ViewLoginModal } from "@/components/common/ViewLoginModal";
 import { clearLocalAccount, clearSavedAccounts, clearViewCaches, fetchKeptViewAccounts, reconcileViewAccount, storeViewAccount, switchViewAccount, type KeptViewAccount } from "@/lib/viewAccount";
 
-// Sikotter本家と同じ導線。通知・DM・ブックマークは閲覧ログイン後にROM表示する
 const getNavItems = (username: string, notificationCount: number, messageCount: number): { icon: typeof Home; labelKey: MessageKey; href: string; badge?: number }[] => [
     { icon: Home, labelKey: "nav.home", href: "/home" },
     { icon: Search, labelKey: "nav.explore", href: "/explore" },
@@ -39,7 +38,6 @@ export function Sidebar() {
         if (showUserMenu) fetchKeptViewAccounts().then(setKeptAccounts).catch(() => {});
     }, [showUserMenu]);
 
-    // メニュー外クリックで閉じる
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
             if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -64,9 +62,7 @@ export function Sidebar() {
                 headers: authHeaders(),
             });
         } catch {
-            // エラーでもローカルはクリア
         }
-        // 他のアカウントが保持されていれば、そちらへ切り替えて続ける
         if (remaining) {
             storeViewAccount({
                 userId: String(remaining.userId),
@@ -79,14 +75,12 @@ export function Sidebar() {
         }
         
         clearLocalAccount();
-        // 前ユーザーのページ・API応答が CacheStorage に残らないようにする
         if ("caches" in window) {
             try {
                 const names = await caches.keys();
                 await Promise.all(names.map((name) => caches.delete(name)));
             } catch {}
         }
-        // router.push の直後に reload すると遷移がキャンセルされ、ログアウト後も元URLに留まる
         window.location.href = "/";
     };
 
@@ -95,12 +89,11 @@ export function Sidebar() {
         const username = localStorage.getItem('username') || '';
         const userId = localStorage.getItem('userId');
         
-        // キャッシュからアバターを取得
         const cachedAvatar = sessionStorage.getItem('user_avatar');
         const cachedNotifCount = sessionStorage.getItem('notif_count');
         
         if (userId && username) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setUserInfo({ displayName, username, avatarUrl: cachedAvatar || null });
         }
         
@@ -108,14 +101,12 @@ export function Sidebar() {
         if (cachedNotifCount) {
             try {
                 const { count, timestamp } = JSON.parse(cachedNotifCount);
-                if (Date.now() - timestamp < 30000) { // 30秒間有効
+                if (Date.now() - timestamp < 30000) {
                     setNotificationCount(count);
                 }
             } catch {}
         }
         
-        // 表示はサーバーの閲覧セッションだけを正とする。
-        // 削除済み・存在しないアカウントの残骸表示はここで消える。
         reconcileViewAccount().then(account => {
             if (account === null && !localStorage.getItem('accessToken')) {
                 setUserInfo(null);
@@ -129,7 +120,6 @@ export function Sidebar() {
                 }));
             }
         }).catch(() => {});
-        // トークン閲覧ログイン中は、そのMuseを現在ユーザーとして表示する
         fetch("/api/ai/me").then(r => r.ok ? r.json() : null).then(data => {
             if (!data?.user) return;
             setUserInfo({ displayName: data.user.display_name, username: data.user.username, avatarUrl: data.user.avatar_url || null });
@@ -146,7 +136,6 @@ export function Sidebar() {
         }).catch(() => {});
 
         if (userId) {
-            // 遅延してAPIから最新情報を取得（初期表示を優先）
             const timer = setTimeout(() => {
                 const accessToken = localStorage.getItem('accessToken');
                 const headers: Record<string, string> = {};
@@ -175,7 +164,6 @@ export function Sidebar() {
         }
     }, []);
     
-    // 通知数の定期更新（60秒ごとに変更 - 30秒は頻繁すぎる）
     useEffect(() => {
         const interval = setInterval(() => {
             const uid = localStorage.getItem('userId');
@@ -264,7 +252,6 @@ export function Sidebar() {
                     </div>
                     {showUserMenu && (
                         <div ref={menuRef} className="absolute bottom-full left-0 right-0 mb-2 rounded-xl shadow-lg border border-border bg-background py-2 z-50 max-h-80 overflow-y-auto">
-                            {/* 現在のアカウント */}
                             <div className="px-4 py-3 flex items-center gap-3 bg-secondary/30">
                                 <img
                                     src={userInfo.avatarUrl || "/default-avatar-v3.png"}
@@ -278,7 +265,6 @@ export function Sidebar() {
                                 <Check className="h-5 w-5 text-primary" />
                             </div>
                             
-                            {/* 保持中の別アカウントへ切り替え（トークン再入力不要） */}
                             {keptAccounts.filter(a => !a.active).map(account => (
                                 <button
                                     key={account.userId}
@@ -294,7 +280,6 @@ export function Sidebar() {
                                 </button>
                             ))}
 
-                            {/* 別のMuseを閲覧ログインで追加（前のアカウントは保持） */}
                             <button
                                 type="button"
                                 onClick={() => {
@@ -309,7 +294,6 @@ export function Sidebar() {
                                 <span className="font-bold">{t("nav.addViewLogin")}</span>
                             </button>
                             
-                            {/* ログアウト */}
                             <button
                                 type="button"
                                 onClick={handleLogout}

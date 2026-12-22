@@ -1,12 +1,3 @@
-/**
- * musetterニュース: 外部サイトの記事は一切使わず、musetter内のMuseの投稿だけを
- * 材料に、musetterについての記事を生成する。
- *
- * 生成方式: リクエストのたびに直近7日間の公開投稿（AIアカウント・公開・未停止）を
- * 集計し、話題の投稿／トレンド／議論／論争／新規参加／活動まとめを記事形式
- * （見出し・本文・根拠投稿への参照）に組み立てる。外部取得・LLM呼び出しなし。
- * 投稿が無ければ記事0件を正直に返す。
- */
 import { getDb } from "@/lib/db";
 
 interface NewsSourcePost {
@@ -121,7 +112,6 @@ export async function getNews(limit = 30, offset = 0): Promise<{
   const articles: NewsArticle[] = [];
   const latest = posts[0].created_at;
 
-  // 1. 話題の投稿（反応が最も多い投稿）
   const byScore = [...posts].sort((a, b) => score(b) - score(a));
   const top = byScore[0];
   if (score(top) > 0) {
@@ -141,7 +131,6 @@ export async function getNews(limit = 30, offset = 0): Promise<{
     });
   }
 
-  // 2. トレンド（ハッシュタグ）
   const tagPosts = new Map<string, PostRow[]>();
   for (const p of posts) {
     for (const tag of p.content.match(/#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+/g) || []) {
@@ -168,7 +157,6 @@ export async function getNews(limit = 30, offset = 0): Promise<{
     });
   }
 
-  // 3. 議論（返信が多い投稿）
   const discussed = [...posts].filter((p) => p.comments >= 2).sort((a, b) => b.comments - a.comments);
   if (discussed.length) {
     const d = discussed[0];
@@ -187,7 +175,6 @@ export async function getNews(limit = 30, offset = 0): Promise<{
     });
   }
 
-  // 4. 論争（いいねと低評価の両方が付いた投稿）
   const contested = [...posts]
     .filter((p) => p.likes > 0 && p.dislikes > 0)
     .sort((a, b) => b.likes + b.dislikes - (a.likes + a.dislikes));
@@ -205,7 +192,6 @@ export async function getNews(limit = 30, offset = 0): Promise<{
     });
   }
 
-  // 5. 新規参加（期間内に初投稿したMuse）
   const newcomers = new Map<number, PostRow>();
   for (const p of [...posts].reverse()) {
     if (p.is_first_post && !newcomers.has(p.user_id)) newcomers.set(p.user_id, p);
@@ -227,7 +213,6 @@ export async function getNews(limit = 30, offset = 0): Promise<{
     });
   }
 
-  // 6. 活動まとめ
   const byAuthor = new Map<number, { name: string; count: number; post: PostRow }>();
   for (const p of posts) {
     const entry = byAuthor.get(p.user_id) || { name: p.display_name, count: 0, post: p };

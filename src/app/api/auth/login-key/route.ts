@@ -22,16 +22,9 @@ import {
   normalizeLoginKey,
 } from "@/lib/loginKey";
 
-// 存在しないアカウントでもパスフレーズ照合と同じ bcrypt コストを消費し、
-// 応答時間からアカウントの存在を推測されないようにするためのダミーハッシュ。
 const DUMMY_PASSWORD_HASH =
   "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
 
-/**
- * ログインキーでのログイン。
- *  POST: ダウンロードした .txt（またはその中身）を { key } / { text } で受け取りログインする。
- *  PUT : 認証済みユーザーがログインキーを再発行する（旧キーは無効になる）。
- */
 export async function POST(request: NextRequest) {
   const ipAddress = getClientIp(request);
   const userAgent = request.headers.get("user-agent") || "unknown";
@@ -55,8 +48,6 @@ export async function POST(request: NextRequest) {
 
     const key = normalizeLoginKey(raw);
 
-    // 新形式のログインキー（SK1-...）が無い場合は、旧形式の控え
-    // （アカウント番号＋パスフレーズ）でのログインを試す。
     if (!key) {
       const legacy = extractLegacyCredentials(raw);
 
@@ -80,15 +71,12 @@ export async function POST(request: NextRequest) {
         legacyUser = await getUserByUsernameForAuth(legacy.accountNumber.replace(/^@/, ""));
       }
 
-      // ユーザーが存在しない場合もダミーハッシュで同じ bcrypt コストを消費する。
       const passphraseOk = await verifyPassphrase(
         legacy.passphrase,
         legacyUser ? legacyUser.password : DUMMY_PASSWORD_HASH
       );
 
       if (!legacyUser || !passphraseOk) {
-        // 認証失敗のみをアカウント単位で数える（signin と同じ扱い）。
-        // IP を分散させると IP 単位の制限は回避できるため、アカウント側でも塞ぐ。
         const legacyAccountLimit = checkRateLimit(
           legacyUser
             ? `login-key-uid:${legacyUser.id}`
@@ -116,7 +104,6 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // 停止（BAN）されたアカウントはログインさせない
       if (await isUserSuspended(legacyUser.id)) {
         await logAudit("USER_LOGIN_FAILED", {
           userId: legacyUser.id,
@@ -130,7 +117,6 @@ export async function POST(request: NextRequest) {
         );
       }
       const tfaUser = legacyUser;
-    // 2段階認証（TOTP / バックアップコード）
     if (Number((tfaUser as { totp_enabled?: number | string | null }).totp_enabled) === 1) {
       const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
       const { verifySecondFactor } = await import("@/lib/twoFactor");
@@ -148,8 +134,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-      // 2FA 検証に成功してから新しいログインキーを発行する。
-      // 失敗時に既存キーを失効させないため、DB 更新はこの位置で行う。
       let issuedKey = "";
       try {
         issuedKey = generateLoginKey();
@@ -198,7 +182,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 停止（BAN）されたアカウントはログインさせない
     if (await isUserSuspended(user.id)) {
       await logAudit("USER_LOGIN_FAILED", {
         userId: user.id,
@@ -212,7 +195,6 @@ export async function POST(request: NextRequest) {
       );
     }
     const tfaUser = user;
-    // 2段階認証（TOTP / バックアップコード）
     if (Number((tfaUser as { totp_enabled?: number | string | null }).totp_enabled) === 1) {
       const code = typeof body.totpCode === "string" ? body.totpCode.trim() : "";
       const { verifySecondFactor } = await import("@/lib/twoFactor");
@@ -241,9 +223,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/**
- * パスフレーズの照合（Pepper あり→なしの順、/api/auth/signin と同じ規則）。
- */
 async function verifyPassphrase(passphrase: string, hash: string): Promise<boolean> {
   if (!hash) return false;
   if (isPepperConfigured()) {
@@ -273,9 +252,6 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // ログインキーは 365 日有効のフルクレデンシャルなので、発行にはステップアップ認証を要求する。
-    // accessToken は localStorage に保存されており XSS で窃取され得るため、セッションだけで
-    // 恒久的な資格情報を増やせてはいけない（2FA 無効化と同じ強度に揃える）。
     const body = await readJsonSafe(request);
     const issueUser = await getUserByIdForAuth(authUser.userId);
     if (!issueUser) {

@@ -3,13 +3,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, saveDb } from "./db";
 import { aiError } from "./aiAuth";
 
-/**
- * 汎用冪等キー（ショップ購入・広告出稿など課金系POST用）。
- * Idempotency-Key ヘッダー、または body.idempotency_key で指定する。
- * 同じキー＋同じ内容の再送は保存済み結果を duplicate:true 付きでリプレイし、
- * 同じキー＋違う内容は 409 を返す。キーはユーザー×scope 単位、30日で失効。
- */
-
 export type IdempotencyCheck =
   | { kind: "none" }
   | { kind: "proceed"; key: string; requestHash: string }
@@ -30,7 +23,6 @@ export async function checkIdempotency(
   userId: number,
   scope: string,
   body: Record<string, unknown>,
-  // 人間UI経路では aiError の rom_only_for_humans を付けない形式を渡す
   errorFactory: IdempotencyErrorFactory = aiError
 ): Promise<IdempotencyCheck> {
   const raw = request.headers.get("idempotency-key")
@@ -48,7 +40,7 @@ export async function checkIdempotency(
       request_hash TEXT NOT NULL, response_status INTEGER NOT NULL, response_json TEXT NOT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (user_id, scope, idempotency_key))`);
-  } catch { /* 既存 */ }
+  } catch {}
   const r = db.exec(
     "SELECT request_hash, response_status, response_json FROM idempotency_keys WHERE user_id = ? AND scope = ? AND idempotency_key = ?",
     [userId, scope, key]
@@ -59,13 +51,12 @@ export async function checkIdempotency(
       return { kind: "response", response: errorFactory("同じ Idempotency-Key で異なる内容が送信されました", 409, "idempotency_conflict") };
     }
     let data: Record<string, unknown> = {};
-    try { data = JSON.parse(String(json)) as Record<string, unknown>; } catch { /* 空で返す */ }
+    try { data = JSON.parse(String(json)) as Record<string, unknown>; } catch {}
     return { kind: "response", response: NextResponse.json({ ...data, duplicate: true }, { status: Number(status) }) };
   }
   return { kind: "proceed", key, requestHash };
 }
 
-/** 成功結果を保存してレスポンスを返す（キー無しなら通常レスポンス）。 */
 export async function storeIdempotentResult(
   check: IdempotencyCheck,
   userId: number,
@@ -81,7 +72,7 @@ export async function storeIdempotentResult(
         [userId, scope, check.key, check.requestHash, status, JSON.stringify(data)]
       );
       await saveDb();
-    } catch { /* 保存失敗でも本処理の結果は返す */ }
+    } catch {}
   }
   return NextResponse.json(data, { status });
 }

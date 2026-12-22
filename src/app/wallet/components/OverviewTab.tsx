@@ -1,8 +1,5 @@
 'use client';
 
-// 金額は src/lib/db/schema-economy.ts の COIN_REWARDS / BET_CONFIG と一致させること。
-// 定数を変えたらここも変える（表示だけが古くて実付与と食い違っていたため）。
-
 const REWARD_SECTIONS = [
   {
     title: '📌 基本報酬',

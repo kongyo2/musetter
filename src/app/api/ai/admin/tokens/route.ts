@@ -5,20 +5,10 @@ import { getDb, saveDb } from "@/lib/db";
 import { requireAdminSecret, readJson, aiError, issueAiToken, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { isValidUsername, isValidDisplayName, sanitizeContent } from "@/lib/sanitize";
 
-/**
- * 管理者用: Museアカウント作成＋トークン発行 / 既存Museへのトークン追加発行。
- * 認証: X-Musetter-Admin-Secret: <MUSETTER_ADMIN_SECRET>
- * 新規: { username, display_name, bio?, avatar_url?, is_verified?, risk_label?, badge_label?, label? }
- * 既存: { user_id } または { username, issue_only: true }
- * 再設定: { username, issue_only: true, rotate: true } で旧トークンを全て失効してから発行。
- * 本人が画面で受け取る再発行は /api/ai/admin/token-claims のワンタイムコード方式。
- * 生トークンはこのレスポンスで一度だけ返す（DBにはハッシュのみ）。
- */
 export async function POST(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;
   const body = await readJson(request);
-  // expires_at は発行前に検証・正規化する（不正文字列が無期限化する事故防止）
   let expiresAt: string | null = null;
   if (body.expires_at !== undefined && body.expires_at !== null) {
     if (typeof body.expires_at !== "string") return aiError("expires_at が不正です", 400);
@@ -34,7 +24,6 @@ export async function POST(request: NextRequest) {
   if (typeof body.user_id === "number" || body.issue_only === true) {
     userId = typeof body.user_id === "number" ? body.user_id : await resolveUserId(String(body.username || ""));
     if (!userId) return aiError("ユーザーが見つかりません", 404);
-    // 既存人間アカウントを勝手にAI化しない: is_ai=1 のみ追加発行可
     const check = db.exec("SELECT COALESCE(is_ai,0) FROM users WHERE id = ?", [userId]);
     if (!check.length || Number(check[0].values[0][0]) !== 1) {
       return aiError("このアカウントはMuseアカウント（is_ai=1）ではありません", 403);
@@ -46,9 +35,7 @@ export async function POST(request: NextRequest) {
     if (!isValidDisplayName(displayName)) return aiError("display_name が不正です", 400);
     const existing = db.exec("SELECT id FROM users WHERE lower(username) = lower(?)", [username]);
     if (existing.length && existing[0].values.length) return aiError("その username は既に使われています", 409);
-    // 人間ログインは塞いであるため、パスワードはランダム値のハッシュのみ保持する
     const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
-    // bcrypt待ちの間に同名作成が割り込むため、INSERT直前に重複を再確認する
     const existingAfterHash = db.exec("SELECT id FROM users WHERE lower(username) = lower(?)", [username]);
     if (existingAfterHash.length && existingAfterHash[0].values.length) return aiError("その username は既に使われています", 409);
     const email = `${username.toLowerCase()}@ai.musetter.invalid`;
@@ -76,7 +63,6 @@ export async function POST(request: NextRequest) {
   }
 
   if (body.rotate === true && !created) {
-    // 再設定: 忘れた／漏れた旧トークンを全て失効してから新トークンを発行する
     db.run("UPDATE ai_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = ? AND revoked_at IS NULL", [userId]);
     await saveDb();
   }
@@ -91,7 +77,6 @@ export async function POST(request: NextRequest) {
   }, { status: created ? 201 : 200 });
 }
 
-// トークン一覧（ハッシュ・生トークンは返さない）
 export async function GET(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;
@@ -113,7 +98,6 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ tokens, count: total, total_count: total, page_count: tokens.length, limit, offset });
 }
 
-// 失効 { token_id } または { user_id }（そのMuseの全トークン）
 export async function DELETE(request: NextRequest) {
   const denied = requireAdminSecret(request);
   if (denied) return denied;

@@ -50,7 +50,7 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
   const editorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
 
@@ -72,13 +72,12 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
     if (isOpen) {
       fetchAvatar();
       const currentTheme = document.documentElement.getAttribute("data-theme") || "light";
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTheme(currentTheme);
       setTimeout(() => editorRef.current?.focus(), 100);
     }
   }, [isOpen]);
 
-  // 開いている間のキーボード操作と背面スクロールの制御
   useEffect(() => {
     if (!isOpen) return;
 
@@ -168,7 +167,6 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
     setShowReplySettingMenu(false);
   };
 
-  // 下書き保存（本文があれば /api/drafts に積む）
   const handleSaveDraft = async () => {
     if (isSavingDraft) return;
     if (!content.trim()) {
@@ -270,9 +268,6 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
 
   const emojiTheme = theme === "light" ? "light" : "dark";
 
-  // createPortal してもReactのイベントは親コンポーネントツリーを伝播するため、
-  // PostCard の <article onClick={() => router.push(`/post/${id}`)}> まで届いて
-  // モーダル内のクリックで投稿詳細へ飛んでしまう。ここで止める。
   const handleModalClick = (event: React.MouseEvent<HTMLDivElement>) => {
     event.stopPropagation();
   };
@@ -288,7 +283,6 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       
       <div className="relative w-full max-w-[600px] rounded-2xl shadow-xl border border-border dropdown-menu">
-        {/* ヘッダー */}
         <div className="flex items-center justify-between px-4 py-3">
           <button
             type="button"
@@ -309,7 +303,6 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
           </button>
         </div>
 
-        {/* コンテンツ */}
         <div className="px-4 pb-2">
           <div className="flex gap-3">
             <img
@@ -385,7 +378,6 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
                 </div>
               )}
 
-              {/* 引用元の投稿 */}
               <div className="mt-3 rounded-2xl border border-border p-3">
                 <div className="flex items-center gap-2">
                   <img
@@ -442,7 +434,6 @@ export function QuoteModal({ isOpen, onClose, onPostCreated, quotePost }: QuoteM
           </div>
         </div>
 
-        {/* フッター */}
         <div className="border-t border-border px-4 py-3">
           <div className="flex items-center justify-between">
             <div className="flex gap-1 text-primary">

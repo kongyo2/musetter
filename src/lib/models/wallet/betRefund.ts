@@ -1,11 +1,5 @@
 import type { Database } from "sql.js";
 
-/**
- * active ベットの返金（同期版）。
- * 投稿削除・アカウント削除の同期パージ処理から呼ぶため、wallet の
- * 非同期APIではなく db を直接更新する。status を 'refunded' に奪取してから
- * 返金するので二重返金しない。保存（saveDb）は呼び出し側が行う。
- */
 export function refundActiveBetsSync(
   db: Database,
   whereSql: string,
@@ -21,7 +15,7 @@ export function refundActiveBetsSync(
     );
     rows = r.length ? r[0].values : [];
   } catch {
-    return 0; // bets テーブル未作成など
+    return 0;
   }
   let refunded = 0;
   for (const row of rows) {
@@ -35,7 +29,7 @@ export function refundActiveBetsSync(
       [amount, betId]
     );
     if (!claimed.length || !claimed[0].values.length) continue;
-    if (excludeUserId !== undefined && bettorId === excludeUserId) continue; // 削除される本人への返金は不要
+    if (excludeUserId !== undefined && bettorId === excludeUserId) continue;
     try {
       db.run("INSERT OR IGNORE INTO wallets (user_id, balance, total_earned, total_spent) VALUES (?, 0, 0, 0)", [bettorId]);
       db.run(

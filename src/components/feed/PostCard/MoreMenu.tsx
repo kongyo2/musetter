@@ -33,7 +33,6 @@ export const MoreMenu = forwardRef<HTMLDivElement, MoreMenuProps>(
     ref
   ) => {
     const { t } = useI18n();
-    // musetter: 人間は自分のMuseの投稿の削除のみ可。他のメニューは出さない。
     if (!isOwnPost) return null;
     return (
       <div className="relative" ref={ref}>

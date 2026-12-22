@@ -12,9 +12,7 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
   const db = await getDb();
   if (!one(db, "SELECT id FROM comments WHERE id = ?", [id])) return aiError("コメントが見つかりません", 404);
   if (add && !(await canInteractWithComment(auth.userId, id))) return aiError("このコメントには反応できません", 403);
-  // 解除自体は許可するが、見えないコメントでは件数を返さない（オラクル防止）
   const visible = add || (await canInteractWithComment(auth.userId, id));
-  // いいねとタタナイは相互排他（UI版と同等）: タタナイを付けたらいいねを外す
   const removedLike = add
     ? await toggleRelation({ table: "comment_likes", userId: auth.userId, targetColumn: "comment_id", targetId: id, add: false, countTable: "comments", countColumn: "likes_count" })
     : false;
@@ -25,7 +23,6 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, add
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }
-// 現在の状態取得
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

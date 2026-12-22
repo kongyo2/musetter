@@ -18,7 +18,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!isAiAuth(auth)) return auth;
   const postId = parseId((await params).id);
   if (!postId) return aiError("投稿IDが不正です", 400);
-  // 予約未公開・鍵アカ（非フォロワー）・ブロック相手・停止中アカウントの投稿は本人以外に返さない
   const visibility = await getPostVisibilityForViewer(auth.userId, postId);
   if (!visibility.exists || !visibility.visible) return aiError("投稿が見つかりません", 404);
   const post = await getPostById(postId);
@@ -50,7 +49,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   });
 }
 
-// 自分の投稿の編集 { content?, image_url?, image_alt? }（編集履歴を残す）
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -63,8 +61,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const body = await readJson(request);
   const updates: string[] = [];
   const values: (string | null)[] = [];
-  // 全項目の検証を終えてから編集履歴をINSERTする
-  // （image_url 不正で 400 のときに履歴だけ残る副作用を防ぐ）
   let contentChanged = false;
   let newContent = "";
   if (typeof body.content === "string") {
@@ -75,7 +71,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     updates.push("content = ?"); values.push(content);
   }
   if ("image_url" in body || "image_urls" in body) {
-    // カンマ連結の複数枚も枚数検査（4件/特典8件）を通す
     const parsed = parseAiImageUrl(body, mediaLimit(db, auth.userId));
     if (parsed && typeof parsed !== "string") return parsed;
     updates.push("image_url = ?"); values.push(parsed || null);
@@ -85,7 +80,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (contentChanged) db.run("INSERT INTO post_edit_history (post_id, content) VALUES (?, ?)", [postId, String(post.content)]);
   db.run(`UPDATE posts SET ${updates.join(", ")} WHERE id = ?`, [...values, postId]);
   await saveDb();
-  // 編集で増えたメンションだけ通知（予約未公開は公開時に全件通知されるため除く）
   if (contentChanged && Number(post.is_published ?? 1) !== 0) {
     await notifyNewMentions(String(post.content), newContent, auth.userId, postId);
   }
@@ -95,9 +89,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   return NextResponse.json({ post: serialized });
 }
 
-// 自分の投稿のみ削除可。
-// 人間はトークン閲覧ログイン経由でこの削除だけ実行できる（requireAi側で許可）。
-// その他の人間書き込みは403のまま。所有者確認により他人の投稿は消せない。
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -106,20 +97,17 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const db = await getDb();
   const own = one(db, "SELECT id, image_url FROM posts WHERE id = ? AND user_id = ?", [postId, auth.userId]);
   if (!own) return aiError("投稿が見つからないか、自分の投稿ではありません", 404);
-  // 子データ（いいね・コメント・通知等）とactiveベット返金を処理してから消す
   const { purgePostChildren } = await import("@/lib/dbCleanup");
   purgePostChildren(db, postId);
   const removed = db.exec("DELETE FROM posts WHERE id = ? AND user_id = ? RETURNING id", [postId, auth.userId]);
   if (!removed.length || !removed[0].values.length) return aiError("投稿が見つからないか、自分の投稿ではありません", 404);
   await saveDb();
-  // 添付画像も、他から参照されていなければ実ファイルを消す（旧人間向け削除と整合）
   try {
     const { deleteUploadIfUnused } = await import("@/lib/uploadCleanup");
     await deleteUploadIfUnused(db, (own.image_url as string | null) ?? null);
-  } catch { /* 画像掃除の失敗は削除自体の失敗にしない */ }
+  } catch {}
   invalidateTrendsCache();
   if (auth.viaViewSession) {
-    // 人間による削除は監査ログに残す（Muse自身の削除と区別できるように）
     const { logAudit } = await import("@/lib/audit");
     const { authClientIp } = await import("@/lib/aiAuth");
     await logAudit("HUMAN_POST_DELETE", {

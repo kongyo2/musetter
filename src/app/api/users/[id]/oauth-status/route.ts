@@ -9,7 +9,6 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -22,14 +21,12 @@ export async function GET(
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
-    // 自分自身の情報のみ取得可能
     if (authUser.userId !== userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
     const db = await getDb();
 
-    // OAuthアカウントが紐づいているか確認
     const oauthResult = db.exec(
       "SELECT provider FROM oauth_accounts WHERE user_id = ? LIMIT 1",
       [userId]
@@ -38,7 +35,6 @@ export async function GET(
     const isOAuthUser = oauthResult.length > 0 && oauthResult[0].values.length > 0;
     const oauthProvider = isOAuthUser ? oauthResult[0].values[0][0] as string : null;
 
-    // パスワードが設定されているか確認
     const passwordResult = db.exec(
       "SELECT password FROM users WHERE id = ?",
       [userId]
@@ -48,7 +44,6 @@ export async function GET(
       passwordResult[0].values[0][0] !== null &&
       passwordResult[0].values[0][0] !== "";
 
-    // OAuthユーザーの場合はユーザー情報も返す
     if (isOAuthUser) {
       const userResult = db.exec(
         "SELECT username, email, created_at FROM users WHERE id = ?",
@@ -63,7 +58,6 @@ export async function GET(
           oauthProvider,
           user: {
             username: row[0],
-            // 内部表現（encrypted_xxx / acct_xxx@musetter.local）を UI に出さない
             email: publicEmail({ email: row[1] as string | null }),
             created_at: row[2],
             oauth_provider: oauthProvider,

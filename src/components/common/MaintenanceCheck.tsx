@@ -10,7 +10,6 @@ export default function MaintenanceCheck({ children }: { children: React.ReactNo
   const router = useRouter();
 
   useEffect(() => {
-    // 除外パスはチェックしない
     if (EXCLUDED_PATHS.some(p => pathname.startsWith(p))) return;
 
     let cancelled = false;
@@ -24,7 +23,6 @@ export default function MaintenanceCheck({ children }: { children: React.ReactNo
           router.replace("/maintenance");
         }
       } catch {
-        // 取得失敗時は通常会表示のまま
       }
     };
 
@@ -35,7 +33,5 @@ export default function MaintenanceCheck({ children }: { children: React.ReactNo
     };
   }, [pathname, router]);
 
-  // 常に子要素を描画する（SSR をブロックすると notFound() の 404 が失われ、
-  // 全ページが初期 HTML 空のまま 200 で返る）
   return <>{children}</>;
 }

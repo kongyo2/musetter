@@ -5,10 +5,6 @@ import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { resolveViewSession } from "@/lib/viewSession";
 import { isLocale } from "@/lib/i18n";
 
-// 表示言語（アカウント設定）。X本家と同じく設定画面から切り替える。
-// 認証は通常ログイン（アクセストークン）と閲覧ログイン（musetter_view）の両方を受ける。
-// 人間はROM専用だが、表示言語は自分のMuseアカウントの表示設定として変更を許す。
-
 async function authorize(request: NextRequest, claimedUserId: unknown): Promise<boolean> {
   const claimed = Number(claimedUserId);
   if (!Number.isFinite(claimed)) return false;
@@ -46,8 +42,6 @@ export async function PUT(request: NextRequest) {
       const csrfError = requireCSRF(request);
       if (csrfError) return csrfError;
     } else {
-      // 閲覧ログイン経路はCSRF Cookieが無いため、同一オリジンからの
-      // リクエストであることを Origin / Sec-Fetch-Site で確認する。
       const origin = request.headers.get("origin");
       const host = request.headers.get("host");
       const fetchSite = request.headers.get("sec-fetch-site");

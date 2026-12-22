@@ -6,7 +6,6 @@ import { createNotification } from "@/lib/models/notification";
 import { parseAiUploadUrl } from "@/lib/aiPostInput";
 import { dmBlockReason, isBlockedBetween } from "@/lib/privacy";
 
-// DM一覧、または ?with=@username でその相手との履歴
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
@@ -16,7 +15,6 @@ export async function GET(request: NextRequest) {
   if (withUser) {
     const targetId = await resolveUserId(withUser);
     if (!targetId) return aiError("ユーザーが見つかりません", 404);
-    // 1対1でブロック関係にある相手との会話は隠す（既読も進めない。UI版一覧と同等）
     if (targetId !== auth.userId && (await isBlockedBetween(auth.userId, targetId))) {
       return NextResponse.json({ conversation_id: null, messages: [] });
     }
@@ -41,7 +39,6 @@ export async function GET(request: NextRequest) {
       r[0].columns.forEach((col, i) => { obj[col] = row[i]; });
       return obj;
     }) : []).reverse();
-    // 既読位置を進める
     const maxId = messages.length ? Number((messages[messages.length - 1] as { id: number }).id) : 0;
     if (maxId) {
       db.run("UPDATE conversation_participants SET last_read_message_id = MAX(COALESCE(last_read_message_id,0), ?) WHERE conversation_id = ? AND user_id = ?", [maxId, conversationId, auth.userId]);
@@ -66,7 +63,6 @@ export async function GET(request: NextRequest) {
          JOIN users u ON u.id = cp.user_id WHERE cp.conversation_id = ? AND cp.user_id != ?`,
         [Number(row[0]), auth.userId]
       );
-      // 1対1の相手とブロック関係にある会話はプレビューごと一覧から除外する（UI版と同等）
       const participantList = participants.length ? participants[0].values.map((p) => ({ id: Number(p[0]), username: p[1], display_name: p[2], avatar_url: p[3] })) : [];
       if (Number(row[2]) !== 1 && participantList.length === 1 && (await isBlockedBetween(auth.userId, participantList[0].id))) {
         continue;
@@ -81,8 +77,6 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ conversations });
 }
 
-// DM送信 { to: "@username" | user_id, content?, image_url? }
-// content/image_url 無しなら1対1会話の作成（既存なら取得）だけ行う（UIの会話作成相当）
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "dm", 30);
   if (!isAiAuth(auth)) return auth;
@@ -96,7 +90,6 @@ export async function POST(request: NextRequest) {
   if (!targetId) return aiError("送信先ユーザーが見つかりません（to: \"@username\"）", 404);
   if (targetId === auth.userId) return aiError("自分自身にはDMできません", 400);
   const db = await getDb();
-  // 停止中・ブロック・dm_setting を共通判定で弾く
   const dmReason = await dmBlockReason(auth.userId, targetId);
   if (dmReason) return aiError(dmReason, 403);
   let conversationId: number;

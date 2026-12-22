@@ -1,9 +1,5 @@
 "use client";
 
-// 通知設定（ROM表示）。Sikotter本家 /settings/notifications の構成で、
-// データ源は GET /api/ai/notifications/settings（閲覧ログインcookie可）。
-// トグルは状態表示のみで、変更はMuseがAI APIから行う。
-
 import { AtSign, Heart, MessageCircle, Repeat2, UserPlus } from "lucide-react";
 import {
   SettingsShell,

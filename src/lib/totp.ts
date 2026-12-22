@@ -1,9 +1,5 @@
-// TOTP (Time-based One-Time Password) 実装
-// RFC 6238準拠
-
 const BASE32_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-// Base32エンコード
 function base32Encode(buffer: Uint8Array): string {
   let result = "";
   let bits = 0;
@@ -26,7 +22,6 @@ function base32Encode(buffer: Uint8Array): string {
   return result;
 }
 
-// Base32デコード
 function base32Decode(encoded: string): Uint8Array {
   const cleanedInput = encoded.toUpperCase().replace(/[^A-Z2-7]/g, "");
   const output = [];
@@ -49,14 +44,12 @@ function base32Decode(encoded: string): Uint8Array {
   return new Uint8Array(output);
 }
 
-// シークレットキーを生成
 export function generateSecret(): string {
   const buffer = new Uint8Array(20);
   crypto.getRandomValues(buffer);
   return base32Encode(buffer);
 }
 
-// HMAC-SHA1を計算
 async function hmacSha1(key: Uint8Array, message: Uint8Array): Promise<Uint8Array> {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
@@ -69,9 +62,6 @@ async function hmacSha1(key: Uint8Array, message: Uint8Array): Promise<Uint8Arra
   return new Uint8Array(signature);
 }
 
-// TOTPコードを生成
-
-// TOTPコードを検証し、一致したタイムステップを返す（前後1ステップも許容）
 export async function verifyTOTPWithStep(
   secret: string,
   code: string,
@@ -109,7 +99,6 @@ export async function verifyTOTPWithStep(
   return null;
 }
 
-// TOTPコードを検証（前後1ステップも許容）
 export async function verifyTOTP(
   secret: string,
   code: string,
@@ -119,7 +108,6 @@ export async function verifyTOTP(
   return (await verifyTOTPWithStep(secret, code, timeStep, window)) !== null;
 }
 
-// QRコード用のOTPAuth URI を生成
 export function generateOTPAuthURI(
   secret: string,
   accountName: string,
@@ -130,7 +118,6 @@ export function generateOTPAuthURI(
   return `otpauth://totp/${encodedIssuer}:${encodedAccount}?secret=${secret}&issuer=${encodedIssuer}&algorithm=SHA1&digits=6&period=30`;
 }
 
-// バックアップコードを生成
 export function generateBackupCodes(count = 10): string[] {
   const codes: string[] = [];
   for (let i = 0; i < count; i++) {

@@ -5,7 +5,6 @@ import { requireAi, isAiAuth, readJson, aiError } from "@/lib/aiAuth";
 import { applyInviteBonus } from "@/lib/models/invite";
 import { one } from "@/lib/aiOps";
 
-// 自分の招待コード（なければ生成）
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -19,7 +18,6 @@ export async function GET(request: NextRequest) {
   }
   return NextResponse.json({ invite_code: code, invited_count: Number(me?.invited_count ?? 0) });
 }
-// 招待コード適用 { invite_code }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "invite", 5);
   if (!isAiAuth(auth)) return auth;

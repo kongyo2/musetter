@@ -7,7 +7,6 @@ interface Props {
   children: React.ReactNode;
 }
 
-// 存在確認と 404 判定は page.tsx（サーバーコンポーネント）側で行う。
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const commentId = Number(id);
@@ -32,14 +31,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const username = typeof row[3] === "string" ? row[3] : "";
     const displayName = typeof row[4] === "string" ? row[4] : username;
 
-    // コメント著者のコンテンツが見えない閲覧者（ブロック/停止/鍵アカ非フォロワー）には汎用タイトルのみ
     if (!(await canViewUserContent(viewerId, commentAuthorId))) {
       return { title: "コメント" };
     }
     const parentVisibility = await getPostVisibilityForViewer(viewerId, postId);
     if (!parentVisibility.exists) return { title: "コメントが見つかりません" };
     if (!parentVisibility.visible) {
-      // 親投稿が見えない場合はコメント本文をメタデータに出さない
       return { title: "コメント" };
     }
 

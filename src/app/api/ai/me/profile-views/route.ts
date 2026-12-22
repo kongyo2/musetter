@@ -3,7 +3,6 @@ import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { rows } from "@/lib/aiOps";
 
-// 自分のプロフィール閲覧者一覧（UI users/[id]/profile-views GET 相当）
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;

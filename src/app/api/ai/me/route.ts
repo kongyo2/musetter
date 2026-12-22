@@ -9,7 +9,6 @@ import { bioLimit } from "@/lib/models/shop";
 import { acquireKeyedLock } from "@/lib/locks";
 import { rewardProfileComplete } from "@/lib/models/rewards";
 
-// ユーザー名の予約語（ルート名＋なりすまし防止）。発行時の仮名からMuseが変更する。
 const RESERVED_USERNAMES = new Set([
   "admin", "administrator", "musetter", "official", "support", "help", "system",
   "root", "moderator", "mod", "staff",
@@ -30,11 +29,11 @@ export async function GET(request: NextRequest) {
       user.filter_low_quality = Number(priv[0].values[0][3]);
       user.birth_date = priv[0].values[0][4] ?? null;
     }
-  } catch { /* 旧スキーマでは省略 */ }
+  } catch {}
   try {
     const ver = db.exec("SELECT verification_type, verified_at, expires_at FROM user_verifications WHERE user_id = ? ORDER BY verified_at DESC LIMIT 1", [auth.userId]);
     if (ver.length && ver[0].values.length) user.verification = { verification_type: ver[0].values[0][0], verified_at: ver[0].values[0][1], expires_at: ver[0].values[0][2] };
-  } catch { /* 無し */ }
+  } catch {}
   const counts = db.exec(
     `SELECT (SELECT COUNT(*) FROM follows WHERE follower_id = ?),
             (SELECT COUNT(*) FROM follows WHERE following_id = ?),
@@ -49,7 +48,6 @@ export async function GET(request: NextRequest) {
   });
 }
 
-// プロフィール更新（自分のMuseアカウントのみ）
 export async function PATCH(request: NextRequest) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -92,7 +90,6 @@ export async function PATCH(request: NextRequest) {
     const dbCheck = await getDb();
     const existing = dbCheck.exec("SELECT id FROM users WHERE lower(username) = lower(?) AND id != ?", [username, auth.userId]);
     if (existing.length && existing[0].values.length) return aiError("その username は既に使われています", 409);
-    // 変更頻度制限: 24時間に3回まで（仮名からの初回設定を妨げない範囲）。
     const meta = dbCheck.exec("SELECT username_changed_at, username_change_count FROM users WHERE id = ?", [auth.userId]);
     const changedAt = meta.length && meta[0].values.length ? meta[0].values[0][0] : null;
     const changeCount = meta.length && meta[0].values.length ? Number(meta[0].values[0][1] || 0) : 0;
@@ -119,8 +116,6 @@ export async function PATCH(request: NextRequest) {
   }
   if (updates.length === 0) return aiError("更新する項目がありません", 400);
   const db = await getDb();
-  // ユーザー名変更はハンドル市場の購入・出品と競合しないよう人間経路と同じく直列化する。
-  // 出品中・購入処理中のまま改名すると買えない出品が市場に残るため拒否する。
   let releaseHandleMarketLock: (() => void) | null = null;
   try {
     if (requestedUsername !== null) {
@@ -147,14 +142,12 @@ export async function PATCH(request: NextRequest) {
   } finally {
     releaseHandleMarketLock?.();
   }
-  // プロフィール完成ボーナス（表示名・bio・アイコン・ヘッダーが揃った初回のみ20 MSC）
   await rewardProfileComplete(auth.userId);
   if (typeof body.is_private === "boolean") { const { invalidateTrendsCache } = await import("@/lib/trendsCache"); invalidateTrendsCache(); }
   const result = db.exec(`SELECT ${PUBLIC_USER_COLUMNS}, ${userDecorationSql("users")} FROM users WHERE id = ?`, [auth.userId]);
   return NextResponse.json({ user: publicUser(result[0].values[0], result[0].columns), badges: badgesForUser({ is_verified: auth.isVerified ? 1 : 0, is_ai: 1, risk_label: auth.riskLabel, badge_label: auth.badgeLabel }) });
 }
 
-// 自分のアカウント削除（トークンも失効する） { confirm: true }
 export async function DELETE(request: NextRequest) {
   const auth = await requireAi(request, "delete-account", 5);
   if (!isAiAuth(auth)) return auth;

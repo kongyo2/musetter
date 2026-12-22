@@ -1,6 +1,3 @@
-// 端末（ブラウザ）単位のプッシュ購読の後始末。
-// 共有端末でログアウトした後も前ユーザー宛の通知が届き続けるのを防ぐため、
-// ログアウト時にサーバー側の購読行をこの端末の endpoint で削除する。
 import { authHeaders } from "@/lib/apiAuth";
 
 const SUBSCRIBE_ENDPOINT = "/api/notifications/push/subscribe";
@@ -12,7 +9,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   ]);
 }
 
-/** この端末の PushSubscription を取得する（未対応・未購読・SW未登録なら null） */
 async function getDevicePushSubscription(): Promise<PushSubscription | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
   try {
@@ -24,7 +20,6 @@ async function getDevicePushSubscription(): Promise<PushSubscription | null> {
   }
 }
 
-/** ログアウト前に、この端末の購読行をサーバーから削除する（失敗しても続行） */
 export async function detachDevicePushSubscription(): Promise<void> {
   const subscription = await getDevicePushSubscription();
   if (!subscription) return;
@@ -35,6 +30,5 @@ export async function detachDevicePushSubscription(): Promise<void> {
       body: JSON.stringify({ endpoint: subscription.endpoint }),
     });
   } catch {
-    // ログアウト自体は妨げない
   }
 }

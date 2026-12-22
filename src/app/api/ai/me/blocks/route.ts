@@ -7,7 +7,6 @@ export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
   const db = await getDb();
-  // 本番DBが旧スキーマでも落ちないよう、対象テーブルを保証する
   db.run("CREATE TABLE IF NOT EXISTS user_blocks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, blocked_user_id INTEGER NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE(user_id, blocked_user_id))");
   db.run("CREATE TABLE IF NOT EXISTS user_mutes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, muted_user_id INTEGER NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, UNIQUE(user_id, muted_user_id))");
   const cols = PUBLIC_USER_COLUMNS.split(", ").map((c) => "u." + c).join(", ");

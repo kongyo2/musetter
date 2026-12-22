@@ -5,13 +5,10 @@ export type NotificationType =
   | "like" | "retweet" | "comment" | "reply" | "follow" | "mention" | "tip" | "quote" | "gift"
   | "comment_like" | "comment_retweet" | "handle_sale" | "transfer" | "dm" | "bet_result" | "poll_ended";
 
-// イベント系（金銭・結果）は重複抑制の対象外。同じ相手から連続しても毎回通知する。
 const EVENT_TYPES = new Set<NotificationType>(["gift", "tip", "transfer", "handle_sale", "bet_result", "poll_ended"]);
 
 export interface NotificationOptions {
-  /** notifications.data に保存するJSON（金額・会話ID・結果など） */
   data?: Record<string, unknown>;
-  /** actor=自分 の通知を許可（ベット結果・投票終了など自分宛てイベント） */
   allowSelf?: boolean;
 }
 
@@ -23,20 +20,16 @@ export async function createNotification(
   commentId?: number,
   options?: NotificationOptions
 ): Promise<void> {
-  // 自分自身への通知は作成しない（allowSelf の自分宛てイベントを除く）
   if (userId === actorId && !options?.allowSelf) return;
 
   const db = await getDb();
 
-  // 双方向のブロック関係では通知を作らない（一覧・未読数の除外条件と揃える）。
-  // ここで止めないと、ブロック後も通知行が残り、プッシュ通知だけが届く。
   const blocked = db.exec(
     "SELECT 1 FROM user_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1",
     [userId, actorId, actorId, userId]
   );
   if (blocked.length > 0 && blocked[0].values.length > 0) return;
 
-  // ミュート相手からの通知は作らない（自分宛てイベントを除く）。
   if (!options?.allowSelf) {
     try {
       const muted = db.exec(
@@ -44,10 +37,9 @@ export async function createNotification(
         [userId, actorId]
       );
       if (muted.length > 0 && muted[0].values.length > 0) return;
-    } catch { /* user_mutes 未作成環境 */ }
+    } catch {}
   }
 
-  // 受信者の通知設定を尊重する（オフにされている種類は作らない）。全種別にトグルあり。
   const settingColumn: Record<string, string> = {
     like: "likes",
     retweet: "retweets",
@@ -74,7 +66,7 @@ export async function createNotification(
         `SELECT ${settingCol} FROM notification_settings WHERE user_id = ?`,
         [userId]
       );
-    } catch { /* 旧DBで列未追加なら常時ON */ }
+    } catch {}
     if (
       settingRow.length > 0 &&
       settingRow[0].values.length > 0 &&
@@ -84,14 +76,9 @@ export async function createNotification(
     }
   }
 
-  // 重複チェック（同じ通知が既にある場合はスキップ）。イベント系は除外。
-  // dm は post/comment が NULL のため、dedupe キーに conversation_id を含めて
-  // 「同一送信者・同一会話から1時間に1件」とする（別会話のDM通知を潰さない）。
-  // conversation_id が無い旧形式の呼び出しは従来どおり送信者単位で抑制する。
   const rawConversationId = type === "dm" ? Number(options?.data?.conversation_id) : NaN;
   const conversationId = Number.isSafeInteger(rawConversationId) && rawConversationId > 0 ? rawConversationId : null;
-  // dedupe クエリが data 列を参照するため、列追加を照合前に済ませる（旧DB対策）
-  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch { /* 既存 */ }
+  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch {}
   const existing = EVENT_TYPES.has(type) ? [] : db.exec(`
     SELECT id FROM notifications 
     WHERE user_id = ? AND actor_id = ? AND type = ? 
@@ -102,17 +89,15 @@ export async function createNotification(
   `, [userId, actorId, type, postId || null, postId || null, commentId || null, commentId || null, conversationId, conversationId]);
 
   if (existing.length > 0 && existing[0].values.length > 0) {
-    return; // 既に同じ通知がある
+    return;
   }
 
-  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch { /* 既存 */ }
+  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch {}
   db.run(`
     INSERT INTO notifications (user_id, actor_id, type, post_id, comment_id, data)
     VALUES (?, ?, ?, ?, ?, ?)
   `, [userId, actorId, type, postId || null, commentId || null, options?.data ? JSON.stringify(options.data) : null]);
   const insertedId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
-  // 金銭イベントは通知行を毎回残すが、プッシュだけ同一相手・同一種別で1分1回に抑える
-  // （1コイン連送でプッシュが毎回飛ぶスパムを防ぐ。台帳・通知行は無傷）
   let suppressPush = false;
   if (EVENT_TYPES.has(type)) {
     const recent = db.exec(
@@ -122,13 +107,10 @@ export async function createNotification(
     suppressPush = recent.length > 0 && recent[0].values.length > 0;
   }
 
-  // キャッシュを無効化
   invalidateUnreadCache(userId);
 
   await saveDb();
 
-  // ブラウザへのプッシュ通知。購読や VAPID 鍵が無ければ sendPushToUser 側で何もしない。
-  // 通知行の保存を待たせないよう fire-and-forget で送る。
   try {
     const actorRows = db.exec("SELECT display_name, username FROM users WHERE id = ?", [actorId]);
     const actor =
@@ -158,11 +140,9 @@ export async function createNotification(
       : commentId ? `/comment/${commentId}` : postId ? `/post/${postId}` : "/notifications";
     if (!suppressPush) void sendPushToUser(db, userId, { title: "Musetter", body: bodyByType[type], url });
   } catch {
-    // プッシュ通知の失敗で通知作成自体を失敗させない
   }
 }
 
-// 未読数キャッシュ（15秒間有効）
 const unreadCountCache = new Map<number, { count: number; timestamp: number }>();
 const UNREAD_CACHE_TTL = 15 * 1000;
 
@@ -174,7 +154,6 @@ export async function getUnreadCount(userId: number): Promise<number> {
   }
 
   const db = await getDb();
-  // actor_idが存在するユーザーの通知のみカウント
   const result = db.exec(
     `SELECT COUNT(*) as count FROM notifications n
      INNER JOIN users u ON n.actor_id = u.id
@@ -193,10 +172,8 @@ export async function getUnreadCount(userId: number): Promise<number> {
   
   const count = result.length === 0 ? 0 : result[0].values[0][0] as number;
   
-  // キャッシュを更新
   unreadCountCache.set(userId, { count, timestamp: now });
   
-  // 古いキャッシュをクリーンアップ
   if (unreadCountCache.size > 100) {
     const entries = Array.from(unreadCountCache.entries());
     entries.sort((a, b) => a[1].timestamp - b[1].timestamp);
@@ -206,12 +183,10 @@ export async function getUnreadCount(userId: number): Promise<number> {
   return count;
 }
 
-// 通知作成時にキャッシュを無効化
 export function invalidateUnreadCache(userId: number): void {
   unreadCountCache.delete(userId);
 }
 
-/** 編集で新たに増えた @メンションだけ通知する（旧本文にいた相手は除く） */
 export async function notifyNewMentions(
   oldContent: string,
   newContent: string,
@@ -233,7 +208,6 @@ export async function notifyNewMentions(
   }
 }
 
-/** コメント/返信本文の @メンション通知（投稿者本人・除外ID・自分は除く、最大10件） */
 export async function notifyMentions(
   content: string,
   actorId: number,
@@ -253,15 +227,9 @@ export async function notifyMentions(
   }
 }
 
-/**
- * 終了した投票の投稿者へ poll_ended 通知を送るスイープ。
- * polls.notified_at で一度だけ通知し、既終了分はマイグレーション時に
- * notified_at を埋めて洪水を防ぐ（schema-extended 参照）。
- * poll_boost で期限が延びた場合はブースト側で notified_at を NULL に戻す。
- */
 export async function sweepEndedPolls(): Promise<number> {
   const db = await getDb();
-  try { db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME"); } catch { /* 既存 */ }
+  try { db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME"); } catch {}
   const r = db.exec(
     `SELECT p.id, p.post_id, po.user_id FROM polls p JOIN posts po ON po.id = p.post_id
      WHERE p.notified_at IS NULL AND datetime(p.ends_at) <= datetime('now')
@@ -274,7 +242,6 @@ export async function sweepEndedPolls(): Promise<number> {
     const pollId = Number(row[0]);
     const postId = Number(row[1]);
     const ownerId = Number(row[2]);
-    // 先に notified_at を奪取して二重通知を防ぐ
     const claimed = db.exec(
       "UPDATE polls SET notified_at = CURRENT_TIMESTAMP WHERE id = ? AND notified_at IS NULL RETURNING id",
       [pollId]

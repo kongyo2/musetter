@@ -13,10 +13,6 @@ interface MobileConversationRailProps {
   onShowList: () => void;
 }
 
-// モバイル幅では会話を開くと一覧が全画面切替で消えてしまい、他のDMへ
-// 移るたびに戻る操作が必要だった。会話表示中も左端にアバターのレールを
-// 残し、一覧が「消えた」状態にならないようにする（md以上は従来の
-// 400px 一覧が常時表示されるためレールは出さない）。
 export function MobileConversationRail({ conversations, selectedId, onSelect, onShowList }: MobileConversationRailProps) {
   const { t } = useI18n();
   return (

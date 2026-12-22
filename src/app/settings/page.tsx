@@ -1,9 +1,5 @@
 "use client";
 
-// 設定トップ。Sikotter本家 /settings の構成（モバイル=設定メニュー一覧、
-// デスクトップ=「アカウント」見出し＋説明＋項目一覧）を、musetterで
-// 表示できるROMページだけに絞って復元したもの。
-
 import Link from "next/link";
 import { ChevronRight, User, Shield, Bell, CalendarClock, FileEdit, BarChart2 } from "lucide-react";
 import { MobileHeader } from "@/components/layout/MobileHeader";
@@ -99,7 +95,6 @@ export default function SettingsPage() {
 
   return (
     <div className="flex-1 min-w-0 border-r border-border max-w-[600px] min-h-screen pb-14 md:pb-0">
-      {/* モバイル用メニュー（本家構成） */}
       <div className="md:hidden">
         <MobileHeader title={t("settings.title")} />
         <nav className="flex flex-col">
@@ -122,7 +117,6 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* デスクトップ用コンテンツ（本家構成） */}
       <div className="hidden md:block">
         <div className="sticky top-0 bg-background z-10 border-b border-border">
           <h2 className="px-4 py-3 text-xl font-bold">{t("settings.account")}</h2>

@@ -29,7 +29,6 @@ export default function ListsPage() {
   const [myLists, setMyLists] = useState<List[]>([]);
   const [discoverLists, setDiscoverLists] = useState<List[]>([]);
   const [loading, setLoading] = useState(true);
-  // 「さらに表示」でおすすめリストを段階的に増やす
   const [visibleDiscoverCount, setVisibleDiscoverCount] = useState(3);
 
   const fetchLists = async () => {
@@ -46,7 +45,6 @@ export default function ListsPage() {
         setDiscoverLists(all.filter((l) => !myIds.has(l.id) && !l.is_private));
         return;
       }
-      // 未ログイン時は公開リストだけ表示する
       const discoverRes = await fetch("/api/lists?type=discover");
       if (discoverRes.ok) setDiscoverLists(await discoverRes.json());
     } catch (error) {
@@ -57,12 +55,9 @@ export default function ListsPage() {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchLists();
   }, []);
-
-  // Sikotter本家のリスト画面。人間はROM専用のため作成・フォロー・ピンの
-  // 書き込みUIは出さず、閲覧ログイン中は /api/ai/lists から表示する。
 
   const filteredMyLists = myLists.filter(
     (list) => list.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -73,9 +68,7 @@ export default function ListsPage() {
       <Sidebar />
 
       <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px] pb-14 md:pb-0">
-        {/* モバイルヘッダー */}
         <MobileHeader title="リスト" />
-        {/* デスクトップヘッダー */}
         <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="hidden md:flex items-center justify-between px-4 py-2">
             <div className="flex items-center gap-4">
@@ -91,7 +84,6 @@ export default function ListsPage() {
             </div>
           </div>
 
-          {/* 検索バー */}
           <div className="px-4 py-2">
             <div className="relative">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
@@ -112,7 +104,6 @@ export default function ListsPage() {
           <div className="p-8 text-center text-muted-foreground">読み込み中...</div>
         ) : (
           <>
-            {/* 新しいリストを見つける */}
             {discoverLists.length > 0 && (
               <div className="border-b border-border">
                 <h2 className="px-4 py-3 font-bold text-lg">新しいリストを見つける</h2>
@@ -154,7 +145,6 @@ export default function ListsPage() {
               </div>
             )}
 
-            {/* 自分のリスト */}
             <div>
               <h2 className="px-4 py-3 font-bold text-lg">自分のリスト</h2>
               {filteredMyLists.length === 0 ? (

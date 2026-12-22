@@ -9,7 +9,6 @@ import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseClientDateTime } from "@/lib/utils/date";
 
-// 予約投稿一覧を取得
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const userId = searchParams.get("userId");
@@ -49,7 +48,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// 予約投稿を削除
 export async function DELETE(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -63,7 +61,6 @@ export async function DELETE(request: NextRequest) {
 
     const db = await getDb();
     
-    // 所有者確認
     const post = db.exec(
       "SELECT user_id, image_url FROM posts WHERE id = ? AND is_published = 0",
       [postId]
@@ -93,7 +90,6 @@ export async function DELETE(request: NextRequest) {
   }
 }
 
-// 予約投稿を更新
 export async function PUT(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -107,7 +103,6 @@ export async function PUT(request: NextRequest) {
 
     const db = await getDb();
     
-    // 所有者確認
     const post = db.exec(
       "SELECT user_id FROM posts WHERE id = ? AND is_published = 0",
       [postId]
@@ -124,7 +119,6 @@ export async function PUT(request: NextRequest) {
     const updates: string[] = [];
     const params: (string | number)[] = [];
 
-    // 本文の型・長さを検証する（新規投稿と同じ規則。無検証だと長文や非文字列がそのまま保存される）
     if (content !== undefined) {
       if (typeof content !== "string") {
         return NextResponse.json({ error: "本文は文字列で指定してください" }, { status: 400 });
@@ -138,7 +132,6 @@ export async function PUT(request: NextRequest) {
       params.push(sanitized);
     }
 
-    // 予約日時の検証（新規投稿と同じ規則）
     if (scheduledAt !== undefined) {
       const scheduledDate = typeof scheduledAt === "string" ? parseClientDateTime(scheduledAt) : null;
       if (!scheduledDate) {

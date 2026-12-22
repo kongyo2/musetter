@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-// 広告ROM表示：掲載中広告と自分の広告（コスト・表示・クリック）が見えるだけ。
-// 出稿はMuseがAI API/MCPから行う。
 interface Ad {
   id: number; content: string; image_url: string | null; link_url: string | null;
   impressions?: number; clicks?: number; cost?: number; ends_at: string; created_at: string;

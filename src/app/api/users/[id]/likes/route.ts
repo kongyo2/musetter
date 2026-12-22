@@ -14,7 +14,6 @@ export async function GET(
       return NextResponse.json({ error: "Invalid ID" }, { status: 400 });
     }
 
-    // 非公開アカウントの一覧はフォロワー以外に見せない
     const viewerId = await getViewerId(request);
     if (viewerId !== null && (await isBlockedBetween(viewerId, userId))) {
       return NextResponse.json({ error: "このアカウントは表示できません" }, { status: 403 });
@@ -29,8 +28,6 @@ export async function GET(
     const limit = parseBoundedInt(searchParams.get("limit"), 500, 1, 500);
     const offset = parseBoundedInt(searchParams.get("offset"), 0, 0, 1000000);
 
-    // ユーザーがいいねした投稿を取得。投稿主が非公開アカウント／ブロック相手の場合は
-    // LIMIT 後に捨てるとページ枠を消費するため、SQL の WHERE で先に除外する。
     const viewerKey = viewerId ?? 0;
     const blockedUserIds = viewerId ? await getBlockRelatedUserIds(viewerId) : [];
     let query = `

@@ -20,7 +20,6 @@ export type AuditAction =
   | "RECOVERY_COMPLETED"
   | "HUMAN_POST_DELETE";
 
-// 監査ログを記録
 export async function logAudit(
   action: AuditAction,
   options: {
@@ -49,11 +48,6 @@ export async function logAudit(
 
     await saveDb();
   } catch (error) {
-    // 監査ログの失敗でアプリケーションを止めない
     console.error("Failed to write audit log:", error);
   }
 }
-
-// 監査ログを取得（管理者用）
-
-// 不審なアクティビティを検出

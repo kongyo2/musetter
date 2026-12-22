@@ -16,14 +16,6 @@ interface UsePostActionsProps {
   onBookmarkChange?: () => void;
 }
 
-/**
- * 楽観的更新つきトグル。
- *
- * クリックした瞬間に表示を反転させ、サーバーとの整合は裏で取る。
- * - 成功: 確認済み状態を更新（表示は変わらないのでチラつかない）
- * - 失敗: 確認済み状態へ静かに巻き戻す
- * - 連打: intent が確定値と一致するまでループで追従するので、取りこぼさない
- */
 function useOptimisticToggle(
   endpoint: string,
   initialOn: boolean,
@@ -49,17 +41,14 @@ function useOptimisticToggle(
           res = await fetch(endpoint, {
             method: want ? "POST" : "DELETE",
             headers: getHeaders(),
-            // すぐ離脱・リロードしてもリクエストが打ち切られないようにする
             keepalive: true,
           });
         } catch {
-          // 通信断: 確定済みの状態へ戻す
           intentRef.current = confirmedRef.current.on;
           setIntent(confirmedRef.current.on);
           return;
         }
         if (!res.ok) {
-          // 400/404 は「すでにその状態」の可能性が高いので確定扱いで進める
           if (res.status === 400 || res.status === 404) {
             const settled = { on: want, count: confirmedRef.current.count + (want ? 1 : -1) };
             confirmedRef.current = settled;
@@ -67,7 +56,6 @@ function useOptimisticToggle(
             onSettled?.();
             continue;
           }
-          // 401/429/5xx: サーバーが受け付けなかったので表示も戻す
           intentRef.current = confirmedRef.current.on;
           setIntent(confirmedRef.current.on);
           return;
@@ -90,7 +78,6 @@ function useOptimisticToggle(
     void reconcile();
   }, [guard, reconcile]);
 
-  // 排他の解除（いいね↔タタナイ）
   const forceOff = useCallback(() => {
     if (!intentRef.current) return;
     intentRef.current = false;
@@ -98,7 +85,6 @@ function useOptimisticToggle(
     void reconcile();
   }, [reconcile]);
 
-  // サーバー値での初期化（詳細ページが取得後に呼ぶ）
   const setOn = useCallback((value: boolean) => {
     intentRef.current = value;
     setIntent(value);
@@ -113,7 +99,6 @@ function useOptimisticToggle(
     setConfirmed(next);
   }, []);
 
-  // 表示カウント = 確定値 + まだ送っていない差分
   const count = Math.max(0, confirmed.count + (intent ? 1 : 0) - (confirmed.on ? 1 : 0));
 
   return { on: intent, count, toggle, forceOff, setOn, setCount };
@@ -146,7 +131,6 @@ export function usePostActions({
   const retweet = useOptimisticToggle(`/api/posts/${postId}/retweet`, initialRetweeted, initialRetweetsCount, getAuthHeaders, guard);
   const bookmark = useOptimisticToggle(`/api/posts/${postId}/bookmark`, initialBookmarked, initialBookmarksCount, getAuthHeaders, guard, onBookmarkChange);
 
-  // いいねとタタナイは排他（サーバー側も自動で解除するので表示も同時に合わせる）
   const handleLike = useCallback(() => {
     if (!like.on) dislike.forceOff();
     like.toggle();
@@ -166,7 +150,6 @@ export function usePostActions({
     dislikesCount: dislike.count,
     retweetsCount: retweet.count,
     bookmarksCount: bookmark.count,
-    // 楽観的更新にしたのでローディング待ちは無い（互換のため残す）
     isLikeLoading: false,
     isDislikeLoading: false,
     isRetweetLoading: false,

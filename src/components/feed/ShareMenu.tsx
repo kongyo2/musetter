@@ -10,9 +10,7 @@ interface ShareMenuProps {
   onClose: () => void;
   postId: number;
   postContent: string;
-  /** 共有URLのパス。省略時は /post/<postId> */
   sharePath?: string;
-  /** ブックマークフォルダ操作を出すか（コメントでは非対応） */
   bookmarkFolderEnabled?: boolean;
   position?: "top" | "bottom";
 }
@@ -42,7 +40,6 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
   const siteUrl = typeof window !== "undefined" ? window.location.origin : "https://musetter.com";
   const postUrl = `${siteUrl}${sharePath ?? `/post/${postId}`}`;
 
-  // 共有用のテキスト（最初の50文字 + ...）
   const shareText = postContent.length > 50
     ? `${postContent.slice(0, 50)}...`
     : postContent;
@@ -63,12 +60,11 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
     };
   }, [isOpen, onClose]);
 
-  // ユーザー検索（デバウンス）
   useEffect(() => {
     if (mode !== "dm") return;
     const q = query.trim();
     if (!q) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setResults([]);
       return;
     }
@@ -90,7 +86,6 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
     };
   }, [mode, query]);
 
-  // フォルダ一覧
   useEffect(() => {
     if (mode !== "folder") return;
     const userId = localStorage.getItem("userId");
@@ -137,7 +132,6 @@ export function ShareMenu({ isOpen, onClose, postId, postContent, sharePath, boo
         });
         onClose();
       } catch {
-        // ユーザーがキャンセルした場合
       }
     } else {
       alert("この機能はお使いのブラウザでサポートされていません");

@@ -10,7 +10,6 @@ import { logAudit } from "../audit";
 import { normalizeAccountNumber } from "../accountNumber";
 import { hashOpaqueToken } from "../tokenHash";
 
-// 内部用（認証処理でのみ使用）- 機密情報を含む
 export interface UserInternal {
   id: number;
   username: string;
@@ -31,7 +30,6 @@ export interface UserInternal {
   created_at: string;
 }
 
-// 公開用 - 機密情報を含まない（birth_dateは非公開のため除外）
 export interface User {
   id: number;
   username: string;
@@ -45,7 +43,6 @@ export interface User {
   created_at: string;
 }
 
-// 認証レスポンス用（メールは含むがパスワードは含まない）
 export interface UserAuthResponse {
   id: number;
   username: string;
@@ -54,11 +51,9 @@ export interface UserAuthResponse {
   email_verified: number;
 }
 
-// 公開可能なカラムのみ（パスワード、メール、トークン、birth_dateを除外）
 const PUBLIC_COLUMNS =
   "id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, created_at";
 
-// DBの行データをオブジェクトに変換するヘルパー
 function rowToObject<T>(columns: string[], row: unknown[]): T {
   const obj: Record<string, unknown> = {};
   columns.forEach((col, idx) => {
@@ -67,12 +62,10 @@ function rowToObject<T>(columns: string[], row: unknown[]): T {
   return obj as unknown as T;
 }
 
-// 暗号化されたメールを復号化（監査ログ付き）
 async function decryptEmail(
   user: UserInternal,
   requesterId?: number
 ): Promise<string> {
-  // 暗号化されたメールがある場合は復号化
   if (user.email_encrypted && isEncryptionConfigured()) {
     await logAudit("EMAIL_DECRYPTED", {
       userId: requesterId,
@@ -81,12 +74,10 @@ async function decryptEmail(
     });
     return decrypt(user.email_encrypted);
   }
-  // 暗号化されていない場合はそのまま返す（移行期間用）
   return user.email;
 }
 
 
-// 公開用 - 機密情報なし
 export async function getUserById(id: number): Promise<User | undefined> {
   const db = await getDb();
   const result = db.exec(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = ?`, [id]);
@@ -96,20 +87,14 @@ export async function getUserById(id: number): Promise<User | undefined> {
   return rowToObject<User>(result[0].columns, result[0].values[0]);
 }
 
-// 公開用 - 機密情報なし（大文字小文字を区別しない）
-
-// 認証用 - 内部でのみ使用（パスワード検証に必要）
-// ハッシュ化されたメールで検索し、暗号化されたメールを復号化
 export async function getUserByEmailForAuth(
   email: string
 ): Promise<UserInternal | undefined> {
   const db = await getDb();
 
-  // まずハッシュで検索（暗号化対応後）
   const emailHash = hashEmail(email);
   let result = db.exec("SELECT * FROM users WHERE email_hash = ?", [emailHash]);
 
-  // ハッシュで見つからない場合は平文で検索（移行期間用）
   if (result.length === 0 || result[0].values.length === 0) {
     result = db.exec("SELECT * FROM users WHERE email = ?", [email]);
   }
@@ -118,7 +103,6 @@ export async function getUserByEmailForAuth(
 
   const user = rowToObject<UserInternal>(result[0].columns, result[0].values[0]);
 
-  // 暗号化されたメールを復号化
   if (user.email_encrypted && isEncryptionConfigured()) {
     user.email = await decryptEmail(user);
   }
@@ -126,9 +110,6 @@ export async function getUserByEmailForAuth(
   return user;
 }
 
-// 認証用 - ユーザーIDから内部情報を取得する。
-// トークンに埋め込まれた username は発行時点の値で、改名後は古いまま残るため、
-// 認証処理では必ず id で引き直す（改名後に 2FA 無効化が 404 になるバグの修正）。
 export async function getUserByIdForAuth(
   id: number
 ): Promise<UserInternal | undefined> {
@@ -146,7 +127,6 @@ export async function getUserByIdForAuth(
   return user;
 }
 
-// 認証用 - 内部でのみ使用（パスワード検証に必要、大文字小文字を区別しない）
 export async function getUserByUsernameForAuth(
   username: string
 ): Promise<UserInternal | undefined> {
@@ -157,7 +137,6 @@ export async function getUserByUsernameForAuth(
 
   const user = rowToObject<UserInternal>(result[0].columns, result[0].values[0]);
 
-  // 暗号化されたメールを復号化
   if (user.email_encrypted && isEncryptionConfigured()) {
     user.email = await decryptEmail(user);
   }
@@ -183,7 +162,6 @@ function getEmailClaims(
 }
 
 function releaseUnverifiedEmailClaim(db: SqlJsDatabase, userId: number): void {
-  // email は NOT NULL UNIQUE のため、内部合成アドレスに置換して未確認 claim を解放する。
   db.run(
     "UPDATE users SET email = ?, email_hash = NULL, email_encrypted = NULL, email_verified = 0, verification_token = NULL, verification_token_expiry = NULL, reset_token = NULL, reset_token_expiry = NULL WHERE id = ?",
     ["released_" + userId + "@musetter.local", userId]
@@ -215,18 +193,15 @@ export async function createUser(
 ): Promise<UserAuthResponse> {
   const db = await getDb();
 
-  // メールのハッシュ化と暗号化
   const emailHash = hashEmail(email);
   let emailEncrypted: string | null = null;
-  let emailToStore = email; // 移行期間用に平文も保存
+  let emailToStore = email;
 
   if (isEncryptionConfigured()) {
     emailEncrypted = encrypt(email);
-    // 暗号化が有効な場合、平文メールは空にする（セキュリティ強化）
     emailToStore = `encrypted_${emailHash.substring(0, 8)}`;
   }
 
-  // ユーザー名は大文字小文字を区別せず先に確認する（メール claim の解放前に弾く）。
   const existingUsername = db.exec(
     "SELECT id FROM users WHERE LOWER(username) = LOWER(?)",
     [username]
@@ -235,12 +210,9 @@ export async function createUser(
     throw new Error("このメールアドレスまたはユーザー名は既に使用されています");
   }
 
-  // 未確認メールは所有が証明されていないため排他的 claim としない。
-  // 確認済み claim だけを拒否し、未確認 claim は解放して新規登録を許可する。
   const emailClaims = getEmailClaims(db, emailHash, email);
   releaseUnverifiedEmailClaims(db, emailClaims);
 
-  // ユーザー名は小文字で正規化して保存
   const normalizedUsername = username.toLowerCase();
   const storedVerificationToken = verificationToken ? hashOpaqueToken(verificationToken) : null;
 
@@ -265,7 +237,6 @@ export async function createUser(
 
   await saveDb();
 
-  // 監査ログ
   const userResult = db.exec("SELECT id FROM users WHERE username = ?", [normalizedUsername]);
   const userId = userResult[0]?.values[0]?.[0] as number;
 
@@ -274,12 +245,11 @@ export async function createUser(
     details: `New user registered: ${normalizedUsername}`,
   });
 
-  // 公開情報のみ返す（パスワードは絶対に返さない）
   return {
     id: userId,
     username: normalizedUsername,
     display_name: displayName,
-    email, // 元のメールアドレスを返す（暗号化前）
+    email,
     email_verified: 0,
   };
 }
@@ -303,7 +273,6 @@ export async function verifyUserEmail(token: string): Promise<boolean> {
 
   await saveDb();
 
-  // 監査ログ
   await logAudit("USER_EMAIL_VERIFIED", {
     userId,
     details: `Email verified for user ${userId}`,
@@ -312,15 +281,6 @@ export async function verifyUserEmail(token: string): Promise<boolean> {
   return true;
 }
 
-/** アカウント番号で認証用ユーザーを取得する（区切り・大小・O/I/L の揺れを吸収） */
-/**
- * クライアントへ返してよいメールアドレスを返す。
- * - 内部合成アドレス（acct_xxx@musetter.local / x.mirror.musetter.local）は null
- * - 暗号化保存された値（encrypted_xxxx）は null
- * アカウント番号方式では実メールを持たないユーザーが大多数なので、
- * 内部表現が UI に漏れないようここで正規化する。
- */
-// 本人向け: 自分のメールアドレスを復号して返す（未設定・合成アドレスは null）
 export async function getUserOwnEmail(userId: number): Promise<string | null> {
   const db = await getDb();
   const result = db.exec(
@@ -365,25 +325,21 @@ export async function getUserByAccountNumberForAuth(
   return rowToObject<UserInternal>(result[0].columns, result[0].values[0]);
 }
 
-/** ログインキー（ハッシュ）からユーザーを引く */
 export async function getUserByLoginKeyHash(
   hash: string
 ): Promise<UserInternal | undefined> {
   const db = await getDb();
-  // ログインキーはフルクレデンシャルなので 365 日で失効させる（再発行で更新される）
   const result = db.exec("SELECT * FROM users WHERE login_key_hash = ? AND login_key_issued_at IS NOT NULL AND login_key_issued_at > datetime('now', '-365 days')", [hash]);
   if (result.length === 0 || result[0].values.length === 0) return undefined;
   return rowToObject<UserInternal>(result[0].columns, result[0].values[0]);
 }
 
-/** メールアドレスを後付けする（アカウント番号方式で登録したユーザーの復旧経路） */
 export async function attachEmailToUser(
   userId: number,
   email: string
 ): Promise<void> {
   const db = await getDb();
   const emailHash = hashEmail(email);
-  // 他ユーザーの未確認 claim は解放し、確認済み claim だけを拒否する。
   const emailClaims = getEmailClaims(db, emailHash, email).filter((claim) => claim.id !== userId);
   releaseUnverifiedEmailClaims(db, emailClaims);
   let emailToStore = email;

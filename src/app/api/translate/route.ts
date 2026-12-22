@@ -7,10 +7,6 @@ import { isLocale, type Locale } from "@/lib/i18n";
 import { detectTextLanguage } from "@/lib/detectLanguage";
 import { translateText } from "@/lib/translateProvider";
 
-// 投稿翻訳。クライアントから外部翻訳APIを直接叩かず、ここでプロキシ＋キャッシュする。
-// 投稿は公開情報なので認証は必須にしないが、同一オリジン確認とIPレート制限で乱用を防ぐ。
-// キャッシュ: translations テーブル（本文ハッシュ×対象言語）。同じ投稿×言語は再取得しない。
-
 const MAX_TEXT_LENGTH = 2000;
 
 function clientIp(request: NextRequest): string {

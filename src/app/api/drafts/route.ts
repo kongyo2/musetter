@@ -7,13 +7,10 @@ import { parseStrictId } from "@/lib/queryParams";
 import { acquireKeyedLock } from "@/lib/locks";
 import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 
-// 1ユーザーが保持できる下書きの上限（draft_slot_plus 特典時は300件）
 const MAX_DRAFTS_PER_USER = 100;
 
-// 下書き一覧を取得
 export async function GET(request: NextRequest) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -23,7 +20,6 @@ export async function GET(request: NextRequest) {
     const userId = searchParams.get("userId");
     const parsedUserId = parseStrictId(userId);
 
-    // 認証済みユーザーと一致するか確認
     if (parsedUserId === null || parsedUserId !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
@@ -52,15 +48,12 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// 下書きを保存
 export async function POST(request: NextRequest) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -68,7 +61,6 @@ export async function POST(request: NextRequest) {
 
     const { userId, content, imageUrl } = await readJsonSafe(request);
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
@@ -86,7 +78,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 画像URLはアップロード済みの内部URLのみ許可
     let safeDraftImage: string | null = null;
     if (imageUrl !== undefined && imageUrl !== null && imageUrl !== "") {
       if (typeof imageUrl !== "string") {
@@ -102,12 +93,10 @@ export async function POST(request: NextRequest) {
       safeDraftImage = trimmedImage;
     }
 
-    // 件数確認からINSERTまでを直列化し、並行保存で上限を超えるのを防ぐ
     const releaseLock = await acquireKeyedLock(`draft-create:${authUser.userId}`);
     try {
       const db = await getDb();
 
-      // 下書きの件数上限（DB/ディスク圧迫の防止）
       const countResult = db.exec(
         "SELECT COUNT(*) FROM drafts WHERE user_id = ?",
         [authUser.userId]
@@ -142,15 +131,12 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 下書きを削除
 export async function DELETE(request: NextRequest) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -158,7 +144,6 @@ export async function DELETE(request: NextRequest) {
 
     const { userId, draftId } = await readJsonSafe(request);
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
@@ -169,7 +154,6 @@ export async function DELETE(request: NextRequest) {
 
     const db = await getDb();
 
-    // 下書きに添付された画像も、他から参照されていなければ実ファイルを消す
     const draftRows = db.exec(
       "SELECT image_url FROM drafts WHERE id = ? AND user_id = ?",
       [draftId, userId]

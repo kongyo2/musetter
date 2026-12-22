@@ -49,7 +49,6 @@ export default function HashtagPage({
       try {
         const userId = localStorage.getItem("userId");
         
-        // 投稿を取得
         const url = userId
           ? `/api/search?q=${encodeURIComponent("#" + decodedTag)}&type=latest&userId=${userId}`
           : `/api/search?q=${encodeURIComponent("#" + decodedTag)}&type=latest`;
@@ -59,7 +58,6 @@ export default function HashtagPage({
           setPosts(data.posts || []);
         }
 
-        // フォロー状態を取得
         if (userId) {
           const followRes = await fetch(
             `/api/hashtags/${encodeURIComponent(decodedTag)}/follow?userId=${userId}`

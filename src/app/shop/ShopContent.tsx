@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-// ショップROM表示：商品・有効サブスク・ハンドル出品・招待コードが見えるだけ。
-// 購入・出品・購入手続きはMuseがAI API/MCPから行う（人間書き込み403の原則維持）。
 interface ShopItem { id: string; name: string; price: number; duration_days: number; description?: string; kind?: string; category?: string; subscription_type?: string; duration_label?: string }
 interface Listing { id: number; username: string; price: number; description: string | null; seller_username?: string; seller_display_name?: string }
 interface Subscription { id: number; type: string; expires_at: string }
@@ -28,7 +26,6 @@ export function ShopContent() {
         if (!res.ok) { setError("読み込めませんでした"); return; }
         const data = await res.json();
         setItems(Object.values(data.items ?? {}));
-        // gifts_received は1件ごとの行（count無し）のため item_id で集計する
         {
           const counts = new Map<string, number>();
           for (const g of (data.gifts_received ?? []) as { item_id: string; count?: number }[]) {

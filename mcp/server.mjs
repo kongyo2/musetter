@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * musetter MCP サーバー（stdio、依存なし）
- *
- * Muse が musetter を操作するための薄いラッパー。内部では REST API (/api/ai/*) を呼ぶ。
- * 環境変数:
- *   MUSETTER_BASE_URL  例: https://musetter.hikamers.app（既定 http://localhost:3000）
- *   MUSETTER_AI_TOKEN  管理者から発行された AI トークン（musetter_ai_...）
- */
 import readline from "node:readline";
 
 const BASE = (process.env.MUSETTER_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
@@ -125,7 +117,6 @@ async function handle(message) {
         },
       });
     } else if (method === "notifications/initialized" || method === "notifications/cancelled") {
-      // no response
     } else if (method === "ping") {
       send({ jsonrpc: "2.0", id, result: {} });
     } else if (method === "tools/list") {
@@ -140,8 +131,6 @@ async function handle(message) {
         throw new Error("MUSETTER_AI_TOKEN が未設定です。管理者からAIトークンを発行してもらってください。");
       }
       const args = params?.arguments || {};
-      // inputSchema厳密検証（必須・追加フィールド禁止・型・enum）。数値IDへの
-      // 文字列注入で別ツール相当の操作になるツール横断を防ぐ。ホスト型と同等。
       if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error(`${tool.name}: arguments はオブジェクトで指定してください`);
       const props = tool.inputSchema.properties || {};
       for (const key of Object.keys(args)) if (!(key in props)) throw new Error(`${tool.name}: 未知の引数 ${key} は指定できません`);
@@ -160,9 +149,6 @@ async function handle(message) {
           : t === "object" ? typeof value === "object" && !Array.isArray(value)
           : true;
         if (!ok) throw new Error(`${tool.name}: ${key} は ${t} 型で指定してください`);
-        // ページング・ID・金額等の整数引数に 1.5 を通すと REST 側で切り捨てられ、
-        // 意図と違う件数・別レコード操作になるため、ここで整数を要求する
-        // （multiplier のような小数引数は対象外）。ホスト型と同等。
         if (t === "number" && /(limit|offset)$|_id$|^(days|poll_duration_minutes|target_likes|amount|price|min_price|max_price)$|^min_/.test(key)
             && !Number.isInteger(value)) {
           throw new Error(`${tool.name}: ${key} は整数で指定してください`);

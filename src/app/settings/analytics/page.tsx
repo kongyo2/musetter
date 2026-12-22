@@ -1,10 +1,5 @@
 "use client";
 
-// アナリティクス（ROM表示）。Sikotter本家 /settings/analytics の構成（期間切替・
-// 統計カード・トップ投稿）で、データ源は閲覧ログインcookieで読める
-// GET /api/ai/me と GET /api/ai/users/:username/posts?limit=100。
-// 集計APIが無いため直近100件の投稿からクライアント側で集計する（その旨を明記）。
-
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BarChart2, Eye, Heart, MessageCircle, Repeat2, TrendingUp, Users } from "lucide-react";

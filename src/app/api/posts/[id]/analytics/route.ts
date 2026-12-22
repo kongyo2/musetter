@@ -3,7 +3,6 @@ import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { parseStrictId } from "@/lib/queryParams";
 
-// ポストのアナリティクスを取得（投稿者本人のみ）
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

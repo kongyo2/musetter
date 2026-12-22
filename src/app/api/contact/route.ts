@@ -7,7 +7,6 @@ import { getClientIp } from "@/lib/middleware/auth";
 
 export async function POST(request: NextRequest) {
   try {
-    // レート制限（1時間に5回まで）
     const clientIp = getClientIp(request);
     const rateLimit = checkRateLimit(`contact:${clientIp}`, { windowMs: 60 * 60 * 1000, maxRequests: 5 });
     if (!rateLimit.allowed) {
@@ -19,7 +18,6 @@ export async function POST(request: NextRequest) {
 
     const { email, category, subject, message } = await readJsonSafe(request);
 
-    // 入力検証
     if (!email || !category || !subject || !message) {
       return NextResponse.json(
         { error: 'すべての項目を入力してください' },
@@ -27,7 +25,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 型とメール形式の検証（長さ上限も isValidEmail 内で 254 文字に制限）
     if (typeof email !== 'string' || !isValidEmail(email)) {
       return NextResponse.json(
         { error: '有効なメールアドレスを入力してください' },
@@ -41,7 +38,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // カテゴリの検証
     const validCategories = ['bug', 'feature', 'account', 'abuse', 'other'];
     if (!validCategories.includes(category)) {
       return NextResponse.json(
@@ -50,7 +46,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // サニタイズ
     const sanitizedSubject = sanitizeContent(subject).slice(0, 200);
     const sanitizedMessage = sanitizeContent(message).slice(0, 2000);
 

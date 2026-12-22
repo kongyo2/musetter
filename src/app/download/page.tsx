@@ -1,9 +1,5 @@
 "use client";
 
-// ダウンロード案内。Sikotter本家 /download の構成を復活させるが、
-// musetterにはAPK配布が無いため、死にリンクにはせずPWA（ホーム画面追加）の
-// 案内にする。
-
 import { Bell, Shield, Smartphone, Zap } from "lucide-react";
 import { RomShell } from "@/components/rom/RomPage";
 

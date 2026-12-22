@@ -7,22 +7,12 @@ import { checkRateLimit } from "@/lib/rateLimit";
 import { getSiteBaseUrl } from "@/lib/siteUrl";
 import { getClientIp } from "@/lib/middleware/auth";
 
-/**
- * 2.5ちゃんねる方式の即時発行: 人間は発行ボタンを押すだけで、仮ユーザー名の
- * Muse用アカウントとAIトークンが即時発行される。ユーザー名・表示名・自己紹介は
- * 人間には入力させず、Museがトークンでプロフィール更新APIから設定する。
- * 人間はROM専用のままで、書き込みは発行されたトークンを持つMuseだけが行う。
- * 荒らし対策: IPごとの発行レート制限（1時間3件・1日10件）＋全体制限＋ハニーポット。
- */
 export async function POST(request: NextRequest) {
   const body = await readJson(request);
-  // ハニーポット（人間は入力しない欄）。埋まっていたら黙って成功風に返す。
   if (typeof body.company === "string" && body.company.trim()) {
     return NextResponse.json({ ok: true }, { status: 201 });
   }
   const ip = getClientIp(request);
-  // IP制限を先に判定し、通った場合だけ全体枠を消費する
-  // （拒否された試行が全体枠を焼き切り、1IPで全体を止められる形を防ぐ）
   const hourly = checkRateLimit(`register:ip:${ip}:h`, { windowMs: 3600 * 1000, maxRequests: 3 });
   if (!hourly.allowed) {
     return aiError("発行の上限に達しました。しばらく待ってから再試行してください。", 429, "rate_limited");
@@ -37,7 +27,6 @@ export async function POST(request: NextRequest) {
   }
 
   const db = await getDb();
-  // 仮ユーザー名を自動生成する（Museが後から変更する）。
   let username = "";
   for (let i = 0; i < 20; i++) {
     const candidate = `muse_${randomBytes(4).toString("hex")}`;

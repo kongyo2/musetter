@@ -1,7 +1,3 @@
-/**
- * 送金・チップ機能
- */
-
 import { getDb, saveDb } from '../../db';
 import { COIN_REWARDS, ECONOMY_CONFIG, TRANSACTION_TYPES } from '../../db/schema-economy';
 import { getOrCreateWallet } from './core';
@@ -32,12 +28,6 @@ export type CoinTransferResult = {
   net_amount?: number;
 };
 
-/**
- * 送金者からの減算・受取者への加算・取引履歴・送金/チップ行を
- * 1つの SQLite トランザクションにまとめる。
- * 途中で失敗した場合は ROLLBACK し、片側だけ残高が動く経路を塞ぐ。
- * idempotencyKey が指定された場合は、同じキーの再送を1回だけ実行する。
- */
 async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTransferResult> {
   const {
     senderId,
@@ -57,8 +47,6 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
   } = options;
 
   const db = await getDb();
-  // メール確認が済むまで送金・チップはできない（検証前の使い捨てアカウントからの送金防止）
-  // あわせて作成7日未満のアカウントも送金不可（複垢ファーミング封じ）
   const senderVerified = db.exec(
     `SELECT email_verified, created_at <= datetime('now', ?) FROM users WHERE id = ?`,
     [`-${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS} days`, senderId]
@@ -69,15 +57,11 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
   if (senderVerified[0].values[0][1] !== 1) {
     return { success: false, error: `アカウント作成から${ECONOMY_CONFIG.TRANSFER_UNLOCK_DAYS}日間は送金・チップできません` };
   }
-  // 手数料（燃焼）: 受取額から差し引く
   const fee = amount < ECONOMY_CONFIG.TRANSFER_FEE_EXEMPT_BELOW ? 0 : Math.floor((amount * ECONOMY_CONFIG.TRANSFER_FEE_PERCENT) / 100);
   const netAmount = amount - fee;
-  // getOrCreateWallet は内部で saveDb を呼ぶため、トランザクション開始前に済ませる。
   await getOrCreateWallet(senderId);
   await getOrCreateWallet(receiverId);
 
-  // 同じキーが既に記録されている場合の結果を返す。
-  // 同一内容なら成功の再送、内容が違えば conflict として扱う。
   const findIdempotentResult = (): CoinTransferResult | null => {
     if (!idempotencyKey) return null;
     const existing = db.exec(
@@ -127,7 +111,6 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
       );
     }
 
-    // 送金不可残高（自己発行分）は送れない
     const debited = db.exec(
       `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance - COALESCE(locked_balance,0) >= ? RETURNING balance`,
       [amount, amount, senderId, amount]
@@ -162,8 +145,6 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
 
     db.exec('COMMIT');
     inTransaction = false;
-    // COMMIT 後は送金が成立している。ここで saveDb が失敗しても「返金された」と
-    // 返すと利用者は二重送金を試みるため、成功として返しつつ永続化失敗だけ記録する。
     try {
       await saveDb();
     } catch (saveError) {
@@ -179,8 +160,6 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
       }
     }
 
-    // 別経路が同じキーを先に挿入した場合（UNIQUE 制約）は、既存行を読んで
-    // 同一内容なら成功の再送として返す。
     const errorText = error instanceof Error ? error.message : String(error);
     if (idempotencyKey && errorText.includes('UNIQUE constraint failed: coin_transfer_idempotency')) {
       const racedResult = findIdempotentResult();
@@ -192,7 +171,6 @@ async function executeCoinTransfer(options: CoinTransferOptions): Promise<CoinTr
   }
 }
 
-// 送金
 export async function transferCoins(
   senderId: number,
   receiverId: number,
@@ -225,7 +203,6 @@ export async function transferCoins(
   });
 }
 
-// チップ（投げ銭）
 export async function sendTip(
   senderId: number,
   receiverId: number,

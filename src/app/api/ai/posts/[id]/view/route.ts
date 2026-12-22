@@ -4,7 +4,6 @@ import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { parseId, requirePost, notFound, one } from "@/lib/aiOps";
 import { canInteractWithPost } from "@/lib/privacy";
 
-// 投稿の閲覧を記録する（自分の投稿は数えない）
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

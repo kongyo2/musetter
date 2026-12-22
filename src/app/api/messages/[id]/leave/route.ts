@@ -5,7 +5,6 @@ import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { parseStrictId } from "@/lib/queryParams";
 import { deleteUploadIfUnused } from "@/lib/uploadCleanup";
 
-// グループ会話から退出する。最後の1人が退出したら会話とメッセージを削除する。
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -53,7 +52,6 @@ export async function POST(
       [conversationId, userId]
     );
 
-    // 退出者のリアクションは残存させない（非参加者になったユーザーの反応を残りメンバーに見せない）
     db.run(
       "DELETE FROM message_reactions WHERE user_id = ? AND message_id IN (SELECT id FROM messages WHERE conversation_id = ?)",
       [userId, conversationId]
@@ -66,7 +64,6 @@ export async function POST(
     const remainingCount = remaining.length > 0 ? Number(remaining[0].values[0][0]) : 0;
     const conversationDeleted = remainingCount === 0;
     if (!conversationDeleted) {
-      // メンバー構成の変化は会話の更新として一覧の並び順へ反映する
       db.run("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [conversationId]);
     }
     let convImageUrls: string[] = [];
@@ -86,7 +83,6 @@ export async function POST(
 
     await saveDb();
 
-    // 参照が無くなった添付画像の実ファイルを掃除する
     for (const url of convImageUrls) {
       await deleteUploadIfUnused(db, url);
     }

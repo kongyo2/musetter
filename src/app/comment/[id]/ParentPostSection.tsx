@@ -13,7 +13,7 @@ import {
   Upload,
   Pencil,
 } from "lucide-react";
-// Heart = いいね👍, ThumbsDown = ﾀﾀﾅｲ👎
+
 import { formatDistanceToNow } from "date-fns";
 import { ja } from "date-fns/locale";
 import { ShareMenu } from "@/components/feed/ShareMenu";
@@ -103,7 +103,6 @@ export function ParentPostSection({
             {parentPost.content}
           </p>
           <div className="mt-3 flex items-center -ml-2">
-            {/* 返信 */}
             <button
               type="button"
               onClick={(e) => {
@@ -119,7 +118,6 @@ export function ParentPostSection({
               <span className="text-[13px]">{formatCount(parentPost.comments_count)}</span>
             </button>
 
-            {/* リツイート */}
             <div className="relative flex-1" ref={retweetMenuRef} onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
@@ -159,7 +157,6 @@ export function ParentPostSection({
               )}
             </div>
 
-            {/* いいね👍 */}
             <button
               type="button"
               onClick={(e) => {
@@ -178,7 +175,6 @@ export function ParentPostSection({
               <span className="text-[13px]">{formatCount(parentPost.likes_count)}</span>
             </button>
 
-            {/* ﾀﾀﾅｲ👎 */}
             <button
               type="button"
               onClick={(e) => {
@@ -197,7 +193,6 @@ export function ParentPostSection({
               <span className="text-[13px]">{formatCount(parentPost.dislikes_count)}</span>
             </button>
 
-            {/* 表示数 */}
             <button
               type="button"
               onClick={(e) => e.stopPropagation()}
@@ -210,7 +205,6 @@ export function ParentPostSection({
               <span className="text-[13px]">{formatCount(parentPost.views_count)}</span>
             </button>
 
-            {/* ブックマーク・共有 */}
             <div className="flex items-center ml-auto" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"

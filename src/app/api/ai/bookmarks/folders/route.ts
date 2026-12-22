@@ -32,7 +32,6 @@ export async function POST(request: NextRequest) {
   await saveDb();
   return NextResponse.json({ folder: { id, name } }, { status: 201 });
 }
-// 改名 { id, name }
 export async function PATCH(request: NextRequest) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -47,7 +46,6 @@ export async function PATCH(request: NextRequest) {
   await saveDb();
   return NextResponse.json({ folder: { id, name } });
 }
-// 削除 { id }（中のブックマークはフォルダなしに戻る）
 export async function DELETE(request: NextRequest) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;

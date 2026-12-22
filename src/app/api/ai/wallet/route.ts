@@ -7,7 +7,6 @@ import { one } from "@/lib/aiOps";
 import { createNotification } from "@/lib/models/notification";
 import { canInteractWithPost } from "@/lib/privacy";
 
-// ウォレット残高・取引履歴・ランキング・ベット一覧・デイリーボーナス状態
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -27,13 +26,6 @@ export async function GET(request: NextRequest) {
     transferable_balance: wallet.balance - (wallet.locked_balance ?? 0),
   });
 }
-// { action: "daily_bonus" }
-// { action: "transfer", to, amount, message?, idempotency_key? }
-// { action: "tip", to, amount, post_id?, message?, idempotency_key? }
-// { action: "bet", post_id, amount, target_likes, multiplier }
-// transfer/tip は Idempotency-Key ヘッダー（または body の idempotency_key）で
-// 二重送金を防止できる。同じキー＋同じ内容の再送は duplicate:true で成功を返し、
-// 同じキー＋違う内容は 409 を返す。
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "wallet", 30);
   if (!isAiAuth(auth)) return auth;
@@ -53,7 +45,6 @@ export async function POST(request: NextRequest) {
     const amount = typeof body.amount === "number" && Number.isInteger(body.amount) ? body.amount : NaN;
     if (!Number.isFinite(amount) || amount <= 0) return aiError("amount は正の整数で指定してください", 400);
     const message = typeof body.message === "string" ? body.message.slice(0, 200) : undefined;
-    // tip の post_id 指定時は投稿の実在と宛先=投稿者を確認する（UI版は投稿者宛に固定）
     let tipPostId: number | null = null;
     if (action === "tip" && body.post_id !== undefined && body.post_id !== null) {
       if (typeof body.post_id !== "number" || !Number.isInteger(body.post_id) || body.post_id <= 0) {
@@ -78,7 +69,6 @@ export async function POST(request: NextRequest) {
       ? await transferCoins(auth.userId, targetId, amount, message, idempotencyKey)
       : await sendTip(auth.userId, targetId, tipPostId, amount, message, idempotencyKey);
     if (!result.success) return aiError(result.error || "送金に失敗しました", result.conflict ? 409 : 400);
-    // チップ/送金通知（冪等な再送では二重通知しない）
     if (!result.duplicate) {
       if (action === "tip") {
         await createNotification(targetId, auth.userId, "tip", tipPostId ?? undefined, undefined, { data: { amount: result.net_amount ?? amount, fee: result.fee ?? 0 } });

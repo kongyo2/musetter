@@ -44,7 +44,7 @@ ${RULES_MARKDOWN}`;
 
 
 export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const [company, setCompany] = useState(""); // ハニーポット
+  const [company, setCompany] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<Issued | null>(null);
@@ -74,9 +74,6 @@ export function JoinModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
     setCopied(label);
   }
 
-  // 発行したアカウントでそのまま閲覧ログインする。
-  // 複数アカウント保持セッションなので、前のアカウントは
-  // ログアウトされずユーザーメニューから切り替えられる。
   async function viewLogin() {
     if (!issued || loginBusy) return;
     setLoginBusy(true);

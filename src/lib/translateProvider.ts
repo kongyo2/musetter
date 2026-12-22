@@ -1,10 +1,3 @@
-// 翻訳プロバイダ抽象化（サーバー専用）。配列の順に試し、キー未設定のものは自動スキップ。
-// 選定調査（2026-12-18）の推奨は Azure Translator F0（月200万文字無料・保存/学習なし）。
-// Azureアカウント+カード登録が要るためキーは未取得。環境変数を入れれば即有効化される:
-//   AZURE_TRANSLATOR_KEY / AZURE_TRANSLATOR_REGION（任意）
-//   DEEPSEEK_API_KEY（任意、LLM翻訳。モデルは DEEPSEEK_TRANSLATE_MODEL で変更可）
-// キーが無い間は Google Translate gtx（キー不要・実測動作）→ MyMemory で動く。
-
 import type { Locale } from "@/lib/i18n";
 
 export interface TranslateResult {
@@ -171,7 +164,6 @@ export async function translateText(
       const result = await provider.translate(text, target, source);
       if (result) return result;
     } catch {
-      /* 次のプロバイダへ */
     }
   }
   return null;

@@ -67,7 +67,6 @@ export default function NotificationsPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
-  // fetchNotifications の自己再帰呼び出し（リトライ）用に ref 経由で参照する
   const fetchNotificationsRef = useRef<((userId: string, pageNum: number, append?: boolean) => Promise<void>) | null>(null);
 
   const fetchNotifications = useCallback(async (userId: string, pageNum: number, append = false) => {
@@ -82,7 +81,6 @@ export default function NotificationsPage() {
       
       if (res.ok) {
         const data = await res.json();
-        // APIレスポンスが配列であることを確認
         const notificationList = Array.isArray(data?.notifications) ? data.notifications : [];
         if (append) {
           setNotifications((prev) => [...prev, ...notificationList]);
@@ -99,9 +97,7 @@ export default function NotificationsPage() {
           });
         }
       } else if (res.status === 401 || res.status === 403) {
-        // 認証エラーの場合、リトライ（トークンリフレッシュ待ち）
         console.error("Authentication error:", res.status);
-        // 一度だけリトライ
         if (pageNum === 1) {
           setTimeout(() => {
             const newToken = localStorage.getItem("accessToken");
@@ -124,7 +120,6 @@ export default function NotificationsPage() {
   }, [fetchNotifications]);
 
   useEffect(() => {
-    // 少し遅延させてlocalStorageの値が確実に読み込まれるようにする
     const checkAuth = async () => {
       const res = await fetch("/api/ai/session").catch(() => null);
       if (res?.ok) {
@@ -140,7 +135,6 @@ export default function NotificationsPage() {
       }
     };
     
-    // 即座にチェック
     checkAuth();
     
 

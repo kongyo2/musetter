@@ -1,12 +1,8 @@
-/**
- * ウォレット型定義
- */
-
 export interface Wallet {
   id: number;
   user_id: number;
   balance: number;
-  locked_balance?: number; // 送金・チップ・ベット不可（自己発行分）。ショップ・広告では使用可
+  locked_balance?: number;
   total_earned: number;
   total_spent: number;
   created_at: string;

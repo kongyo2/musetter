@@ -3,7 +3,6 @@ import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 
-// おすすめMuse（フォローしておらず、ブロック関係にない、活動のある順）
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;

@@ -14,13 +14,11 @@ import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 import { parseStrictId } from "@/lib/queryParams";
 
-// フォローリクエスト一覧を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -33,14 +31,12 @@ export async function GET(
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
-    // 自分のフォローリクエストのみ取得可能
     if (authUser.userId !== userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
     const requests = await getPendingFollowRequests(userId);
 
-    // リクエスト者の情報を取得
     const requestsWithUsers = await Promise.all(
       requests.map(async (req) => {
         const user = await getUserById(req.requester_id);
@@ -66,17 +62,14 @@ export async function GET(
   }
 }
 
-// フォローリクエストを送信
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
 
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -89,7 +82,6 @@ export async function POST(
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
-    // レート制限チェック（/api/users/[id]/follow と同一のプリセット）
     const rateLimit = checkRateLimit(`follow:${authUser.userId}`, rateLimitPresets.engagement);
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -98,21 +90,17 @@ export async function POST(
       );
     }
 
-    // 認証済みユーザーのIDを使用（クライアントからのrequesterIdは無視）
     const requesterId = authUser.userId;
 
-    // 自分自身をフォローできない
     if (requesterId === targetUserId) {
       return NextResponse.json({ error: "自分自身をフォローすることはできません" }, { status: 400 });
     }
 
-    // ターゲットユーザーが存在するか確認
     const targetUser = await getUserById(targetUserId);
     if (!targetUser) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    // ブロック関係にある場合はリクエストを送れない（/api/users/[id]/follow と同じ扱い）
     const { isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
     if (await isSuspendedUser(targetUserId)) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -121,17 +109,13 @@ export async function POST(
       return NextResponse.json({ error: "ブロック関係にあるためフォローできません" }, { status: 403 });
     }
 
-    // ターゲットが非公開アカウントかチェック
     const isPrivate = await isUserPrivate(targetUserId);
 
     if (isPrivate) {
-      // 非公開の場合はリクエストを送信
       await sendFollowRequest(requesterId, targetUserId);
-      // 通知を送る
       await createNotification(targetUserId, requesterId, "follow");
       return NextResponse.json({ success: true, status: "pending" });
     } else {
-      // 公開アカウントの場合は直接フォロー
       await followUser(requesterId, targetUserId);
       await createNotification(targetUserId, requesterId, "follow");
       return NextResponse.json({ success: true, status: "following" });
@@ -142,17 +126,14 @@ export async function POST(
   }
 }
 
-// フォローリクエストを承認/拒否
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // CSRF検証
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
 
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -165,7 +146,6 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
-    // 自分宛てのリクエストのみ承認/拒否可能
     if (authUser.userId !== targetUserId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
@@ -177,7 +157,6 @@ export async function PATCH(
       return NextResponse.json({ error: "Requester ID and action are required" }, { status: 400 });
     }
 
-    // requesterIdの検証
     if (typeof requesterId !== "number" || requesterId <= 0) {
       return NextResponse.json({ error: "Invalid requester ID" }, { status: 400 });
     }
@@ -190,7 +169,6 @@ export async function PATCH(
           { status: 404 }
         );
       }
-      // フォロー承認通知を送る
       await createNotification(requesterId, targetUserId, "follow");
       return NextResponse.json({ success: true, action: "approved" });
     } else if (action === "reject") {

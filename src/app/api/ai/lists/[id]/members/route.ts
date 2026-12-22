@@ -27,7 +27,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? AND ${visibleUserListSql("u", auth.userId)} ORDER BY m.created_at ASC, m.user_id ASC LIMIT ? OFFSET ?`, [id, limit, offset]);
   return NextResponse.json({ members, count: total, total_count: total, page_count: members.length, limit, offset });
 }
-// メンバー追加 { user: "@username"|id } または { users: [...] }（usernames は別名）
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 60);
   if (!isAiAuth(auth)) return auth;
@@ -69,7 +68,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ...(added === 0 ? { message: "1件も追加されませんでした。skipped の理由を確認してください" } : {}),
   });
 }
-// メンバー削除 { user }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 60);
   if (!isAiAuth(auth)) return auth;

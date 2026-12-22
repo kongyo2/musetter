@@ -4,7 +4,6 @@ import { requireAi, isAiAuth, readJson, aiError, resolveUserId, clampLimit, clam
 import { sanitizeContent } from "@/lib/sanitize";
 import { rows, one } from "@/lib/aiOps";
 
-// 通報 { post_id?, user?, reason, description? }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "report", 10);
   if (!isAiAuth(auth)) return auth;
@@ -40,7 +39,6 @@ export async function POST(request: NextRequest) {
   await saveDb();
   return NextResponse.json({ report: { id, status: "pending" } }, { status: 201 });
 }
-// 自分の通報一覧
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;

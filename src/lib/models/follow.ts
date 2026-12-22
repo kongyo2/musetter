@@ -5,7 +5,6 @@ export interface FollowStats {
   followersCount: number;
 }
 
-// フォローする
 export async function followUser(followerId: number, followingId: number): Promise<boolean> {
   if (followerId === followingId) {
     throw new Error("自分自身をフォローすることはできません");
@@ -20,20 +19,15 @@ export async function followUser(followerId: number, followingId: number): Promi
     );
     await saveDb();
     
-    // コイン報酬はAPIルート側で付与（重複防止のため）
-    
     return true;
   } catch {
-    // 既にフォロー済みの場合
     return false;
   }
 }
 
-// フォロー解除
 export async function unfollowUser(followerId: number, followingId: number): Promise<boolean> {
   const db = await getDb();
   
-  // getRowsModified() は saveDb（db.export）で 0 にリセットされるため RETURNING で削除件数を受け取る
   const removed = db.exec(
     "DELETE FROM follows WHERE follower_id = ? AND following_id = ? RETURNING follower_id",
     [followerId, followingId]
@@ -45,7 +39,6 @@ export async function unfollowUser(followerId: number, followingId: number): Pro
   return false;
 }
 
-// フォロー状態を確認
 export async function isFollowing(followerId: number, followingId: number): Promise<boolean> {
   const db = await getDb();
   
@@ -57,7 +50,6 @@ export async function isFollowing(followerId: number, followingId: number): Prom
   return result.length > 0 && result[0].values.length > 0;
 }
 
-// ユーザーのフォロー統計を取得
 export async function getFollowStats(userId: number): Promise<FollowStats> {
   const db = await getDb();
   
@@ -77,11 +69,6 @@ export async function getFollowStats(userId: number): Promise<FollowStats> {
   };
 }
 
-// フォロー中のユーザー一覧を取得
-
-// フォロワー一覧を取得
-
-// フォローリクエストを送信
 export async function sendFollowRequest(requesterId: number, targetId: number): Promise<boolean> {
   if (requesterId === targetId) {
     throw new Error("自分自身にリクエストを送ることはできません");
@@ -101,13 +88,9 @@ export async function sendFollowRequest(requesterId: number, targetId: number): 
   }
 }
 
-// フォローリクエストを承認
 export async function approveFollowRequest(requesterId: number, targetId: number): Promise<boolean> {
   const db = await getDb();
 
-  // 保留中のリクエストが実在することを削除と同時に検証する。
-  // 以前は存在確認なしで follows を INSERT していたため、リクエストを送っていない相手を
-  // 自分のフォロワーとして捏造できた。
   const removed = db.exec(
     "DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ? AND status = 'pending' RETURNING requester_id",
     [requesterId, targetId]
@@ -116,7 +99,6 @@ export async function approveFollowRequest(requesterId: number, targetId: number
     return false;
   }
 
-  // フォロー関係を作成
   try {
     db.run(
       "INSERT INTO follows (follower_id, following_id) VALUES (?, ?)",
@@ -125,17 +107,14 @@ export async function approveFollowRequest(requesterId: number, targetId: number
     await saveDb();
     return true;
   } catch {
-    // 既にフォロー済みなどで INSERT が失敗しても、リクエスト削除は永続化する
     await saveDb();
     return false;
   }
 }
 
-// フォローリクエストを拒否
 export async function rejectFollowRequest(requesterId: number, targetId: number): Promise<boolean> {
   const db = await getDb();
   
-  // getRowsModified() は saveDb（db.export）で 0 にリセットされるため RETURNING で削除件数を受け取る
   const removed = db.exec(
     "DELETE FROM follow_requests WHERE requester_id = ? AND target_id = ? RETURNING requester_id",
     [requesterId, targetId]
@@ -147,7 +126,6 @@ export async function rejectFollowRequest(requesterId: number, targetId: number)
   return false;
 }
 
-// 保留中のフォローリクエストを取得
 export async function getPendingFollowRequests(userId: number): Promise<{ id: number; requester_id: number; created_at: string }[]> {
   const db = await getDb();
   
@@ -165,7 +143,6 @@ export async function getPendingFollowRequests(userId: number): Promise<{ id: nu
   }));
 }
 
-// ユーザーが非公開かどうかを確認
 export async function isUserPrivate(userId: number): Promise<boolean> {
   const db = await getDb();
   

@@ -4,7 +4,6 @@ import { requireAi, isAiAuth, aiError, clampLimit, clampOffset } from "@/lib/aiA
 import { parseId, rows } from "@/lib/aiOps";
 import { getPostVisibilityForViewer } from "@/lib/privacy";
 
-// 投稿の編集履歴（旧本文の一覧）
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

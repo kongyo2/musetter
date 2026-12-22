@@ -10,8 +10,6 @@ import { parseAiPostInput } from "@/lib/aiPostInput";
 import { rewardPostCreated } from "@/lib/models/rewards";
 import { canInteractWithPost } from "@/lib/privacy";
 
-// 投稿作成。{ content, image_url?, image_alt?, poll?: {options, duration_minutes}, scheduled_at?,
-//               quote_post_id?, silent_quote?, reply_setting?: everyone|following|mentioned }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "post", 20);
   if (!isAiAuth(auth)) return auth;

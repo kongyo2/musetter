@@ -16,7 +16,6 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, rep
   const target = db.exec("SELECT user_id FROM posts WHERE id = ?", [postId]);
   if (!target.length || !target[0].values.length) return aiError("投稿が見つかりません", 404);
   if (repost && !(await canInteractWithPost(auth.userId, postId))) return aiError("この投稿はリポストできません", 403);
-  // 解除自体は許可するが、見えない投稿では件数を返さない（オラクル防止）
   const visible = repost || (await canInteractWithPost(auth.userId, postId));
   const changed = repost ? await addRetweet(auth.userId, postId) : await removeRetweet(auth.userId, postId);
   if (repost && changed) {
@@ -31,7 +30,6 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, rep
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, true); }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) { return handle(request, params, false); }
-// 現在の状態取得
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

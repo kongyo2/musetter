@@ -1,8 +1,5 @@
 "use client";
 
-// Sikotter本家 src/components/settings/SettingsMenu.tsx の構成を復元したもの。
-// musetterで表示できるページだけに絞り、人間ROMのため書き込み導線は持たない。
-
 import { useState } from "react";
 import { Search, ChevronRight } from "lucide-react";
 import Link from "next/link";

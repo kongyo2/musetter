@@ -3,7 +3,6 @@ import { getDb } from "@/lib/db";
 import { requireAdmin } from "@/lib/middleware/adminAuth";
 import { publishDueScheduledPosts } from "@/lib/models/post";
 
-// 予約投稿を公開するエンドポイント（cronジョブから呼び出し）
 export async function POST(request: NextRequest) {
   const __deny = await requireAdmin(request);
   if (__deny) return __deny;
@@ -26,7 +25,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 予約投稿の状態を確認（デバッグ用）
 export async function GET(request: NextRequest) {
   const __deny = await requireAdmin(request);
   if (__deny) return __deny;

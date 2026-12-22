@@ -6,9 +6,7 @@ import { parseDbDate } from "@/lib/utils/date";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 import { invalidateUnreadCache } from "@/lib/models/notification";
 
-// 通知一覧取得
 export async function GET(request: NextRequest) {
-  // JWTトークンから認証済みユーザーを取得
   const authUser = await verifyAccessToken(request);
   
   const { searchParams } = new URL(request.url);
@@ -18,7 +16,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
   }
 
-  // 認証済みユーザーと一致するか確認
   if (!userId || parseInt(userId) !== authUser.userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
@@ -67,8 +64,6 @@ export async function GET(request: NextRequest) {
       return notification;
     });
 
-    // 通知作成後に投稿が非公開化・削除された場合でも本文を残さない。
-    // 通知一覧は投稿本文を JOIN で返すため、現在の可視性をここで再検査する。
     {
       const { getPostVisibilityForViewer, canViewUserContent } = await import("@/lib/privacy");
       const postVisibility = new Map<number, boolean>();
@@ -97,13 +92,11 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // グループ化が有効な場合、同じ投稿への同じタイプの通知をまとめる
     if (grouped) {
       const groupedNotifications: Record<string, unknown>[] = [];
       const groupMap = new Map<string, Record<string, unknown>>();
 
       for (const notif of notifications) {
-        // フォロー通知はグループ化しない
         if (notif.type === "follow") {
           groupedNotifications.push(notif);
           continue;
@@ -122,7 +115,6 @@ export async function GET(request: NextRequest) {
             }];
             existing.grouped_count = 1;
           }
-          // 同じアクターは追加しない
           const actors = existing.grouped_actors as Array<{ id: unknown; username: unknown; display_name: unknown; avatar_url: unknown }>;
           if (!actors.some((a) => a.id === notif.actor_id)) {
             actors.push({
@@ -133,11 +125,9 @@ export async function GET(request: NextRequest) {
             });
             existing.grouped_count = (existing.grouped_count as number) + 1;
           }
-          // 最新の日時を保持
           if (parseDbDate(notif.created_at as string).getTime() > parseDbDate(existing.created_at as string).getTime()) {
             existing.created_at = notif.created_at;
           }
-          // 未読があれば未読に
           if (notif.is_read === 0) {
             existing.is_read = 0;
           }
@@ -157,15 +147,12 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// 通知を既読にする
 export async function PATCH(request: NextRequest) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
 
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -176,12 +163,10 @@ export async function PATCH(request: NextRequest) {
     const db = await getDb();
 
     if (notificationId) {
-      // notificationIdの検証
       if (typeof notificationId !== "number" || notificationId <= 0) {
         return NextResponse.json({ error: "Invalid notification ID" }, { status: 400 });
       }
       
-      // 特定の通知を既読に（自分の通知のみ更新可能 - WHERE句でuser_idを検証）
       const result = db.exec(
         "SELECT id FROM notifications WHERE id = ? AND user_id = ?",
         [notificationId, authUser.userId]
@@ -193,11 +178,9 @@ export async function PATCH(request: NextRequest) {
       
       db.run("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?", [notificationId, authUser.userId]);
     } else {
-      // 全ての通知を既読に（自分の通知のみ）
       db.run("UPDATE notifications SET is_read = 1 WHERE user_id = ?", [authUser.userId]);
     }
 
-    // 既読化したので未読数キャッシュを破棄する（15秒TTLのバッジ残り防止）
     invalidateUnreadCache(authUser.userId);
 
     await saveDb();

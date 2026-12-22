@@ -15,8 +15,6 @@ const LIST_SELECT = `l.id, l.user_id, l.name, l.description, l.is_private, l.cov
   (SELECT COUNT(*) FROM list_followers f WHERE f.list_id = l.id) AS followers_count,
   (SELECT COUNT(*) FROM list_followers f WHERE f.list_id = l.id) AS follower_count`;
 
-// リスト一覧。?mine=1 で自分のリスト、?type=discover で公開リストをフォロワー数降順（自分除外、UI discover 相当）、
- // 既定は公開リスト＋自分のリスト
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -54,7 +52,6 @@ export async function GET(request: NextRequest) {
         [auth.userId, auth.userId, auth.userId, auth.userId, auth.userId, auth.userId, limit, offset]);
   return NextResponse.json({ lists });
 }
-// リスト作成 { name, description?, is_private?, cover_image_url?, member_usernames? }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;
@@ -82,7 +79,7 @@ export async function POST(request: NextRequest) {
     for (const raw of body.member_usernames) {
       if (typeof raw !== "string") continue;
       const u = rows(db, "SELECT id FROM users WHERE lower(username) = lower(?)", [raw.replace(/^@/, "")])[0];
-      if (u) { try { db.run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", [listId, Number(u.id)]); } catch { /* dup */ } }
+      if (u) { try { db.run("INSERT INTO list_members (list_id, user_id) VALUES (?, ?)", [listId, Number(u.id)]); } catch {} }
     }
   }
   await saveDb();

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/middleware/auth";
 
-// 自分をブロックしているユーザー一覧を取得
 export async function GET(request: NextRequest) {
   try {
     const authUser = await verifyAccessToken(request);

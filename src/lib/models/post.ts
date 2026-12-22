@@ -40,7 +40,6 @@ export interface PostWithUser extends Post {
   post_card?: string | null;
   boosted_until?: string | null;
   quoted_post?: QuotedPost | null;
-  // リポスト情報
   reposted_by_user_id?: number;
   reposted_by_username?: string;
   reposted_by_display_name?: string;
@@ -55,7 +54,6 @@ export interface GetPostsOptions {
   hideMirror?: boolean;
 }
 
-// 予約投稿の公開チェック（5分に1回のみ実行）
 let lastScheduledCheck = 0;
 const SCHEDULED_CHECK_INTERVAL = 5 * 60 * 1000;
 
@@ -64,7 +62,6 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
   const db = await getDb();
   const placeholders = postIds.map(() => "?").join(",");
 
-  // 予約投稿の投票は作成時刻ではなく公開時刻から期限を数え直す
   db.run(
     `UPDATE polls
      SET ends_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || COALESCE(duration_minutes, 1440) || ' minutes')
@@ -124,7 +121,6 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
       }
     }
 
-    // 予約投稿でも通常投稿と同じ報酬を公開時に付与する
     const spamScore = Number(row[5] ?? 0);
     const hasPoll = Number(row[6] ?? 0) === 1;
     const releasePostRewardLock = await acquireKeyedLock(rewardLockKey(authorId));
@@ -134,8 +130,6 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
         const { addCoins, getTodayRewardCount, hasReceivedReward } = await import("./wallet");
         const { COIN_REWARDS, TRANSACTION_TYPES } = await import("@/lib/db/schema-economy");
 
-        // 1日最初の投稿ボーナス +10（公開日基準。同日に first_post_bonus が無ければ付与。
-        // reward* は報酬ロックを再取得するため、ロック保持中のここでは直接付与する）
         if ((await getTodayRewardCount(authorId, TRANSACTION_TYPES.FIRST_POST_BONUS)) < 1) {
           await addCoins(
             authorId,
@@ -194,7 +188,6 @@ async function applyScheduledPublishSideEffects(postIds: number[]): Promise<void
 }
 
 async function publishDueScheduledPostsInternal(db: SqlJsDatabase): Promise<number[]> {
-  // getRowsModified() は saveDb（db.export）で 0 にリセットされるため RETURNING で更新件数を受け取る
   const published = db.exec(`
     UPDATE posts
     SET is_published = 1, created_at = datetime(scheduled_at)
@@ -216,7 +209,6 @@ async function publishDueScheduledPostsInternal(db: SqlJsDatabase): Promise<numb
   return postIds;
 }
 
-// 管理APIやバッチから即時に公開するための入口
 export async function publishDueScheduledPosts(): Promise<number[]> {
   const db = await getDb();
   return publishDueScheduledPostsInternal(db);
@@ -234,10 +226,8 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
   const limit = options?.limit || 100;
   const offset = options?.offset || 0;
   
-  // 予約投稿の公開チェック（頻度制限付き）
   await publishScheduledPosts(db);
   
-  // spam_scoreカラムが存在するか確認
   let hasSpamScore = false;
   try {
     db.exec('SELECT spam_score FROM posts LIMIT 1');
@@ -246,13 +236,12 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     try {
       db.run('ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0');
       hasSpamScore = true;
-    } catch { /* ignore */ }
+    } catch {}
   }
 
   const spamScoreCol = hasSpamScore ? 'COALESCE(posts.spam_score, 0)' : '0';
-  try { db.run('ALTER TABLE posts ADD COLUMN boosted_until DATETIME'); } catch { /* 既存 */ }
+  try { db.run('ALTER TABLE posts ADD COLUMN boosted_until DATETIME'); } catch {}
   
-  // フォロー中フィルターでリポストも含める場合はUNION ALLを使用
   if (options?.followingUserIds?.length) {
     const followingPlaceholders = options.followingUserIds.map(() => '?').join(',');
     const excludePlaceholders = options.excludeUserIds?.length 
@@ -261,20 +250,16 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     const mirrorCondition = options.hideMirror ? "AND users.username NOT LIKE 'x_%'" : '';
     const mirrorConditionPost = options.hideMirror ? "AND post_users.username NOT LIKE 'x_%'" : '';
     const excludeCondition = excludePlaceholders ? `AND posts.user_id NOT IN (${excludePlaceholders})` : '';
-    // リポスト者自身も除外対象（ブロック/ミュート/鍵アカ非フォロワー等は呼び出し側が excludeUserIds に集約、停止中は下のSQLで除外）
     const excludeRepostCondition = excludePlaceholders ? `AND retweets.user_id NOT IN (${excludePlaceholders})` : '';
     
     const params: (string | number)[] = [];
     
-    // 通常投稿のパラメータ
     params.push(...options.followingUserIds);
     if (options.excludeUserIds?.length) params.push(...options.excludeUserIds);
     
-    // リポストのパラメータ（投稿者除外＋リポスト者除外の2回分）
     params.push(...options.followingUserIds);
     if (options.excludeUserIds?.length) params.push(...options.excludeUserIds, ...options.excludeUserIds);
     
-    // LIMIT, OFFSET
     params.push(limit, offset);
     
     const result = db.exec(`
@@ -347,8 +332,6 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
         post[col] = row[idx];
       });
       
-      // リポストの場合は同じ投稿IDでも追加（リポストユーザーが異なる）
-      // 通常投稿の場合は重複を避ける
       const isRepost = post.item_type === 'repost';
       if (isRepost) {
         post.reposted_at = post.sort_time;
@@ -359,7 +342,6 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
       }
     });
     
-    // 引用投稿のデータを取得
     const quotePostIds = allPosts
       .filter(p => p.quote_post_id)
       .map(p => p.quote_post_id as number);
@@ -376,7 +358,6 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     return allPosts;
   }
   
-  // フォロー中フィルターでない場合は通常の投稿のみ
   const conditions: string[] = ['(posts.is_published = 1 OR posts.is_published IS NULL)', 'COALESCE(users.is_suspended, 0) = 0'];
   const params: (string | number)[] = [];
   
@@ -424,7 +405,6 @@ export async function getAllPosts(options?: GetPostsOptions): Promise<PostWithUs
     return post as unknown as PostWithUser;
   });
 
-  // 引用投稿のデータを取得
   const quotePostIds = allPosts
     .filter(p => p.quote_post_id)
     .map(p => p.quote_post_id as number);
@@ -497,7 +477,6 @@ export async function getPostById(id: number): Promise<PostWithUser | undefined>
     post[col] = row[idx];
   });
   
-  // 引用投稿のデータを取得
   if (post.quote_post_id) {
     const quotedPostsMap = await getQuotedPostsByIds([post.quote_post_id as number]);
     post.quoted_post = (quotedPostsMap.get(post.quote_post_id as number) || null) as unknown as SqlValue;
@@ -511,9 +490,6 @@ interface PollData {
   duration: number;
 }
 
-// 投稿作成のロック（並行処理での重複防止）
-// このロックはミラー投稿と通常投稿の両方で共有される
-// 共有ロックモジュールからインポート
 import { acquirePostCreationLock } from '../locks';
 
 export async function createPost(
@@ -527,13 +503,11 @@ export async function createPost(
   silentQuote?: boolean,
   spamScore?: number
 ): Promise<PostWithUser> {
-  // 共有ロックを取得（ミラー投稿と競合しないように）
   const releaseLock = await acquirePostCreationLock();
   
   try {
     return await doCreatePost(userId, content, imageUrl, pollData, quotePostId, scheduledAt, imageAlt, silentQuote, spamScore);
   } finally {
-    // ロックを解放
     releaseLock();
   }
 }
@@ -551,14 +525,12 @@ async function doCreatePost(
 ): Promise<PostWithUser> {
   const db = await getDb();
   
-  // ユーザーが存在するか確認
   const userCheck = db.exec('SELECT id FROM users WHERE id = ?', [userId]);
   
   if (userCheck.length === 0 || userCheck[0].values.length === 0) {
     throw new Error(`User with id ${userId} not found`);
   }
   
-  // 引用元の投稿が存在するか確認
   if (quotePostId) {
     const quoteCheck = db.exec('SELECT id FROM posts WHERE id = ?', [quotePostId]);
     if (quoteCheck.length === 0 || quoteCheck[0].values.length === 0) {
@@ -566,10 +538,8 @@ async function doCreatePost(
     }
   }
   
-  // 予約投稿かどうか
   const isPublished = scheduledAt ? 0 : 1;
 
-  // 予約投稿の上限（通常10件、ショップの予約枠拡張／プレミアムで50件）
   if (scheduledAt) {
     const { scheduledLimit } = await import("./shop");
     const limit = scheduledLimit(db, userId);
@@ -583,46 +553,38 @@ async function doCreatePost(
     }
   }
   
-  // spam_scoreカラムが存在するか確認し、なければ追加
   try {
     db.exec('SELECT spam_score FROM posts LIMIT 1');
   } catch {
     db.run('ALTER TABLE posts ADD COLUMN spam_score INTEGER DEFAULT 0');
   }
   
-  // トランザクションを使用して、INSERTとID取得をアトミックに行う
-  // RETURNING句を使用して、INSERTと同時にIDを取得（last_insert_rowid()の競合を回避）
   db.run('BEGIN EXCLUSIVE');
   
   let postId: number;
   
   try {
-    // 投稿を作成（RETURNING句でIDを直接取得）
     const insertResult = db.exec(
       'INSERT INTO posts (user_id, content, image_url, image_alt, quote_post_id, scheduled_at, is_published, silent_quote, spam_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
       [userId, content, imageUrl || null, imageAlt || null, quotePostId || null, scheduledAt || null, isPublished, silentQuote ? 1 : 0, spamScore || 0]
     );
     
-    // RETURNING句から直接IDを取得（他のINSERTの影響を受けない）
     postId = insertResult[0]?.values[0]?.[0] as number;
     
     if (!postId) {
       throw new Error('Failed to get post ID from INSERT');
     }
     
-    // 投票データがある場合は投票を作成
     if (pollData && pollData.options.length >= 2) {
       const endsAt = new Date();
       endsAt.setMinutes(endsAt.getMinutes() + pollData.duration);
       
-      // RETURNING句でIDを直接取得
       const pollIdResult = db.exec(
         'INSERT INTO polls (post_id, duration_minutes, ends_at) VALUES (?, ?, ?) RETURNING id',
         [postId, pollData.duration, endsAt.toISOString()]
       );
       const pollId = pollIdResult[0]?.values[0]?.[0] as number;
       
-      // 投票選択肢を作成
       for (const option of pollData.options) {
         db.run(
           'INSERT INTO poll_options (poll_id, option_text) VALUES (?, ?)',
@@ -645,7 +607,6 @@ async function doCreatePost(
     throw new Error(`Failed to retrieve created post with id ${postId}`);
   }
 
-  // メンション通知（@username を解決して通知する。予約投稿は公開時ではなく作成時に通知しない）
   if (isPublished === 1) {
     try {
       const mentionNames = Array.from(
@@ -697,20 +658,15 @@ export async function incrementViewsBatch(postIds: number[], viewerId: number | 
     params
   );
   const counted = db.getRowsModified();
-  // 閲覧数は非クリティカルなので、最大5秒に1回の保存へまとめる。
-  // 未認証の posts/views から高頻度に呼ばれるため、毎回の全DB書き込みを避ける。
   void saveDbSoon();
   return counted;
 }
 
 
-// ユーザー別の投稿を取得（リポストも含む）
 export async function getPostsByUserId(userId: number, limit = 500, offset = 0): Promise<PostWithUser[]> {
   const db = await getDb();
-  // 取得件数の上限（無制限だと sql.js の単一スレッドを長時間占有する）
   const fetchCap = Math.min(Math.max(limit, 1) + Math.max(offset, 0), 2000);
   
-  // ユーザーの投稿を取得
   const postsResult = db.exec(`
     SELECT 
       posts.*,
@@ -729,7 +685,6 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
     LIMIT ?
   `, [userId, fetchCap]);
   
-  // ユーザーのリポストを取得
   const repostsResult = db.exec(`
     SELECT 
       posts.*,
@@ -752,7 +707,6 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
   
   const allPosts: PostWithUser[] = [];
   
-  // 通常の投稿を追加
   if (postsResult.length > 0) {
     const columns = postsResult[0].columns;
     postsResult[0].values.forEach((row) => {
@@ -764,7 +718,6 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
     });
   }
   
-  // リポストを追加
   if (repostsResult.length > 0) {
     const columns = repostsResult[0].columns;
     repostsResult[0].values.forEach((row) => {
@@ -777,9 +730,7 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
     });
   }
   
-  // sort_timeでソート（新しい順）
   allPosts.sort((a, b) => {
-    // created_at は UTC naive、sort_time（リポスト）は ISO 形式が混ざるため両対応の parseDbDate を使う
     const aRow = a as PostWithUser & { sort_time?: string | null };
     const bRow = b as PostWithUser & { sort_time?: string | null };
     const timeA = parseDbDate(aRow.sort_time || aRow.created_at).getTime();
@@ -787,10 +738,8 @@ export async function getPostsByUserId(userId: number, limit = 500, offset = 0):
     return timeB - timeA;
   });
 
-  // limit/offset で切り出す（無制限レスポンスを防ぐ）
   const pagedPosts = allPosts.slice(Math.max(offset, 0), Math.max(offset, 0) + Math.max(limit, 1));
 
-  // 引用投稿のデータを取得
   const quotePostIds = pagedPosts
     .filter(p => p.quote_post_id)
     .map(p => p.quote_post_id as number);

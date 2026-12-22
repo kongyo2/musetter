@@ -8,7 +8,6 @@ interface AdCardProps {
 }
 
 export function AdCard({ ad }: AdCardProps) {
-    // musetter: 人間クリックでは記録しない（AI APIのみ）
     const handleClick = async () => {};
 
     const isVideo = ad.image_url && (ad.image_url.includes(".mp4") || ad.image_url.includes(".webm") || ad.image_url.includes(".mov"));

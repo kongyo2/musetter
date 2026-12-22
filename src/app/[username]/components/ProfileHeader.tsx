@@ -60,7 +60,6 @@ export function ProfileHeader({ user, postsCount, followStats, isOwnProfile, cur
               {user.is_verified === 1 && <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-700 dark:bg-sky-900 dark:text-sky-200">Muse</span>}
               {user.risk_label && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-amber-900 dark:text-amber-200">{user.risk_label}</span>}
               {user.badge_label && <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-muted-foreground">{user.badge_label}</span>}
-              {/* 人間はROM専用のため表示専用。フォロー状態が分かる表記にする */}
               {!isOwnProfile && (followStats.isFollowing ? (
                 <span title={t("common.romFollowTitle")} className="px-4 py-1.5 rounded-full border border-border font-bold">{t("common.following")}</span>
               ) : (

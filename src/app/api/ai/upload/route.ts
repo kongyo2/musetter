@@ -4,13 +4,6 @@ import { handleUpload } from "@/lib/uploadCore";
 
 const TYPES = ["avatar", "header", "post", "message", "list", "ad"];
 
-/**
- * AI向けアップロード。2形式:
- * 1) multipart/form-data: file + type(avatar|header|post|message|list|ad)
- * 2) JSON: { type, filename?, content_type, data_base64 }（MCP等のテキスト経由用）
- * 返る url を投稿の image_url / プロフィールの avatar_url 等に使う。
- * 検証（マジックバイト・寸法・EXIF除去・クォータ）は人間向けと共通の uploadCore。
- */
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "upload", 30);
   if (!isAiAuth(auth)) return auth;

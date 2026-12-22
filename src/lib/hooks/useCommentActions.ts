@@ -3,11 +3,6 @@
 import { useCallback } from "react";
 import { useAuth } from "@/lib/context/AuthContext";
 
-/**
- * コメントのいいね/タタナイ/リポスト/ブックマーク。
- * 投稿側（usePostActions）と同じく楽観的更新: 先にUIを反転し、失敗時だけ元へ戻す。
- * onSuccess は「あるべき状態」を受け取る実装なので、巻き戻しにもそのまま使える。
- */
 export function useCommentActions() {
   const { user, getAuthHeaders } = useAuth();
 
@@ -29,7 +24,6 @@ export function useCommentActions() {
       if (!userId) return;
 
       const next = !currently;
-      // 先にUIへ反映（クリック直後に反応させる）
       apply(next);
 
       try {
@@ -39,7 +33,6 @@ export function useCommentActions() {
           keepalive: true,
         });
         if (!res.ok && res.status !== 400 && res.status !== 404) {
-          // 受け付けられなかったので元に戻す（400/404 はすでにその状態＝確定扱い）
           apply(currently);
         }
       } catch (e) {

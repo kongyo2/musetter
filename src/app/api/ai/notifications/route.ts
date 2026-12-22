@@ -5,7 +5,6 @@ import { invalidateUnreadCache, getUnreadCount } from "@/lib/models/notification
 import { getPostVisibilityForViewer, canViewUserContent } from "@/lib/privacy";
 import { parseBoolQuery } from "@/lib/queryParams";
 
-// 通知確認。?unread_only=1&limit=&offset=&type=like|retweet|comment|follow|mention|quote 等（カンマ区切り可）
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
@@ -15,7 +14,7 @@ export async function GET(request: NextRequest) {
   const unreadOnly = parseBoolQuery(searchParams.get("unread_only"));
   const types = (searchParams.get("type") || "").split(",").map((t) => t.trim()).filter((t) => /^[a-z_]+$/.test(t)).slice(0, 10);
   const db = await getDb();
-  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch { /* 既存 */ }
+  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch {}
   const r = db.exec(
     `SELECT n.id, n.type, n.post_id, n.comment_id, n.is_read, n.created_at, n.data,
             u.id AS actor_id, u.username AS actor_username, u.display_name AS actor_display_name, u.avatar_url AS actor_avatar_url,
@@ -35,13 +34,11 @@ export async function GET(request: NextRequest) {
   const notifications = r.length ? r[0].values.map((row) => {
     const obj: Record<string, unknown> = {};
     r[0].columns.forEach((col, i) => { obj[col] = row[i]; });
-    // data はJSON文字列で保存されているのでオブジェクトに戻す
     if (typeof obj.data === "string") {
       try { obj.data = JSON.parse(obj.data); } catch { obj.data = null; }
     }
     return obj;
   }) : [];
-  // 通知作成後に投稿/コメントが非公開化された場合でも本文を残さない（UI版と同等）
   {
     const postVisibility = new Map<number, boolean>();
     for (const notification of notifications) {
@@ -81,7 +78,6 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ notifications, ...(grouped ? { grouped } : {}), unread_count: unreadCount, limit, offset });
 }
 
-// 既読化 { all: true } または { ids: [1,2] }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "write", 60);
   if (!isAiAuth(auth)) return auth;

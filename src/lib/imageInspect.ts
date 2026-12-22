@@ -1,9 +1,3 @@
-/**
- * 画像の寸法検査とメタデータ除去。
- * 画像デコーダ（sharp 等）を積まずに、ヘッダ解析だけで寸法を求め、
- * EXIF/GPS・XMP・テキストチャンクをバイト列レベルで取り除く。
- */
-
 export const MAX_IMAGE_PIXELS = 30_000_000;
 export const MAX_IMAGE_SIDE = 10000;
 
@@ -103,10 +97,9 @@ export function inspectImage(buf: Buffer): ImageInfo | null {
   return null;
 }
 
-/** Exif APP1 の中の GPS IFD をゼロ埋めし、IFD0 の GPS ポインタを無効化する。 */
 function sanitizeExifSegment(seg: Buffer): Buffer {
   const out = Buffer.from(seg);
-  const p = 4; // FF E1 lenHi lenLo の後ろがペイロード
+  const p = 4;
   if (out.length < p + 6 + 8) return out;
   if (out.toString("ascii", p, p + 4) !== "Exif") return out;
   const tiff = p + 6;
@@ -187,7 +180,6 @@ function stripJpeg(buf: Buffer): Buffer {
       if (isExif) out.push(sanitizeExifSegment(buf.subarray(i, end)));
       else if (!isXmp) out.push(buf.subarray(i, end));
     } else if (m === 0xed || m === 0xfe) {
-      // APP13 (IPTC/Photoshop IRB) と COM は位置情報や作成者情報を含み得るため落とす
     } else {
       out.push(buf.subarray(i, end));
     }

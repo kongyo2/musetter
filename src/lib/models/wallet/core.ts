@@ -1,13 +1,8 @@
-/**
- * ウォレット基本操作
- */
-
 import { getDb, saveDb } from '../../db';
 import { COIN_REWARDS, ECONOMY_CONFIG, TRANSACTION_TYPES } from '../../db/schema-economy';
 import { Wallet, Transaction } from './types';
 import { toDbFormat } from '../../utils/date';
 
-// ウォレット取得または作成
 export async function getOrCreateWallet(userId: number): Promise<Wallet> {
   const db = await getDb();
   
@@ -20,7 +15,6 @@ export async function getOrCreateWallet(userId: number): Promise<Wallet> {
     return wallet as unknown as Wallet;
   }
 
-  // 登録ボーナスは送金不可残高として付与する（複垢ファーミング封じ）
   db.run(
     `INSERT OR IGNORE INTO wallets (user_id, balance, locked_balance, total_earned) VALUES (?, ?, ?, ?)`,
     [userId, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS, COIN_REWARDS.SIGNUP_BONUS]
@@ -43,7 +37,6 @@ export async function getOrCreateWallet(userId: number): Promise<Wallet> {
   return wallet as unknown as Wallet;
 }
 
-// 取引記録追加
 async function addTransaction(
   userId: number,
   type: string,
@@ -62,7 +55,6 @@ async function addTransaction(
 }
 
 
-// コイン追加
 export async function addCoins(
   userId: number,
   amount: number,
@@ -75,9 +67,6 @@ export async function addCoins(
   const db = await getDb();
   const walletBefore = await getOrCreateWallet(userId);
 
-  // インフレ対策（第2弾）: 人気層の発行だけを締める日次合計上限。
-  // エンゲージメント受領は合計30/日（第3弾）、自己発行は合計40/日まで。
-  // 軽・標準層は通常この水準に達しないため影響しない。上限超過分は発行しない。
   const engagementTypes = [
     TRANSACTION_TYPES.LIKE_REWARD,
     TRANSACTION_TYPES.RETWEET_REWARD,
@@ -116,7 +105,6 @@ export async function addCoins(
     amount = Math.min(amount, remaining);
   }
 
-  // 残高は絶対値ではなく差分で更新する（並行リクエストでの更新消失を防ぐ）
   db.run(
     `UPDATE wallets SET balance = balance + ?, locked_balance = COALESCE(locked_balance,0) + ?, total_earned = total_earned + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
     [amount, opts?.locked ? amount : 0, amount, userId]
@@ -141,7 +129,6 @@ export async function addCoins(
   return walletObj as unknown as Wallet;
 }
 
-// コイン消費
 export async function spendCoins(
   userId: number,
   amount: number,
@@ -155,10 +142,6 @@ export async function spendCoins(
   const before = await getOrCreateWallet(userId);
   const lockedBefore = Number(before.locked_balance ?? 0);
 
-  // 残高チェックと減算を1つの条件付き UPDATE で原子的に行う。
-  // getRowsModified() は saveDb（db.export）で 0 にリセットされるため、RETURNING で成否を受け取る。
-  // 通常消費（ショップ・広告）は送金不可残高から先に使う。unlockedOnly（ベット・ギフト・
-  // ガチャ・ハンドル購入）は送金可残高だけを使い、自己発行分の換金を封じる。
   const deducted = opts?.unlockedOnly
     ? db.exec(
         `UPDATE wallets SET balance = balance - ?, total_spent = total_spent + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND balance - COALESCE(locked_balance,0) >= ? RETURNING user_id`,
@@ -198,7 +181,6 @@ export async function spendCoins(
   return { success: true, wallet: walletObj as unknown as Wallet, lockedSpent };
 }
 
-// 消費失敗時の返金（残高を戻し、total_spent も減算する）
 export async function refundSpentCoins(
   userId: number,
   amount: number,
@@ -210,7 +192,6 @@ export async function refundSpentCoins(
 ): Promise<Wallet> {
   const db = await getDb();
   await getOrCreateWallet(userId);
-  // 消費時に送金不可残高から使った分は、返金でも送金不可に戻す（失敗経由の換金封じ）
   const lockedAmount = Math.max(0, Math.min(amount, opts?.lockedAmount ?? 0));
 
   db.run(
@@ -237,7 +218,6 @@ export async function refundSpentCoins(
   return walletObj as unknown as Wallet;
 }
 
-// 付与済みコインの取り消し（返金・ロールバック用。残高と total_earned を同時に戻す）
 export async function reverseEarnedCoins(
   userId: number,
   amount: number,
@@ -273,7 +253,6 @@ export async function reverseEarnedCoins(
   return walletObj as unknown as Wallet;
 }
 
-// 取引履歴取得
 export async function getTransactions(userId: number, limit = 50, offset = 0): Promise<Transaction[]> {
   const db = await getDb();
   const result = db.exec(
@@ -295,7 +274,6 @@ export async function getTransactions(userId: number, limit = 50, offset = 0): P
   });
 }
 
-// ランキング取得
 export async function getWalletRanking(limit = 10, offset = 0): Promise<Array<Wallet & { username: string; display_name: string; avatar_url: string }>> {
   const db = await getDb();
   const result = db.exec(
@@ -316,19 +294,13 @@ export async function getWalletRanking(limit = 10, offset = 0): Promise<Array<Wa
   });
 }
 
-// 今日の特定タイプの報酬回数を取得（日次制限用）
 export async function getTodayRewardCount(userId: number, type: string, relatedUserId?: number): Promise<number> {
   const db = await getDb();
-  // JST（UTC+9）で今日の開始時刻と終了時刻を計算
   const now = new Date();
   const jstOffset = 9 * 60 * 60 * 1000;
   const jstNow = new Date(now.getTime() + jstOffset);
   const todayStr = jstNow.toISOString().split('T')[0];
   
-  // JSTの今日の開始〜終了を「UTC naive（YYYY-MM-DD HH:MM:SS）」で渡す。
-  // transactions.created_at は CURRENT_TIMESTAMP の UTC naive なので、
-  // ここで toISOString()（...T...Z）を渡すと文字列比較が ' ' < 'T' になり
-  // 日次上限の窓が最大9時間ずれる。
   const todayStartUTC = toDbFormat(new Date(todayStr + 'T00:00:00+09:00'));
   const todayEndUTC = toDbFormat(new Date(todayStr + 'T23:59:59+09:00'));
   
@@ -346,7 +318,6 @@ export async function getTodayRewardCount(userId: number, type: string, relatedU
   return result[0].values[0][0] as number;
 }
 
-// 特定の報酬を既に受け取ったかチェック（フォロー報酬の重複防止など）
 export async function hasReceivedReward(
   userId: number,
   type: string,

@@ -8,15 +8,11 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const username = searchParams.get('username');
     
-    // usernameパラメータは必須
     if (!username) {
       return NextResponse.json({ error: 'Username parameter is required' }, { status: 400 });
     }
     
-    // ユーザー名で検索（大文字小文字を区別しない）
     const db = await getDb();
-    // birth_date は非公開情報のため、本人が自分のプロフィールを取得したときだけ返す。
-    // （編集モーダルが毎回空欄に戻る不具合の修正）
     const viewerId = await getViewerId(request);
     const result = db.exec(
       `SELECT id, username, display_name, avatar_url, header_url, bio, location, website, is_verified, is_private, created_at,
@@ -40,7 +36,6 @@ export async function GET(request: NextRequest) {
     const user: Record<string, unknown> = {};
     columns.forEach((col, idx) => { user[col] = row[idx]; });
 
-    // 本人以外: ブロック関係は403、停止中は404（ID版プロフィールと同等。鍵アカの基本情報は公開維持）
     if (viewerId !== Number(user.id)) {
       if (viewerId !== null && (await isBlockedBetween(viewerId, Number(user.id)))) {
         return NextResponse.json({ error: 'このアカウントは表示できません' }, { status: 403 });
@@ -50,7 +45,6 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 受け取ったギフト（ショップ）の集計
     try {
       const gifts = db.exec(
         "SELECT item_id, COUNT(*) FROM shop_gifts WHERE receiver_id = ? GROUP BY item_id",

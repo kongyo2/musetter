@@ -4,14 +4,12 @@ import { verifyAccessToken, requireCSRF } from "@/lib/middleware/auth";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 
 function validateId(id: string): number | null {
-  // parseInt("1.5") は 1 に切り捨てられるため、数字のみを厳格に受け付ける
   if (!/^[0-9]+$/.test(id)) return null;
   const num = Number.parseInt(id, 10);
   if (!Number.isSafeInteger(num) || num <= 0) return null;
   return num;
 }
 
-// ブックマークをフォルダへ移動（folderId=null でフォルダから外す）
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

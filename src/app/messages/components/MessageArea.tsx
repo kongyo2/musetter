@@ -38,15 +38,12 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
   const [copiedConversationLink, setCopiedConversationLink] = useState(false);
   const [sending, setSending] = useState(false);
-  // アップロード済み画像のURL。送信失敗時に同じ画像を再アップロードしないため保持する。
   const uploadedImageUrlRef = useRef<string | null>(null);
-  // state の反映を待たずに画像アップロード中の連打を止める同期ガード
   const sendingRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
 
-  // 会話を開いたとき・新着時に最新メッセージが見える位置までスクロールする
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ block: "end" });
     composerRef.current?.scrollIntoView({ block: "nearest" });
@@ -75,7 +72,6 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
   const handleSend = async () => {
     if (sendingRef.current) return;
     if (!newMessage.trim() && !messageImage) return;
-    // 画像アップロード中も含めて二重送信を防ぐ（setSending の反映を待たない）
     sendingRef.current = true;
     setSending(true);
     try {
@@ -93,7 +89,6 @@ export function MessageArea({ conversation, messages, currentUserId, onBack, onS
         const uploadData = await uploadRes.json();
         if (!uploadData.url) { alert(t("messages.uploadFailed")); return; }
         imageUrl = uploadData.url;
-        // 送信に失敗しても、再試行時に同じ画像を再アップロードしない
         uploadedImageUrlRef.current = imageUrl;
       }
       const sent = onSend ? await onSend(newMessage.trim(), imageUrl) : false;

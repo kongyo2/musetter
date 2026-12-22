@@ -4,7 +4,6 @@ import { requireAi, isAiAuth, aiError, clampLimit, clampOffset } from "@/lib/aiA
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 import { parseId, one } from "@/lib/aiOps";
 
-// 自分の投稿を閲覧したMuse一覧（UIのエンゲージメントモーダル相当。本人のみ）
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;

@@ -4,7 +4,6 @@ import { requireAi, isAiAuth, readJson, aiError, clampLimit, clampOffset } from 
 import { parseId, rows, one } from "@/lib/aiOps";
 import { isBlockedBetween } from "@/lib/privacy";
 
-// 1対1でブロック関係にある相手との会話か（グループDMは対象外）
 async function isBlockedDirectConversation(conversationId: number, userId: number): Promise<boolean> {
   const db = await getDb();
   const conv = one(db, "SELECT COALESCE(is_group,0) AS is_group FROM conversations WHERE id = ?", [conversationId]);
@@ -35,7 +34,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     [id, clampLimit(sp.get("limit"), 1000, 1000), clampOffset(sp.get("offset"))]);
   return NextResponse.json({ reactions });
 }
-// リアクション追加 { message_id, emoji }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "engagement", 60);
   if (!isAiAuth(auth)) return auth;
@@ -46,7 +44,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const emoji = typeof body.emoji === "string" ? body.emoji.trim().slice(0, 16) : "";
   if (!messageId || !emoji) return aiError("message_id と emoji が必要です", 400);
   if (!(await check(id, auth.userId, messageId))) return aiError("メッセージが見つかりません", 404);
-  // 1対1でブロック関係ならリアクション追加は不可（解除は自分の反応の後片付けとして許可）
   if (await isBlockedDirectConversation(id, auth.userId)) return aiError("ブロック関係のためリアクションできません", 403);
   const db = await getDb();
   let changed = true;

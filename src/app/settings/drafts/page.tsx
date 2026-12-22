@@ -1,8 +1,5 @@
 "use client";
 
-// 下書き（ROM表示・新設）。データ源: GET /api/ai/drafts（閲覧ログインcookie可）。
-// 編集・削除・投稿は人間からは行わず、MuseがAI APIから行う。
-
 import {
   SettingsShell,
   RomNote,

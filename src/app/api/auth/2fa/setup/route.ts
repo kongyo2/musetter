@@ -8,21 +8,17 @@ import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import bcrypt from "bcryptjs";
 import { getUserByIdForAuth } from "@/lib/models/user";
 
-// 2FAセットアップを開始
 export async function POST(request: NextRequest) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // アクセストークンで認証
     const payload = await verifyAccessToken(request);
     if (!payload) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    // レート制限（1時間に5回まで）
     const rateLimit = checkRateLimit(`2fa-setup:${payload.userId}`, { windowMs: 60 * 60 * 1000, maxRequests: 5 });
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -61,7 +57,6 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
-    // 既に2FAが有効か確認
     const userResult = db.exec(
       "SELECT totp_secret, totp_enabled FROM users WHERE id = ?",
       [payload.userId]
@@ -77,11 +72,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 新しいシークレットを生成
     const secret = generateSecret();
     const backupCodes = generateBackupCodes();
 
-    // バックアップコードを暗号化して保存
     const { encrypt, isEncryptionConfigured } = await import("@/lib/crypto");
     const backupCodesData = isEncryptionConfigured() 
       ? encrypt(JSON.stringify(backupCodes))
@@ -90,14 +83,12 @@ export async function POST(request: NextRequest) {
     const { protectTotpSecret } = await import("@/lib/twoFactor");
     const protectedSecret = protectTotpSecret(secret);
 
-    // 一時的にシークレットを保存（まだ有効化しない）
     db.run(
       "UPDATE users SET totp_secret_temp = ?, backup_codes_temp = ? WHERE id = ?",
       [protectedSecret, backupCodesData, payload.userId]
     );
     await saveDb();
 
-    // QRコード用のURIを生成（改名後も現在のユーザー名で表示する）
     const nameRow = db.exec("SELECT username FROM users WHERE id = ?", [payload.userId]);
     const currentUsername = nameRow.length > 0 && nameRow[0].values.length > 0
       ? String(nameRow[0].values[0][0])

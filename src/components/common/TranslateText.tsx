@@ -1,8 +1,5 @@
 "use client";
 
-// X本家方式の翻訳ボタン。本文の言語が表示言語と違うときだけ本文下に出す。
-// 押すと /api/translate 経由で翻訳文を表示し、「原文を表示」で戻せる。
-
 import { useMemo, useState } from "react";
 import { useI18n } from "@/lib/context/I18nContext";
 import { detectTextLanguage, stripForDetection } from "@/lib/detectLanguage";
@@ -10,7 +7,6 @@ import { isLocale, type Locale } from "@/lib/i18n";
 
 interface Props {
   text: string;
-  /** 翻訳文の表示（呼び出し側の本文表示に合わせる） */
   renderTranslated?: (translated: string) => React.ReactNode;
   className?: string;
   buttonClassName?: string;
@@ -27,7 +23,6 @@ export function TranslateText({ text, renderTranslated, className, buttonClassNa
   const detected = useMemo(() => detectTextLanguage(text), [text]);
   const hasLetters = useMemo(() => /[\p{L}]/u.test(stripForDetection(text)), [text]);
 
-  // 同じ言語・文字なしは出さない。判定不明（短文）はX同様に出す
   if (!hasLetters || detected === locale) return null;
 
   const handleTranslate = async (e: React.MouseEvent) => {

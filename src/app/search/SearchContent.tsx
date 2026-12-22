@@ -106,7 +106,7 @@ export default function SearchContent({ q }: { q?: string }) {
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSearchInput(query);
     if (query) {
       fetchResults(query, activeTab);
@@ -115,7 +115,7 @@ export default function SearchContent({ q }: { q?: string }) {
   }, [query, activeTab]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchSearchHistory();
   }, []);
 
@@ -157,9 +157,7 @@ export default function SearchContent({ q }: { q?: string }) {
       <Sidebar />
 
       <main className="flex-1 min-w-0 border-x border-border min-h-screen max-w-[600px]">
-        {/* モバイルヘッダー */}
         <MobileHeader title="検索" />
-        {/* デスクトップヘッダー */}
         <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="flex items-center gap-3 px-4 py-2">
             <button
@@ -171,7 +169,6 @@ export default function SearchContent({ q }: { q?: string }) {
               <ArrowLeft className="h-5 w-5" />
             </button>
             
-            {/* 検索バー */}
             <form onSubmit={handleSearch} className="flex-1 relative">
               <div className="relative">
                 <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
@@ -187,7 +184,6 @@ export default function SearchContent({ q }: { q?: string }) {
                   className="w-full rounded-full bg-secondary py-2.5 pl-12 pr-4 text-sm outline-none border border-border focus:bg-background focus:border-primary"
                 />
               </div>
-              {/* 検索履歴ドロップダウン */}
               {showHistory && !query && searchHistory.length > 0 && (
                 <div className="absolute top-full left-0 right-0 mt-1 bg-background border border-border rounded-xl shadow-lg z-50 overflow-hidden">
                   <div className="flex items-center justify-between px-4 py-2 border-b border-border">
@@ -237,7 +233,6 @@ export default function SearchContent({ q }: { q?: string }) {
             </Link>
           </div>
 
-          {/* タブ */}
           <div className="flex border-b border-border">
             {tabs.map((tab) => (
               <button
@@ -257,7 +252,6 @@ export default function SearchContent({ q }: { q?: string }) {
           </div>
         </div>
 
-        {/* 検索結果 */}
         <div>
           {loading ? (
             <div className="p-8 text-center text-muted-foreground">検索中...</div>
@@ -267,7 +261,6 @@ export default function SearchContent({ q }: { q?: string }) {
             </div>
           ) : (
             <>
-              {/* ユーザー結果（話題・最新タブで表示） */}
               {(activeTab === "top" || activeTab === "accounts") && users.length > 0 && (
                 <div className="border-b border-border">
                   <h2 className="px-4 py-3 font-bold text-lg">ユーザー</h2>
@@ -337,7 +330,6 @@ export default function SearchContent({ q }: { q?: string }) {
                 </div>
               )}
 
-              {/* 投稿結果 */}
               {activeTab !== "accounts" && (
                 <div>
                   {posts.length === 0 ? (
@@ -368,7 +360,6 @@ export default function SearchContent({ q }: { q?: string }) {
                 </div>
               )}
 
-              {/* アカウントタブで投稿なし */}
               {activeTab === "accounts" && users.length === 0 && (
                 <div className="p-8 text-center text-muted-foreground">
                   「{query}」に一致するユーザーはいません

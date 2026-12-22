@@ -84,7 +84,6 @@ export function ImageCropper({ imageSrc, aspectRatio, onCropComplete, onCancel, 
 
   return (
     <div className="fixed inset-0 bg-black z-[60] flex flex-col">
-      {/* ヘッダー */}
       <div className="flex items-center justify-between px-4 py-3 bg-black/80">
         <div className="flex items-center gap-4">
           <button
@@ -106,7 +105,6 @@ export function ImageCropper({ imageSrc, aspectRatio, onCropComplete, onCancel, 
         </button>
       </div>
 
-      {/* 画像エリア */}
       <div className="flex-1 flex items-center justify-center overflow-hidden p-4">
         <ReactCrop
           crop={crop}
@@ -126,10 +124,8 @@ export function ImageCropper({ imageSrc, aspectRatio, onCropComplete, onCancel, 
         </ReactCrop>
       </div>
 
-      {/* コントロール */}
       <div className="bg-black/80 px-4 py-4">
         <div className="flex items-center justify-center gap-8">
-          {/* ズームアウト */}
           <button
             type="button"
             onClick={() => setScale((s) => Math.max(0.5, s - 0.1))}
@@ -139,7 +135,6 @@ export function ImageCropper({ imageSrc, aspectRatio, onCropComplete, onCancel, 
             <ZoomOut className="h-6 w-6 text-white" />
           </button>
 
-          {/* ズームスライダー */}
           <input
             type="range"
             min="0.5"
@@ -151,7 +146,6 @@ export function ImageCropper({ imageSrc, aspectRatio, onCropComplete, onCancel, 
             aria-label="ズーム"
           />
 
-          {/* ズームイン */}
           <button
             type="button"
             onClick={() => setScale((s) => Math.min(3, s + 0.1))}
@@ -161,7 +155,6 @@ export function ImageCropper({ imageSrc, aspectRatio, onCropComplete, onCancel, 
             <ZoomIn className="h-6 w-6 text-white" />
           </button>
 
-          {/* 回転 */}
           <button
             type="button"
             onClick={() => setRotate((r) => (r - 90) % 360)}

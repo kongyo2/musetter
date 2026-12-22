@@ -3,7 +3,6 @@ import { getDb } from "@/lib/db";
 import { requireAi, isAiAuth, aiError } from "@/lib/aiAuth";
 import { parseId, requirePost, notFound, one } from "@/lib/aiOps";
 
-// 自分の投稿のアナリティクス
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;

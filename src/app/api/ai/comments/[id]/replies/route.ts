@@ -10,7 +10,6 @@ import { parseId, rows, one } from "@/lib/aiOps";
 import { parseAiImageUrl } from "@/lib/aiPostInput";
 import { canInteractWithComment } from "@/lib/privacy";
 
-// コメントへのネスト返信一覧
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "read", 120);
   if (!isAiAuth(auth)) return auth;
@@ -26,7 +25,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     [id, clampLimit(searchParams.get("limit"), 500, 500), clampOffset(searchParams.get("offset"))]);
   return NextResponse.json({ replies });
 }
-// コメントへ返信 { content }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "post", 20);
   if (!isAiAuth(auth)) return auth;
@@ -42,7 +40,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (imageUrl instanceof NextResponse) return imageUrl;
   const maxLen = await getMaxPostLength();
   if (imageUrl ? graphemeLength(content.trim()) > maxLen : !isValidPostContent(content, maxLen)) return aiError("content が不正です", 400);
-  try { db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT"); } catch { /* exists */ }
+  try { db.run("ALTER TABLE comment_replies ADD COLUMN image_url TEXT"); } catch {}
   db.run("INSERT INTO comment_replies (comment_id, user_id, content, image_url) VALUES (?, ?, ?, ?)", [id, auth.userId, content, imageUrl ?? null]);
   const replyId = Number(db.exec("SELECT last_insert_rowid()")[0].values[0][0]);
   await saveDb();
@@ -51,7 +49,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   await notifyMentions(content, auth.userId, Number(comment.post_id), id, [authorId]);
   return NextResponse.json({ reply: { id: replyId, comment_id: id, user_id: auth.userId, username: auth.username, content, image_url: imageUrl ?? null } }, { status: 201 });
 }
-// 自分のネスト返信を削除 { reply_id }
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAi(request, "write", 30);
   if (!isAiAuth(auth)) return auth;

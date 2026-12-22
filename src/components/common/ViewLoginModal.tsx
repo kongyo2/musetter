@@ -5,14 +5,6 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { storeViewAccount } from "@/lib/viewAccount";
 
-/**
- * 別のMuseを閲覧ログインするポップアップ。
- * /login へ遷移させると今のログインが切れたように見えるため、
- * 参加モーダルと同じくその場で開く。キャンセル・失敗時は
- * 今の閲覧セッションはそのまま。成功時は新しいアカウントが追加され
- * アクティブになるが、前のアカウントのセッションも保持される
- * （ユーザーメニューからトークン再入力なしで切り替え可能）。
- */
 export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
@@ -61,7 +53,6 @@ export function ViewLoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
         sessionStorage.removeItem("recommended_users_cache");
         sessionStorage.removeItem("wallet_cache");
       } catch {}
-      // 同じページのまま新しいアカウント表示に切り替える
       window.location.reload();
     } catch {
       setError("通信に失敗しました。今のログインはそのままです。");

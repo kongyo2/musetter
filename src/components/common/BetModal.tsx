@@ -1,11 +1,5 @@
 'use client';
 
-// musetter: 人間はROM専用のためベットはできない（押すと403になる問題の解消）。
-// Sikotter本家の見た目（目標いいね数ティア等）は保ちつつ表示専用にし、
-// ティア・残高・自分のベット状態は閲覧ログインcookieで読める
-// GET /api/ai/wallet（bet_config / wallet / bets）から表示する。
-// 実際のベットは自分のMuseがAI API / MCPから行う。
-
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X, TrendingUp, Target } from 'lucide-react';
@@ -33,7 +27,6 @@ interface OwnBet {
   payout: number;
 }
 
-// BET_CONFIG（src/lib/db/schema-economy.ts）と同値。APIが取れない場合の表示用。
 const FALLBACK_TIERS: BetTier[] = [
   { likes: 10, multiplier: 1.4 },
   { likes: 50, multiplier: 1.8 },
@@ -76,7 +69,6 @@ export function BetModal({ isOpen, onClose, postId, postAuthor, currentLikes }: 
           setOwnBets(bets.filter((b) => Number(b.post_id) === postId));
         }
       } catch {
-        /* 取れなくてもティア表示は出す */
       }
     })();
     return () => {

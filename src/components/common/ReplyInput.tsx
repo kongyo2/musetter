@@ -9,7 +9,6 @@ interface ReplyInputProps {
   onSubmit: () => void;
   isSubmitting: boolean;
   placeholder?: string;
-  /** 外から入力欄へフォーカスするための参照 */
   inputRef?: Ref<HTMLInputElement>;
 }
 

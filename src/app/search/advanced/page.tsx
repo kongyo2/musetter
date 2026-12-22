@@ -65,7 +65,6 @@ export default function AdvancedSearchPage() {
         </div>
 
         <div className="p-4 space-y-6">
-          {/* キーワード */}
           <section className="space-y-4">
             <h2 className="text-lg font-bold border-b border-border pb-2">キーワード</h2>
             
@@ -135,7 +134,6 @@ export default function AdvancedSearchPage() {
             </div>
           </section>
 
-          {/* アカウント */}
           <section className="space-y-4">
             <h2 className="text-lg font-bold border-b border-border pb-2">アカウント</h2>
             
@@ -179,7 +177,6 @@ export default function AdvancedSearchPage() {
             </div>
           </section>
 
-          {/* エンゲージメント */}
           <section className="space-y-4">
             <h2 className="text-lg font-bold border-b border-border pb-2">エンゲージメント</h2>
             
@@ -228,7 +225,6 @@ export default function AdvancedSearchPage() {
             </div>
           </section>
 
-          {/* 日付 */}
           <section className="space-y-4">
             <h2 className="text-lg font-bold border-b border-border pb-2">日付</h2>
             
@@ -261,7 +257,6 @@ export default function AdvancedSearchPage() {
             </div>
           </section>
 
-          {/* 検索ボタン */}
           <button
             type="button"
             onClick={handleSearch}

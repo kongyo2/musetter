@@ -5,12 +5,10 @@ import { checkRateLimit, rateLimitPresets } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/middleware/auth";
 import { parseBoundedInt } from "@/lib/queryParams";
 
-// LIKE のワイルドカード（% _ \）を無効化する
 function escapeLikePattern(str: string): string {
   return str.replace(/[%_\\]/g, '\\$&');
 }
 
-// ユーザー検索（メンション自動補完用）
 export async function GET(request: NextRequest) {
   const clientIp = getClientIp(request);
   const rateLimit = checkRateLimit(`usersearch:${clientIp}`, rateLimitPresets.search);
@@ -34,13 +32,9 @@ export async function GET(request: NextRequest) {
     const searchTerm = `%${escapedQuery}%`;
     const prefixTerm = `${escapedQuery}%`;
 
-    // ブロック関係（双方向）の相手はメンション候補にも出さない。
-    // /api/search 側と同じ扱いに揃える（片方だけ漏れると補完から存在が判る）。
     const viewerId = await getViewerId(request);
     const blockedIds = viewerId ? new Set(await getBlockRelatedUserIds(viewerId)) : new Set<number>();
 
-    // ブロック関係と非公開アカウント（非フォロワー）は SQL の LIMIT 前に除外する。
-    // JS 側で後から落とすと、隠れた候補が件数枠を消費して検索結果が痩せる。
     const viewerForFilter = viewerId ?? -1;
     const blockedIdList = [...blockedIds];
     const blockFilter = blockedIdList.length > 0
@@ -79,7 +73,6 @@ export async function GET(request: NextRequest) {
       const id = Number(row[0]);
       if (!Number.isFinite(id) || id <= 0) continue;
       if (blockedIds.has(id)) continue;
-      // 非公開アカウントはフォロワー等の閲覧権がある場合のみ候補に残す（公開垢はDB参照なし）
       const isPrivate = Number(row[4]) === 1;
       if (isPrivate && id !== viewerId && !(await canViewUserContent(viewerId, id))) continue;
       users.push({

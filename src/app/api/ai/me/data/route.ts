@@ -4,10 +4,6 @@ import { requireAi, isAiAuth, clampLimit, clampOffset } from "@/lib/aiAuth";
 import { PUBLIC_USER_COLUMNS, publicUser } from "@/lib/aiSerialize";
 import { rows, POST_SELECT } from "@/lib/aiOps";
 
-// 自分のデータ一式（投稿・返信・いいね・フォロー・リスト・下書き・ブックマーク等）
-// 全セクション共通の limit（既定・最大1000）/ offset でページングできる。
-// 1000件を超えるセクションは offset を進めて繰り返し取得する（全セクションに
-// 決定的な ORDER BY を付け、ページ間で重複・欠落しないようにしている）。
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "export", 10);
   if (!isAiAuth(auth)) return auth;

@@ -1,9 +1,5 @@
 "use client";
 
-// 表示言語のコンテキスト。X本家と同じく設定画面で切り替える。
-// - ログイン中: アカウント設定（users.language）に保存し、再ログイン・別デバイスでも維持
-// - 未ログイン: localStorage、無ければブラウザ言語、無ければ ja
-
 import {
   createContext,
   useCallback,
@@ -51,12 +47,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {
-      /* ignore */
     }
     document.documentElement.lang = intlLocale(next);
   }, []);
 
-  // 初期化: localStorage → ブラウザ言語
   useEffect(() => {
     let initial: Locale = DEFAULT_LOCALE;
     try {
@@ -65,12 +59,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     } catch {
       initial = detectLocale(navigator.language);
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 既存の外部同期パターン（localStorage/キャッシュ/propsとの同期）のため現状維持
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLocaleState(initial);
     document.documentElement.lang = intlLocale(initial);
   }, []);
 
-  // ログインしたらアカウント保存値を優先する
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
@@ -83,7 +76,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         const data = (await res.json()) as { language?: string | null };
         if (isLocale(data.language)) applyLocale(data.language);
       } catch {
-        /* 取得失敗時は現在の表示言語を維持 */
       }
     })();
     return () => {

@@ -12,10 +12,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // URLをデコード
     const decodedUrl = safeDecodeURIComponent(url);
 
-    // 許可するドメインのリスト
     const allowedDomains = [
       "pbs.twimg.com",
       "abs.twimg.com",
@@ -38,7 +36,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Domain not allowed" }, { status: 403 });
     }
 
-    // リダイレクト先も許可ドメインのみに限定する（内部ホストへの踏み台化を防ぐ）
     const isAllowedUrl = (candidate: string) => {
       try {
         const u = new URL(candidate);
@@ -83,14 +80,12 @@ export async function GET(request: NextRequest) {
     }
 
     if (!response.ok) {
-      // 上流が 404 等を返した場合は画像が無いだけなので 404 を返す（500 にしない）
       return NextResponse.json(
         { error: "Failed to fetch image" },
         { status: response.status === 404 ? 404 : 502 }
       );
     }
 
-    // 画像以外（HTML 等）を同一オリジンから返すと XSS の足場になるため拒否する。
     const contentType = (response.headers.get("content-type") || "").toLowerCase();
     if (!contentType.startsWith("image/") || contentType.includes("svg")) {
       return NextResponse.json({ error: "Unsupported content type" }, { status: 415 });
@@ -101,7 +96,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Image too large" }, { status: 413 });
     }
 
-    // content-length を信用せず、読み取り自体にも上限を掛ける（無制限メモリ消費の防止）。
     const reader = response.body?.getReader();
     if (!reader) {
       return NextResponse.json({ error: "Failed to fetch image" }, { status: 502 });
@@ -130,7 +124,6 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    // 取得失敗は「画像が存在しない」扱い（ブラウザ側の onError で既定アバターへ）
     console.warn("Image proxy error:", error instanceof Error ? error.message : error);
     return NextResponse.json(
       { error: "Failed to proxy image" },

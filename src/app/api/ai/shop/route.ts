@@ -10,7 +10,6 @@ import { checkIdempotency, storeIdempotentResult } from "@/lib/idempotency";
 import { isBlockedBetween } from "@/lib/privacy";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 
-// ショップ商品・自分のサブスクリプション・残高・ハンドル出品・受け取ったギフト
 export async function GET(request: NextRequest) {
   const auth = await requireAi(request, "read", 60);
   if (!isAiAuth(auth)) return auth;
@@ -38,7 +37,7 @@ export async function GET(request: NextRequest) {
       FROM shop_gifts g JOIN users u ON u.id = g.sender_id WHERE g.receiver_id = ? ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`, [auth.userId, giftsReceivedPage.limit, giftsReceivedPage.offset]);
     giftsSent = rows(db, `SELECT g.item_id, g.receiver_id, u.username AS receiver_username, g.price, g.created_at
       FROM shop_gifts g JOIN users u ON u.id = g.receiver_id WHERE g.sender_id = ? ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`, [auth.userId, giftsSentPage.limit, giftsSentPage.offset]);
-  } catch { /* テーブル未作成時は空 */ }
+  } catch {}
   return NextResponse.json({
     items: SHOP_CONFIG,
     gacha_table: GACHA_TABLE,
@@ -61,7 +60,6 @@ export async function GET(request: NextRequest) {
   });
 }
 
-// 購入 { item_id, post_id?（ブースト）, target_username? / target_user_id?（ギフト） }
 export async function POST(request: NextRequest) {
   const auth = await requireAi(request, "wallet", 10);
   if (!isAiAuth(auth)) return auth;
@@ -71,11 +69,9 @@ export async function POST(request: NextRequest) {
   const release = await acquireKeyedLock(`purchase:${auth.userId}`);
   try {
     const db = await getDb();
-    // 冪等キー（Idempotency-Keyヘッダー/body）: 同内容の再送は結果リプレイ、異内容は409
     const idem = await checkIdempotency(request, auth.userId, "shop_purchase", body);
     if (idem.kind === "response") return idem.response;
 
-    // 種別ごとの事前検証（課金前に弾く）
     let boostPostId: number | null = null;
     let giftTarget: { id: number; username: string } | null = null;
     if (item.kind === "boost" || item.kind === "poll_boost") {
@@ -110,18 +106,15 @@ export async function POST(request: NextRequest) {
       : item.kind === "gift" ? SHOP_TRANSACTION_TYPES.GIFT_SENT
       : item.kind === "consumable" ? SHOP_TRANSACTION_TYPES.USERNAME_PASS
       : SHOP_TRANSACTION_TYPES.SUBSCRIPTION_PURCHASE;
-    // ギフト・ガチャは送金可残高のみ（自己発行分の換金・価値移転を封じる）
     const spend = await spendCoins(auth.userId, item.price, txType, `${item.name}購入`, undefined, undefined,
       { unlockedOnly: item.kind === "gift" || item.kind === "gacha" });
     if (!spend.success) return aiError(spend.error || "残高が不足しています", 400);
 
     try {
       if (item.kind === "subscription" || item.kind === "bundle") {
-        // 期間違い商品は subscription_type、バンドルは grants の各サブスクリプションを付与する
         const subTypes = item.kind === "bundle" ? (item.grants ?? []) : [item.subscription_type ?? item.id];
         const granted: { type: string; expires_at: string; extended: boolean }[] = [];
         for (const subType of subTypes) {
-          // 有効中なら期限を延長、切れていれば新規。starts_at更新で「最後に購入した装飾」が優先表示される
           const existing = one(db, "SELECT id, expires_at FROM subscriptions WHERE user_id = ? AND type = ? AND datetime(expires_at) > datetime('now') ORDER BY expires_at DESC, id DESC LIMIT 1", [auth.userId, subType]);
           const expiresAt = existing ? new Date(String(existing.expires_at)) : new Date();
           expiresAt.setDate(expiresAt.getDate() + item.duration_days);
@@ -138,7 +131,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (item.kind === "boost" && boostPostId) {
-        try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch { /* 既存 */ }
+        try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch {}
         const cur = one(db, "SELECT boosted_until FROM posts WHERE id = ?", [boostPostId]);
         const base = cur?.boosted_until && new Date(String(cur.boosted_until)).getTime() > Date.now()
           ? new Date(String(cur.boosted_until)) : new Date();
@@ -149,15 +142,13 @@ export async function POST(request: NextRequest) {
       }
 
       if (item.kind === "poll_boost" && boostPostId) {
-        // 投票期限を duration_days 日延長（終了済みなら今から）＋投稿ブースト同期間
         const poll = one(db, "SELECT ends_at FROM polls WHERE post_id = ?", [boostPostId]);
         const endsBase = poll?.ends_at && new Date(String(poll.ends_at)).getTime() > Date.now()
           ? new Date(String(poll.ends_at)) : new Date();
         endsBase.setHours(endsBase.getHours() + 24 * item.duration_days);
-        try { db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME"); } catch { /* 既存 */ }
-        // 期限延長で再び終了通知の対象に戻す
+        try { db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME"); } catch {}
         db.run("UPDATE polls SET ends_at = ?, notified_at = NULL WHERE post_id = ?", [endsBase.toISOString(), boostPostId]);
-        try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch { /* 既存 */ }
+        try { db.run("ALTER TABLE posts ADD COLUMN boosted_until DATETIME"); } catch {}
         const cur = one(db, "SELECT boosted_until FROM posts WHERE id = ?", [boostPostId]);
         const boostBase = cur?.boosted_until && new Date(String(cur.boosted_until)).getTime() > Date.now()
           ? new Date(String(cur.boosted_until)) : new Date();
@@ -189,7 +180,6 @@ export async function POST(request: NextRequest) {
         return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, gifted_to: giftTarget.username });
       }
 
-      // consumable: ユーザー名変更パス
       db.run("UPDATE users SET username_change_count = 0, username_changed_at = NULL WHERE id = ?", [auth.userId]);
       await saveDb();
       return await storeIdempotentResult(idem, auth.userId, "shop_purchase", 201, { purchased: item.id, effect: "username_change_limit_reset" });

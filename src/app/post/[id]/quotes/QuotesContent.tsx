@@ -87,7 +87,6 @@ export default function QuotesPage({ id }: { id: string }) {
     fetchData();
   }, [id, activeTab, sortBy]);
 
-  // メニュー外クリックで閉じる
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (sortMenuRef.current && !sortMenuRef.current.contains(event.target as Node)) {
@@ -109,7 +108,6 @@ export default function QuotesPage({ id }: { id: string }) {
       <Sidebar />
 
       <main className="flex-1 min-w-0 border-r border-border min-h-screen">
-        {/* ヘッダー */}
         <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-6">
@@ -133,7 +131,6 @@ export default function QuotesPage({ id }: { id: string }) {
                 <Settings2 className="h-5 w-5" />
               </button>
 
-              {/* ソートメニュー */}
               {showSortMenu && (
                 <div 
                   className="absolute right-0 top-full mt-1 rounded-xl shadow-[0_0_15px_rgba(0,0,0,0.2)] border border-border py-2 z-50 whitespace-nowrap min-w-[280px] max-w-[calc(100vw-2rem)] dropdown-menu"
@@ -168,7 +165,6 @@ export default function QuotesPage({ id }: { id: string }) {
             </div>
           </div>
 
-          {/* タブ */}
           <div className="flex border-b border-border">
             <button
               type="button"
@@ -201,7 +197,6 @@ export default function QuotesPage({ id }: { id: string }) {
           </div>
         </div>
 
-        {/* コンテンツ */}
         <div>
           {loading ? (
             <div className="p-8 text-center text-muted-foreground">読み込み中...</div>

@@ -6,7 +6,6 @@ import { getDb } from '@/lib/db';
 import { isBlockedBetween } from '@/lib/privacy';
 import { checkRateLimit } from '@/lib/rateLimit';
 
-// 送金
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -17,7 +16,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    // レート制限（1分あたり10回まで）
     const rateLimit = checkRateLimit(`transfer:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: '送金の回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });
@@ -60,7 +58,6 @@ export async function POST(request: NextRequest) {
     }
     const transferMessage = typeof message === 'string' ? message.trim().slice(0, 200) : undefined;
 
-    // 受取人のユーザーIDを取得
     const db = await getDb();
     const receiverResult = db.exec(
       `SELECT id FROM users WHERE username = ?`,

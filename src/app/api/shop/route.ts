@@ -10,7 +10,6 @@ import { acquireKeyedLock } from '@/lib/locks';
 import { expireStaleBlueBadges } from '@/lib/models/verification';
 import { checkIdempotency, storeIdempotentResult } from '@/lib/idempotency';
 
-// サブスクリプション状態を取得
 export async function GET(request: NextRequest) {
   try {
     const auth = await verifyAccessToken(request);
@@ -20,7 +19,6 @@ export async function GET(request: NextRequest) {
 
     const db = await getDb();
     
-    // アクティブなサブスクリプションを取得
     const result = db.exec(`
       SELECT * FROM subscriptions 
       WHERE user_id = ? AND datetime(expires_at) > datetime('now')
@@ -40,12 +38,9 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // 期限切れの認証バッジは自動的に外す（管理者付与は対象外）。
-    // 判定条件は expireStaleBlueBadges に集約し、常駐タイマーと同一にした。
     if (!subscriptions["blue_badge"]) {
       await expireStaleBlueBadges();
     }
-    // ウォレット残高も取得
     const wallet = await getOrCreateWallet(auth.userId);
 
     return NextResponse.json({
@@ -59,7 +54,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// サブスクリプション購入
 export async function POST(request: NextRequest) {
   try {
     const csrfError = requireCSRF(request);
@@ -70,7 +64,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
     }
 
-    // レート制限（1分あたり10回まで）
     const rateLimit = checkRateLimit(`shop:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: '購入処理の回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });
@@ -79,7 +72,6 @@ export async function POST(request: NextRequest) {
     const body = await readJsonSafe(request);
     const { itemId } = body;
 
-    // アイテムの検証
     const item = Object.values(SHOP_CONFIG).find((i) => i.id === itemId);
     if (!item || (item.kind !== 'subscription' && item.kind !== 'bundle')) {
       return NextResponse.json({ error: '無効なアイテムです' }, { status: 400 });
@@ -87,19 +79,14 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
-    // 同一ユーザーの購入処理を直列化する（同時購入による二重課金・二重付与を防ぐ）
     const releasePurchaseLock = await acquireKeyedLock(`purchase:${auth.userId}`);
     try {
-    // 冪等キー（AI経路と同scope）: 同内容の再送は結果リプレイ、異内容は409。
-    // 人間書き込みは proxy で403だが、経路自体にも配線しておく。
     const idem = await checkIdempotency(request, auth.userId, 'shop_purchase', body,
       (message, status, code) => NextResponse.json({ error: message, ...(code ? { code } : {}) }, { status }));
     if (idem.kind === 'response') return idem.response;
 
-    // 付与するサブスクリプション種別（期間違いは subscription_type、バンドルは grants）
     const subTypes: string[] = item.kind === 'bundle' ? (item.grants ?? []) : [(item.subscription_type ?? itemId) as string];
 
-    // 残高確認と消費
     const wallet = await getOrCreateWallet(auth.userId);
     if (wallet.balance < item.price) {
       return NextResponse.json({ 
@@ -107,8 +94,6 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // コインを消費（残高チェックは上の wallet.balance だけに頼らず、
-    // 条件付き UPDATE の結果も必ず確認する＝同時購入で二重付与されるのを防ぐ）
     const spendResult = await spendCoins(
       auth.userId, 
       item.price, 
@@ -119,7 +104,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: spendResult.error || '残高が不足しています' }, { status: 400 });
     }
 
-    // サブスクリプションを作成（失敗したらコインを返す）。有効中なら期限を延長する
     let expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + item.duration_days);
 
@@ -142,7 +126,6 @@ export async function POST(request: NextRequest) {
             [auth.userId, subType, subExpiresAt.toISOString()]);
         }
         expiresAt = subExpiresAt;
-        // バッジ系／プレミアムの場合、ユーザーテーブルも更新
         if (['blue_badge', 'badge_gold', 'badge_gray', 'badge_purple', 'premium'].includes(subType)) {
           db.run('UPDATE users SET is_verified = 1 WHERE id = ?', [auth.userId]);
         }

@@ -13,8 +13,6 @@ export interface Session {
   last_used_at: string;
 }
 
-// セッションテーブルの初期化（db.tsで呼び出す）
-
 export async function createSession(
   userId: number,
   refreshToken: string,
@@ -24,7 +22,7 @@ export async function createSession(
 ): Promise<number> {
   const db = await getDb();
   const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 7); // 7日後
+  expiresAt.setDate(expiresAt.getDate() + 7);
 
   db.run(
     `INSERT INTO sessions (user_id, refresh_token, device_info, ip_address, user_agent, expires_at)
@@ -54,15 +52,6 @@ export async function getSessionByToken(refreshToken: string): Promise<Session |
   return session as unknown as Session;
 }
 
-/**
- * セッションを維持したままリフレッシュトークンだけを差し替える（トークンローテーション）。
- * セッションIDを変えないので、このセッションに束縛されたアクセストークンは失効しない。
- */
-
-/**
- * 現在の refresh_token が expectedRefreshToken と一致する場合だけ差し替える。
- * 同一トークンでの同時リフレッシュを片方だけ成功させるための CAS。
- */
 export async function rotateSessionIfCurrent(
   sessionId: number,
   expectedRefreshToken: string,
@@ -139,11 +128,6 @@ export async function deleteAllUserSessions(userId: number): Promise<void> {
   await saveDb();
 }
 
-/**
- * 指定セッションだけを残して、そのユーザーの他のセッションをすべて削除する。
- * パスワード変更時に「今使っている端末は維持し、他の端末は強制ログアウト」させるために使う。
- * 削除した件数を返す。
- */
 export async function deleteOtherUserSessions(userId: number, keepSessionId: number): Promise<number> {
   const db = await getDb();
   const before = db.exec("SELECT COUNT(*) FROM sessions WHERE user_id = ? AND id != ?", [userId, keepSessionId]);

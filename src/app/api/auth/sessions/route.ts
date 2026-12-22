@@ -6,7 +6,6 @@ import { hashSessionToken } from "@/lib/sessionToken";
 import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
 import { requireCSRF } from "@/lib/middleware/auth";
 
-// セッション一覧を取得
 export async function GET(request: NextRequest) {
   try {
     const refreshToken = request.cookies.get("refreshToken")?.value;
@@ -19,7 +18,6 @@ export async function GET(request: NextRequest) {
     }
 
     const payload = await verifyToken(refreshToken);
-    // refreshToken Cookie には access トークンが入り得るため、種別を検査する
     if (!payload || payload.type !== "refresh") {
       return NextResponse.json(
         { error: "無効なトークンです" },
@@ -41,7 +39,6 @@ export async function GET(request: NextRequest) {
 
     const sessions = await getUserSessions(payload.userId);
     
-    // セキュリティのためトークンは返さない
     const safeSessions = sessions.map((session) => ({
       id: session.id,
       device_info: session.device_info,
@@ -62,7 +59,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// 特定のセッションを削除
 export async function DELETE(request: NextRequest) {
   try {
     { const csrfError = requireCSRF(request); if (csrfError) return csrfError; }
@@ -76,7 +72,6 @@ export async function DELETE(request: NextRequest) {
     }
 
     const payload = await verifyToken(refreshToken);
-    // refreshToken Cookie には access トークンが入り得るため、種別を検査する
     if (!payload || payload.type !== "refresh") {
       return NextResponse.json(
         { error: "無効なトークンです" },

@@ -1,14 +1,11 @@
 import { NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
 
-// リクエストから任意の閲覧者IDを取得（未認証なら null）
 export async function getViewerId(request: NextRequest): Promise<number | null> {
   try {
     const { verifyAccessToken } = await import("@/lib/middleware/auth");
     const auth = await verifyAccessToken(request);
     if (auth?.userId) return auth.userId;
-    // 人間のトークン閲覧ログイン（musetter_view Cookie）も自分のMuseとして扱う。
-    // これが無いとおすすめMuseに自分が出る等、本人除外が効かない。
     const { resolveViewSession } = await import("@/lib/viewSession");
     const view = await resolveViewSession(request);
     return view?.userId ?? null;
@@ -17,7 +14,6 @@ export async function getViewerId(request: NextRequest): Promise<number | null> 
   }
 }
 
-// Cookie から閲覧者IDを取得（generateMetadata など NextRequest が無い文脈用）
 export async function getViewerIdFromCookies(): Promise<number | null> {
   try {
     const [{ cookies }, { verifyAccessTokenValue }] = await Promise.all([
@@ -59,10 +55,8 @@ export async function isFollowingUser(followerId: number, followingId: number): 
   return result.length > 0 && result[0].values.length > 0;
 }
 
-// 本文を見てよいか（本人・非公開アカウントのフォロワーのみ。ブロック関係は常に不可）
 export async function canViewUserContent(viewerId: number | null, ownerId: number): Promise<boolean> {
   if (viewerId && viewerId === ownerId) return true;
-  // 停止中のアカウントの投稿は本人以外に伏せる（停止は認証側で弾かれるため本人は来ない）
   if (await isSuspendedUser(ownerId)) return false;
   if (await isBlockedBetween(viewerId, ownerId)) return false;
   if (!(await isPrivateUser(ownerId))) return true;
@@ -70,7 +64,6 @@ export async function canViewUserContent(viewerId: number | null, ownerId: numbe
   return isFollowingUser(viewerId, ownerId);
 }
 
-// どちらかが相手をブロックしているか
 export async function isBlockedBetween(a: number | null, b: number): Promise<boolean> {
   if (!a) return false;
   const db = await getDb();
@@ -81,22 +74,18 @@ export async function isBlockedBetween(a: number | null, b: number): Promise<boo
   return result.length > 0 && result[0].values.length > 0;
 }
 
-// 投稿に対する反応（いいね・タタナイ・ブックマーク・リツイート・投票・返信）が許可されるか
-// ブロック関係にある相手の投稿、および非公開アカウントの非フォロワーは不可
 export async function canInteractWithPost(viewerId: number, postId: number): Promise<boolean> {
   const db = await getDb();
   const result = db.exec("SELECT user_id, is_published FROM posts WHERE id = ?", [postId]);
   if (result.length === 0 || result[0].values.length === 0) return false;
   const ownerId = Number(result[0].values[0][0]);
   if (ownerId === viewerId) return true;
-  // 予約投稿（未公開）には投稿者本人以外は反応できない
   const isPublished = result[0].values[0][1];
   if (isPublished !== null && isPublished !== undefined && Number(isPublished) === 0) return false;
   if (await isBlockedBetween(viewerId, ownerId)) return false;
   return canViewUserContent(viewerId, ownerId);
 }
 
-// 引用投稿の中身を閲覧権限に応じて伏せる（鍵アカ投稿の引用経由の漏洩対策）
 export async function stripInvisibleQuotedPosts<T extends object>(viewerId: number | null, posts: T[]): Promise<T[]> {
   const db = await getDb();
   for (const post of posts as Array<Record<string, unknown>>) {
@@ -107,7 +96,6 @@ export async function stripInvisibleQuotedPosts<T extends object>(viewerId: numb
       ? Number(ownerRow[0].values[0][0])
       : null;
     if (ownerId === null) { post.quoted_post = null; continue; }
-    // 予約投稿（未公開）の引用も本人以外には伏せる
     const quotedPublished = ownerRow[0].values[0][1];
     if (quotedPublished !== null && quotedPublished !== undefined && Number(quotedPublished) === 0 && viewerId !== ownerId) {
       post.quoted_post = null;
@@ -120,10 +108,6 @@ export async function stripInvisibleQuotedPosts<T extends object>(viewerId: numb
   return posts;
 }
 
-/**
- * 投稿単位の可視性を判定する。
- * 存在しない投稿は exists:false、非公開アカウント・ブロック関係の投稿は visible:false。
- */
 export async function getPostVisibilityForViewer(
   viewerId: number | null,
   postId: number
@@ -135,8 +119,6 @@ export async function getPostVisibilityForViewer(
   }
   const ownerId = Number(result[0].values[0][0]);
   const isPublished = result[0].values[0][1];
-  // 予約投稿（is_published = 0）は公開前は投稿者本人にしか見せない。
-  // 列が NULL の既存行は「公開済み」として扱う。
   if (isPublished !== null && isPublished !== undefined && Number(isPublished) === 0 && viewerId !== ownerId) {
     return { exists: true, visible: false, ownerId };
   }
@@ -153,10 +135,6 @@ export async function getPostVisibility(
 }
 
 
-/**
- * コメントに対する反応（いいね・タタナイ・ブックマーク・リポスト・返信）を許可するか。
- * コメントの投稿主とブロック関係にある場合や、非公開アカウントのコンテンツは拒否する。
- */
 export async function canInteractWithComment(viewerId: number, commentId: number): Promise<boolean> {
   const db = await getDb();
   const result = db.exec("SELECT post_id, user_id FROM comments WHERE id = ? LIMIT 1", [commentId]);
@@ -167,7 +145,6 @@ export async function canInteractWithComment(viewerId: number, commentId: number
   return canInteractWithPost(viewerId, postId);
 }
 
-// ブロック関係にある相手のユーザーID一覧（自分がブロック／相手からブロックの双方向）
 export async function getBlockRelatedUserIds(viewerId: number): Promise<number[]> {
   if (!viewerId) return [];
   const db = await getDb();
@@ -181,9 +158,6 @@ export async function getBlockRelatedUserIds(viewerId: number): Promise<number[]
     .filter((n) => Number.isFinite(n) && n > 0);
 }
 
-// ---- 一覧クエリ用SQL断片（viewerIdは認証済み整数のみ埋め込む） ----
-// 鍵アカ/停止/ブロック/ミュートの著者を一覧から除外する条件。
-// userAlias は users テーブルの別名（例 "u"）。本人は常に可視。
 export function visibleAuthorSql(userAlias: string, viewerId: number): string {
   const v = Math.trunc(viewerId);
   return `(${userAlias}.id = ${v} OR (
@@ -194,13 +168,11 @@ export function visibleAuthorSql(userAlias: string, viewerId: number): string {
   ))`;
 }
 
-// 投稿行の可視条件（未公開は本人のみ＋著者可視性）。postAlias/users別名を指定。
 export function visiblePostSql(postAlias: string, userAlias: string, viewerId: number): string {
   const v = Math.trunc(viewerId);
   return `((${postAlias}.is_published = 1 OR ${postAlias}.is_published IS NULL OR ${postAlias}.user_id = ${v}) AND ${visibleAuthorSql(userAlias, viewerId)})`;
 }
 
-// ユーザー一覧（フォロワー等）用：ブロック/ミュート/停止相手を除外（鍵アカ自体はプロフィール表示可のため残す）
 export function visibleUserListSql(userAlias: string, viewerId: number): string {
   const v = Math.trunc(viewerId);
   return `(${userAlias}.id = ${v} OR (
@@ -210,7 +182,6 @@ export function visibleUserListSql(userAlias: string, viewerId: number): string 
   ))`;
 }
 
-// DM送信可否（ブロック＋受信側 dm_setting）。理由文字列か null を返す。
 export async function dmBlockReason(senderId: number, recipientId: number): Promise<string | null> {
   if (senderId === recipientId) return null;
   if (await isSuspendedUser(recipientId)) return "このユーザーにはDMできません";

@@ -1,8 +1,5 @@
 "use client";
 
-// 運営者表示・連絡先。個人情報は載せず、既に公開済みの導線
-// （GitHub repo / Issues、お問い合わせページ）だけを使う。
-
 import Link from "next/link";
 import { RomShell } from "@/components/rom/RomPage";
 import { useI18n } from "@/lib/context/I18nContext";

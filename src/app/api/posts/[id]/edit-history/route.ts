@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { parseStrictId } from "@/lib/queryParams";
 
-// 投稿の編集履歴を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -15,7 +14,6 @@ export async function GET(
       return NextResponse.json({ error: "Invalid post ID" }, { status: 400 });
     }
 
-    // 非公開アカウント・ブロック関係の投稿は本文も履歴も見せない
     const { getPostVisibility } = await import("@/lib/privacy");
     const visibility = await getPostVisibility(request, postId);
     if (!visibility.exists || !visibility.visible) {
@@ -24,7 +22,6 @@ export async function GET(
 
     const db = await getDb();
 
-    // 投稿が存在するか確認
     const postResult = db.exec(
       "SELECT content, created_at FROM posts WHERE id = ?",
       [postId]
@@ -34,7 +31,6 @@ export async function GET(
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
-    // 編集履歴を取得
     const historyResult = db.exec(
       `SELECT id, content, edited_at 
        FROM post_edit_history 
@@ -51,7 +47,6 @@ export async function GET(
         }))
       : [];
 
-    // 現在の内容も含める
     const currentContent = {
       content: postResult[0].values[0][0],
       created_at: postResult[0].values[0][1],

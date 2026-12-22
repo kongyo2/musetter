@@ -7,10 +7,8 @@ import { parseStrictId } from "@/lib/queryParams";
 import { acquireKeyedLock } from "@/lib/locks";
 import { isValidDisplayName } from "@/lib/sanitize";
 
-// 会話一覧取得
 export async function GET(request: NextRequest) {
   try {
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
@@ -19,7 +17,6 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
 
-    // 認証済みユーザーと一致するか確認（数値以外の混入を拒否する）
     const userIdNum = parseStrictId(userId);
     if (userIdNum === null || userIdNum !== authUser.userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
@@ -27,7 +24,6 @@ export async function GET(request: NextRequest) {
 
     const db = await getDb();
 
-    // ユーザーが参加している会話を取得
     const result = db.exec(`
       SELECT 
         c.id as conversation_id,
@@ -78,7 +74,6 @@ export async function GET(request: NextRequest) {
     for (const row of result[0].values) {
       const conversationId = row[0] as number;
       
-      // 相手のユーザー情報を取得
       const participantResult = db.exec(`
         SELECT u.id, u.username, u.display_name, u.avatar_url
         FROM conversation_participants cp
@@ -95,7 +90,6 @@ export async function GET(request: NextRequest) {
           }))
         : [];
 
-      // 1対1の相手とブロック関係にある会話は、プレビューごと一覧から除外する
       if (Number(row[5]) !== 1 && participants.length === 1 && (await isBlockedBetween(userIdNum, Number(participants[0].id)))) {
         continue;
       }
@@ -119,22 +113,18 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// 新しい会話を作成
 export async function POST(request: NextRequest) {
   try {
-    // CSRF検証
     const { requireCSRF } = await import("@/lib/middleware/auth");
     const { checkRateLimit } = await import("@/lib/rateLimit");
     const csrfError = requireCSRF(request);
     if (csrfError) return csrfError;
     
-    // JWTトークンから認証済みユーザーを取得
     const authUser = await verifyAccessToken(request);
     if (!authUser) {
       return NextResponse.json({ error: "認証が必要です" }, { status: 401 });
     }
 
-    // レート制限チェック（1分に10回まで）
     const rateLimit = checkRateLimit(`message:${authUser.userId}`, { windowMs: 60 * 1000, maxRequests: 10 });
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -146,7 +136,6 @@ export async function POST(request: NextRequest) {
     const body = await readJsonSafe(request);
     const userId = body.userId;
 
-    // 認証済みユーザーと一致するか確認
     if (!userId || Number(userId) !== authUser.userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
@@ -158,7 +147,6 @@ export async function POST(request: NextRequest) {
 
     const db = await getDb();
 
-    // グループDMの場合
     if (isGroup) {
       if (!Array.isArray(memberIds)) {
         return NextResponse.json({ error: 'memberIds は配列で指定してください' }, { status: 400 });
@@ -174,7 +162,6 @@ export async function POST(request: NextRequest) {
       if (uniqueMemberIds.length > maxGroupMembers) {
         return NextResponse.json({ error: `グループのメンバーは${maxGroupMembers}人までです` }, { status: 400 });
       }
-      // 実在し、ブロック関係やDM受信設定に問題がないユーザーだけを参加させる
       const validMembers: number[] = [];
       const { isFollowingUser, isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
       for (const memberId of uniqueMemberIds) {
@@ -196,7 +183,6 @@ export async function POST(request: NextRequest) {
         }
         validMembers.push(memberId);
       }
-      // メンバー同士のブロック関係も検証（作成者が無関係な2人を同グループに入れない）
       for (let i = 0; i < validMembers.length; i++) {
         for (let j = i + 1; j < validMembers.length; j++) {
           if (await isBlockedBetween(validMembers[i], validMembers[j])) {
@@ -207,7 +193,6 @@ export async function POST(request: NextRequest) {
       if (validMembers.length === 0) {
         return NextResponse.json({ error: '指定されたユーザーが見つかりません' }, { status: 404 });
       }
-      // 作成者を含めた合計人数の上限（通常50人、group_dm_plus 特典時は100人）
       if (validMembers.length > maxGroupMembers - 1) {
         return NextResponse.json({ error: `グループのメンバーは合計${maxGroupMembers}人までです` }, { status: 400 });
       }
@@ -217,7 +202,6 @@ export async function POST(request: NextRequest) {
       }
       const safeGroupName = trimmedGroupName || null;
 
-      // 新しいグループ会話を作成
       db.run(
         'INSERT INTO conversations (is_group, group_name) VALUES (?, ?)',
         [1, safeGroupName]
@@ -225,13 +209,11 @@ export async function POST(request: NextRequest) {
       const convResult = db.exec('SELECT last_insert_rowid()');
       const conversationId = convResult[0]?.values[0]?.[0] as number;
 
-      // 作成者を追加
       db.run(
         'INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)',
         [conversationId, userId]
       );
 
-      // メンバーを追加
       for (const memberId of validMembers) {
         db.run(
           'INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)',
@@ -243,7 +225,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ id: conversationId, conversationId });
     }
 
-    // 1対1のDMの場合
     if (!userId || !participantId) {
       return NextResponse.json({ error: 'userId and participantId/targetUserId are required' }, { status: 400 });
     }
@@ -255,7 +236,6 @@ export async function POST(request: NextRequest) {
     if (targetUserId === Number(userId)) {
       return NextResponse.json({ error: '自分自身にメッセージは送信できません' }, { status: 400 });
     }
-    // 実在しないユーザーとの会話を作らない
     {
       const targetFound = db.exec('SELECT id FROM users WHERE id = ?', [targetUserId]);
       if (targetFound.length === 0 || targetFound[0].values.length === 0) {
@@ -263,7 +243,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // DM受信設定とブロック関係を尊重する（設定画面の「DMを送信できるユーザー」を実際に効かせる）
     {
       const { isFollowingUser, isBlockedBetween, isSuspendedUser } = await import("@/lib/privacy");
       if (await isSuspendedUser(targetUserId)) {
@@ -283,11 +262,9 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'このユーザーはフォロー中の相手からのみメッセージを受け取ります' }, { status: 403 });
       }
     }
-    // 同じ相手との1対1会話作成を直列化する（検索とINSERTの間のTOCTOU対策）
     const dmKey = `dm:${Math.min(Number(userId), targetUserId)}:${Math.max(Number(userId), targetUserId)}`;
     const releaseDmLock = await acquireKeyedLock(dmKey);
     try {
-      // 既存の1対1会話があるか確認（グループではない）
       const existingResult = db.exec(`
         SELECT cp1.conversation_id
         FROM conversation_participants cp1
@@ -302,12 +279,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ conversationId: existingResult[0].values[0][0] });
       }
 
-      // 新しい会話を作成
       db.run('INSERT INTO conversations (is_group) VALUES (0)');
       const convResult = db.exec('SELECT last_insert_rowid()');
       const conversationId = convResult[0]?.values[0]?.[0] as number;
 
-      // 参加者を追加
       db.run('INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)', [conversationId, userId]);
       db.run('INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)', [conversationId, targetUserId]);
 

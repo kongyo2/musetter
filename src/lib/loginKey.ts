@@ -1,27 +1,13 @@
 import crypto from "crypto";
 
-/**
- * ログインキー（ログイン用ファイル）の生成・解析・ハッシュ化。
- *
- * 仕組み:
- *  - 登録時（および設定画面での再発行時）に 160bit の乱数を発行し、
- *    テキストファイルとしてダウンロードさせる。
- *  - DB には SHA-256 ハッシュのみを保存する（DB が漏れてもキーからログインできない）。
- *  - ログイン時はファイルをアップロードさせ、中身からキーを抜き出して照合する。
- *  - キー自体がパスワード相当の資格情報なので、ファイルは厳重に扱うよう案内する。
- */
-
 const LOGIN_KEY_PREFIX = "SK1-";
 
-/** ファイル内・貼り付けテキスト内からキーを抜き出す（前後の説明文は無視する） */
 const LOGIN_KEY_RE = /SK1-[0-9A-F]{16,80}/i;
 
-/** 新しいログインキーを発行する（SK1- + 40桁の16進 = 160bit） */
 export function generateLoginKey(): string {
   return LOGIN_KEY_PREFIX + crypto.randomBytes(20).toString("hex").toUpperCase();
 }
 
-/** 入力（ファイル全文でもキー単体でもよい）から正規化したキーを取り出す。無効なら null */
 export function normalizeLoginKey(input: string): string | null {
   if (typeof input !== "string") return null;
   const match = input.match(LOGIN_KEY_RE);
@@ -29,20 +15,11 @@ export function normalizeLoginKey(input: string): string | null {
   return match[0].toUpperCase();
 }
 
-/** DB 保存用ハッシュ */
 export function hashLoginKey(key: string): string {
   const normalized = normalizeLoginKey(key) ?? key.trim().toUpperCase();
   return crypto.createHash("sha256").update(normalized).digest("hex");
 }
 
-/**
- * 旧形式の控えファイル（アカウント番号＋パスフレーズ）から資格情報を取り出す。
- *
- * 2026-11-01 より前の登録では「ログインキー」が発行されておらず、
- * ダウンロードした `musetter-account-XXXX-XXXX-XXXX.txt` には
- * アカウント番号とパスフレーズだけが書かれている。
- * そうした控えでもそのままログインできるようにするための解析。
- */
 export interface LegacyCredentials {
   accountNumber: string | null;
   passphrase: string | null;
@@ -61,7 +38,6 @@ export function extractLegacyCredentials(text: string): LegacyCredentials {
   };
 }
 
-/** ダウンロードさせるテキストファイルの中身 */
 export function buildLoginKeyFile(params: {
   accountNumber: string;
   username: string;
@@ -87,7 +63,6 @@ export function buildLoginKeyFile(params: {
   ].join("\n");
 }
 
-/** ダウンロード時のファイル名 */
 export function loginKeyFileName(username: string): string {
   return "musetter-login-key-" + username + ".txt";
 }

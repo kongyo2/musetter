@@ -13,11 +13,9 @@ import { getUserOwnEmail } from "@/lib/models/user";
 import { deleteAllUserSessions } from "@/lib/session";
 import { hashOpaqueToken } from "@/lib/tokenHash";
 
-// 存在しないユーザーでも同じ回数の bcrypt 比較を行うためのダミーハッシュ
 const DUMMY_PASSWORD_HASH =
   "$2b$12$PLD/cQXtgNI/9dkcJ5IbAO04f.ZZMht3bjGAZ2GoRIOZCNbG9nWPe";
 
-// アカウント復旧リクエスト（2FAバックアップコード紛失時）
 export async function POST(request: NextRequest) {
   try {
     const body = await readJsonSafe(request);
@@ -30,8 +28,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // IP単位のレート制限。メール単位の制限はパスワード失敗時のみ消費し、
-    // 第三者が正しいパスワードでの復旧を妨害できないようにする。
     const ipRateLimit = checkRateLimit(`recovery-ip:${getClientIp(request)}`, rateLimitPresets.auth);
     if (!ipRateLimit.allowed) {
       return NextResponse.json(
@@ -43,15 +39,12 @@ export async function POST(request: NextRequest) {
     const { addPepper, isPepperConfigured } = await import("@/lib/crypto");
     const db = await getDb();
 
-    // ユーザーを検索
     const result = db.exec(
       "SELECT id, username, password, totp_enabled FROM users WHERE (email_hash = ? OR LOWER(email) = LOWER(?)) AND email_verified = 1",
       [hashEmail(email), email]
     );
 
     if (result.length === 0 || result[0].values.length === 0) {
-      // 列挙対策: 存在しないメールでも既存ユーザーと同じ回数の bcrypt 比較を行い、
-      // 応答時間からアカウントの存在を推測されないようにする。
       if (isPepperConfigured()) {
         await bcrypt.compare(addPepper(password), DUMMY_PASSWORD_HASH);
       }
@@ -69,7 +62,6 @@ export async function POST(request: NextRequest) {
       totp_enabled: result[0].values[0][3] as number,
     };
 
-    // パスワード検証
     let isPasswordValid = false;
 
     if (isPepperConfigured()) {
@@ -100,7 +92,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2FAが有効でない場合
     if (user.totp_enabled !== 1) {
       return NextResponse.json(
         { error: "このアカウントでは2要素認証が有効になっていません" },
@@ -109,12 +100,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "disable_2fa") {
-      // 2FAを無効化（セキュリティ上、追加の確認が必要な場合がある）
-      // 実際の運用では、本人確認のための追加ステップを設けることを推奨
-      
-      // 復旧トークンを生成
       const recoveryToken = "rcv_" + crypto.randomBytes(32).toString("hex");
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24時間有効
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
       db.run(
         "UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?",
@@ -127,7 +114,6 @@ export async function POST(request: NextRequest) {
         details: "2FA recovery requested",
       });
 
-      // セキュリティ: トークンはログに出力しない。本人の登録メールアドレスへ復旧リンクを送る
       const recipient = await getUserOwnEmail(user.id);
       const recoveryUrl = `${getSiteBaseUrl(request)}/i/flow/recovery?token=${recoveryToken}`;
       if (recipient && isMailConfigured()) {
@@ -159,7 +145,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 復旧トークンで2FAを無効化
 export async function PUT(request: NextRequest) {
   try {
     const body = await readJsonSafe(request);
@@ -181,7 +166,6 @@ export async function PUT(request: NextRequest) {
 
     const db = await getDb();
 
-    // トークンを検証
     const result = db.exec(
       "SELECT id, username, reset_token_expiry FROM users WHERE reset_token = ?",
       [hashOpaqueToken(token)]
@@ -200,7 +184,6 @@ export async function PUT(request: NextRequest) {
       expiry: result[0].values[0][2] as string,
     };
 
-    // トークンの有効期限を確認
     if (new Date(user.expiry) < new Date()) {
       return NextResponse.json(
         { error: "復旧トークンの有効期限が切れています" },
@@ -208,7 +191,6 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // 2FAを無効化
     db.run(
       `UPDATE users SET 
         totp_enabled = 0, 
@@ -224,7 +206,6 @@ export async function PUT(request: NextRequest) {
     );
     await saveDb();
 
-    // 2FA 無効化後は全セッションを失効させる（既存のログイン状態を破棄）
     await deleteAllUserSessions(user.id);
 
     await logAudit("RECOVERY_COMPLETED", {

@@ -52,7 +52,6 @@ export default function TrendingPage() {
   }, []);
 
   const handleTrendClick = (trend: Trend) => {
-    // プレースホルダ（トレンドなし）は検索へ飛ばさない
     if (trend.posts === null) return;
     router.push(`/search?q=${encodeURIComponent(trend.title)}`);
   };
@@ -63,7 +62,6 @@ export default function TrendingPage() {
 
       <main className="flex-1 min-w-0 border-r border-border min-h-screen">
         <MobileHeader title="トレンド" />
-        {/* 検索バー */}
         <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md px-4 pt-2 pb-0">
           <form onSubmit={handleSearch}>
             <div className="relative">
@@ -79,7 +77,6 @@ export default function TrendingPage() {
           </form>
         </div>
 
-        {/* タブ */}
         <div className="flex border-b border-border bg-background sticky top-14 z-10">
           {tabs.map((tab) => (
             <button
@@ -104,7 +101,6 @@ export default function TrendingPage() {
           ))}
         </div>
 
-        {/* トレンド一覧 */}
         <div className="bg-background">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
             <h2 className="text-xl font-bold text-foreground">トレンド</h2>

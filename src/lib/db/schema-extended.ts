@@ -1,6 +1,5 @@
 import { Database as SqlJsDatabase } from 'sql.js';
 
-// 投票テーブル
 export function createPollTables(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS polls (
@@ -12,12 +11,10 @@ export function createPollTables(db: SqlJsDatabase) {
       FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
     )
   `);
-  // 投票終了通知の送信済み印。列追加時点で既に終了している投票は
-  // notified_at を埋めて通知の洪水を防ぐ（新規終了分だけ通知する）。
   try {
     db.run("ALTER TABLE polls ADD COLUMN notified_at DATETIME");
     db.run("UPDATE polls SET notified_at = CURRENT_TIMESTAMP WHERE datetime(ends_at) <= datetime('now')");
-  } catch { /* 既存 */ }
+  } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS poll_options (
@@ -45,7 +42,6 @@ export function createPollTables(db: SqlJsDatabase) {
   `);
 }
 
-// 監査・ログテーブル
 export function createAuditTables(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS audit_logs (
@@ -78,10 +74,9 @@ export function createAuditTables(db: SqlJsDatabase) {
     db.run("CREATE INDEX IF NOT EXISTS idx_audit_logs_user_id ON audit_logs(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action)");
     db.run("CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at)");
-  } catch { /* ignore */ }
+  } catch {}
 }
 
-// リストテーブル
 export function createListTables(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS lists (
@@ -96,7 +91,7 @@ export function createListTables(db: SqlJsDatabase) {
     )
   `);
 
-  try { db.run("ALTER TABLE lists ADD COLUMN cover_image_url TEXT"); } catch { /* ignore */ }
+  try { db.run("ALTER TABLE lists ADD COLUMN cover_image_url TEXT"); } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS list_members (
@@ -135,7 +130,6 @@ export function createListTables(db: SqlJsDatabase) {
   `);
 }
 
-// メッセージテーブル
 export function createMessageTables(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS conversations (
@@ -149,7 +143,7 @@ export function createMessageTables(db: SqlJsDatabase) {
   `);
 
   ["is_group INTEGER DEFAULT 0", "group_name TEXT", "group_avatar_url TEXT"].forEach(col => {
-    try { db.run(`ALTER TABLE conversations ADD COLUMN ${col}`); } catch { /* ignore */ }
+    try { db.run(`ALTER TABLE conversations ADD COLUMN ${col}`); } catch {}
   });
 
   db.run(`
@@ -178,7 +172,7 @@ export function createMessageTables(db: SqlJsDatabase) {
     )
   `);
 
-  try { db.run("ALTER TABLE messages ADD COLUMN image_url TEXT"); } catch { /* ignore */ }
+  try { db.run("ALTER TABLE messages ADD COLUMN image_url TEXT"); } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS message_reactions (
@@ -194,7 +188,6 @@ export function createMessageTables(db: SqlJsDatabase) {
   `);
 }
 
-// フォロー・通知テーブル
 export function createSocialTables(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS follows (
@@ -211,7 +204,7 @@ export function createSocialTables(db: SqlJsDatabase) {
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_follows_follower ON follows(follower_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_follows_following ON follows(following_id)");
-  } catch { /* ignore */ }
+  } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS notifications (
@@ -230,11 +223,11 @@ export function createSocialTables(db: SqlJsDatabase) {
     )
   `);
 
-  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch { /* 既存 */ }
+  try { db.run("ALTER TABLE notifications ADD COLUMN data TEXT"); } catch {}
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(user_id, is_read)");
-  } catch { /* ignore */ }
+  } catch {}
 
   db.run(`
     CREATE TABLE IF NOT EXISTS notification_settings (
@@ -261,7 +254,7 @@ export function createSocialTables(db: SqlJsDatabase) {
     )
   `);
   for (const col of ["comment_likes","comment_retweets","tips","quotes","gifts","handle_sales","transfers","dms","bet_results","poll_ended"]) {
-    try { db.run(`ALTER TABLE notification_settings ADD COLUMN ${col} INTEGER DEFAULT 1`); } catch { /* 既存 */ }
+    try { db.run(`ALTER TABLE notification_settings ADD COLUMN ${col} INTEGER DEFAULT 1`); } catch {}
   }
 
   db.run(`
@@ -278,7 +271,6 @@ export function createSocialTables(db: SqlJsDatabase) {
   `);
 }
 
-// その他のテーブル
 export function createMiscTables(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS drafts (
@@ -410,7 +402,6 @@ export function createMiscTables(db: SqlJsDatabase) {
   `);
 }
 
-// プロフィール閲覧履歴テーブル
 export function createProfileViewsTable(db: SqlJsDatabase) {
   db.run(`
     CREATE TABLE IF NOT EXISTS profile_views (
@@ -426,9 +417,8 @@ export function createProfileViewsTable(db: SqlJsDatabase) {
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_profile_views_profile ON profile_views(profile_user_id, viewed_at DESC)");
     db.run("CREATE INDEX IF NOT EXISTS idx_profile_views_viewer ON profile_views(viewer_user_id, viewed_at DESC)");
-  } catch { /* ignore */ }
+  } catch {}
 
-  // 投稿閲覧履歴テーブル
   db.run(`
     CREATE TABLE IF NOT EXISTS post_views (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -443,23 +433,18 @@ export function createProfileViewsTable(db: SqlJsDatabase) {
   try {
     db.run("CREATE INDEX IF NOT EXISTS idx_post_views_post ON post_views(post_id, viewed_at DESC)");
     db.run("CREATE INDEX IF NOT EXISTS idx_post_views_viewer ON post_views(viewer_user_id, viewed_at DESC)");
-  } catch { /* ignore */ }
+  } catch {}
 }
 
-// インデックス作成
 export function createIndexes(db: SqlJsDatabase) {
   try {
-    // 投稿関連（フィード取得の高速化）
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id)");
-    // 下書き（ユーザー別件数上限チェックの高速化）
     db.run("CREATE INDEX IF NOT EXISTS idx_drafts_user_id ON drafts(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_created_at ON posts(created_at DESC)");
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_scheduled ON posts(scheduled_at) WHERE is_published = 0");
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_published_created ON posts(is_published, created_at DESC)");
-    // 複合インデックス: フィード取得用（user_id + is_published + created_at）
     db.run("CREATE INDEX IF NOT EXISTS idx_posts_feed ON posts(is_published, user_id, created_at DESC)");
     
-    // いいね・ブックマーク・リツイート（複合インデックス追加）
     db.run("CREATE INDEX IF NOT EXISTS idx_likes_post_id ON likes(post_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_likes_user_id ON likes(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_likes_user_post ON likes(user_id, post_id)");
@@ -471,28 +456,22 @@ export function createIndexes(db: SqlJsDatabase) {
     db.run("CREATE INDEX IF NOT EXISTS idx_retweets_created ON retweets(created_at DESC)");
     db.run("CREATE INDEX IF NOT EXISTS idx_dislikes_user_post ON dislikes(user_id, post_id)");
     
-    // コメント
     db.run("CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_comments_user_id ON comments(user_id)");
     
-    // ミュート・ブロック（フィード除外用）
     db.run("CREATE INDEX IF NOT EXISTS idx_user_mutes_user ON user_mutes(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_user_blocks_user ON user_blocks(user_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks(blocked_user_id)");
     
-    // フォロー（フォロー中タブ用）
     db.run("CREATE INDEX IF NOT EXISTS idx_follows_follower_following ON follows(follower_id, following_id)");
     
-    // ユーザー（検索・プロフィール用）
     db.run("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)");
     db.run("CREATE INDEX IF NOT EXISTS idx_users_verified ON users(is_verified DESC)");
     
-    // その他
     db.run("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_id)");
     db.run("CREATE INDEX IF NOT EXISTS idx_search_history_user ON search_history(user_id)");
     
-    // 通知（未読取得用）
     db.run("CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read, created_at DESC)");
-  } catch { /* ignore */ }
+  } catch {}
 }

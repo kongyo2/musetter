@@ -16,7 +16,6 @@ export async function GET(
     if (userId === null) {
       return NextResponse.json({ error: 'Invalid user ID' }, { status: 400 });
     }
-    // 非公開アカウントの投稿はフォロワー以外に見せない
     const viewerId = await getViewerId(request);
     if (viewerId !== null && (await isBlockedBetween(viewerId, userId))) {
       return NextResponse.json({ error: "このアカウントは表示できません" }, { status: 403 });
@@ -30,9 +29,6 @@ export async function GET(
     const offset = parseBoundedInt(searchParams.get('offset'), 0, 0, 10000);
     const posts = await getPostsByUserId(userId, limit, offset);
 
-    // リポスト・引用元の投稿主ごとに可視性を判定する。
-    // プロフィール本人が公開でも、鍵アカウントやブロック相手の投稿を
-    // リポスト経由で見せてしまわないようにする。
     const visibilityCache = new Map<number, boolean>();
     const visiblePosts: typeof posts = [];
     for (const post of posts) {
@@ -48,10 +44,8 @@ export async function GET(
 
     const postIds = visiblePosts.map(p => p.id);
 
-    // 投票データを取得
     const pollsMap = await getPollsByPostIds(postIds, viewerId ?? undefined);
     
-    // 現在のユーザーのいいね・ブックマーク・リツイート状態を1クエリで取得
     if (viewerId !== null && postIds.length > 0) {
       const db = await getDb();
       const postIdsStr = postIds.map(() => '?').join(',');
