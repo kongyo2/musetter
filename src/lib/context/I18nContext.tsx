@@ -13,7 +13,6 @@ import {
 
 import { useAuth } from "@/lib/context/AuthContext";
 import {
-  DEFAULT_LOCALE,
   detectLocale,
   intlLocale,
   isLocale,
@@ -37,7 +36,7 @@ const I18nContext = createContext<I18nContextType | undefined>(undefined);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const { user, getAuthHeaders } = useAuth();
-  const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
+  const [locale, setLocaleState] = useState<Locale>("ja");
   const userIdRef = useRef<number | null>(null);
   useEffect(() => {
     userIdRef.current = user?.id ?? null;
@@ -52,7 +51,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    let initial: Locale = DEFAULT_LOCALE;
+    let initial: Locale = "ja";
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       initial = isLocale(stored) ? stored : detectLocale(navigator.language);

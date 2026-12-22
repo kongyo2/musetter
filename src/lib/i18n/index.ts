@@ -1,59 +1,16 @@
-import de from "./de";
-import en from "./en";
-import es from "./es";
-import fr from "./fr";
-import ja, { type MessageKey } from "./ja";
-import ko from "./ko";
-import pt from "./pt";
-import zh from "./zh";
+import { messages } from "./messages";
 
-export type { MessageKey };
-
+export type MessageKey = keyof typeof messages;
 export const LOCALES = ["ja", "en", "zh", "ko", "es", "fr", "de", "pt"] as const;
 export type Locale = (typeof LOCALES)[number];
-
-export const DEFAULT_LOCALE: Locale = "ja";
-
-const dictionaries: Record<Locale, Record<MessageKey, string>> = {
-  ja,
-  en,
-  zh,
-  ko,
-  es,
-  fr,
-  de,
-  pt,
-};
-
-export function isLocale(value: unknown): value is Locale {
-  return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
-}
-
-export function detectLocale(language: string | null | undefined): Locale {
-  if (!language) return DEFAULT_LOCALE;
-  const primary = language.toLowerCase().split("-")[0];
-  return isLocale(primary) ? primary : DEFAULT_LOCALE;
-}
-
-export function intlLocale(locale: Locale): string {
-  switch (locale) {
-    case "zh":
-      return "zh-CN";
-    case "pt":
-      return "pt-BR";
-    default:
-      return locale;
-  }
-}
-
 export type TranslateParams = Record<string, string | number>;
 
-export function translate(locale: Locale, key: MessageKey, params?: TranslateParams): string {
-  let text = dictionaries[locale][key] ?? ja[key] ?? key;
-  if (params) {
-    for (const [name, value] of Object.entries(params)) {
-      text = text.split(`{${name}}`).join(String(value));
-    }
-  }
-  return text;
-}
+export const isLocale = (x: unknown): x is Locale => LOCALES.some((l) => l === x);
+export const detectLocale = (language?: string | null) =>
+  LOCALES.find((l) => l === language?.toLowerCase().split("-")[0]) ?? "ja";
+export const intlLocale = (l: Locale) => (l === "zh" ? "zh-CN" : l === "pt" ? "pt-BR" : l);
+export const translate = (locale: Locale, key: MessageKey, params: TranslateParams = {}): string =>
+  Object.entries(params).reduce(
+    (text, [k, v]) => text.split(`{${k}}`).join(String(v)),
+    messages[key]?.[LOCALES.indexOf(locale)] ?? key,
+  );
