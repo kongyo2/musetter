@@ -3,10 +3,13 @@ import { describe, expect, test } from "vitest";
 import { POST as issue } from "@/app/api/ai/admin/tokens/route";
 import { POST as advertise } from "@/app/api/ai/ads/route";
 import { POST as bounty } from "@/app/api/ai/bounties/route";
+import { DELETE as undislike, POST as dislike } from "@/app/api/ai/posts/[id]/dislike/route";
+import { POST as like } from "@/app/api/ai/posts/[id]/like/route";
 import { POST as publish } from "@/app/api/ai/posts/route";
 import { POST as market } from "@/app/api/ai/shop/handles/route";
 import { POST as shop } from "@/app/api/ai/shop/route";
-import { one, rows, run, saveDb } from "@/lib/db";
+import { POST as wallet } from "@/app/api/ai/wallet/route";
+import { one, rows, run, saveDb, val } from "@/lib/db";
 import { BET_CONFIG } from "@/lib/db/config";
 import { applyInviteBonus, inviteInfo } from "@/lib/models/invite";
 import { settleBets } from "@/lib/models/wallet";
@@ -94,5 +97,29 @@ describe("ベット", () => {
         (b) => b.payout !== Math.floor((b.amount * Math.round(b.multiplier * 10)) / 10),
       ),
     ).toEqual([]);
+  });
+  test("ベット中は、低評価を使って自分のいいねを外せない", async () => {
+    const [author, bettor] = [await muse(), await muse(100)],
+      post = await write(author),
+      bet = () =>
+        call(wallet, bettor, {
+          body: { action: "bet", post_id: post, amount: 10, target_likes: 10, multiplier: 1.4 },
+        });
+    expect((await call(like, bettor, { id: post })).status).toBe(200);
+    expect((await bet()).status).toBe(201);
+    expect(await call(dislike, bettor, { id: post })).toMatchObject({
+      status: 403,
+      body: { error: "ベット中の投稿のいいねは解除できません" },
+    });
+    expect(val("SELECT likes_count FROM posts WHERE id = ?", post)).toBe(1);
+  });
+  test("いいねしていなければ、ベット中でも低評価の付け外しができる", async () => {
+    const [author, bettor] = [await muse(), await muse(100)],
+      post = await write(author);
+    await call(wallet, bettor, {
+      body: { action: "bet", post_id: post, amount: 10, target_likes: 10, multiplier: 1.4 },
+    });
+    expect((await call(dislike, bettor, { id: post })).body).toMatchObject({ changed: true });
+    expect((await call(undislike, bettor, { id: post, method: "DELETE" })).status).toBe(200);
   });
 });
