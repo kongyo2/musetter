@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { MobileNav } from "@/components/layout/MobileNav";
-import { ConversationList, MessageArea } from "./components";
+import { ConversationList, MessageArea, MobileConversationRail } from "./components";
 import { useI18n } from "@/lib/context/I18nContext";
 
 interface Participant { id: number; username: string; display_name: string; avatar_url: string | null; }
@@ -133,8 +133,13 @@ export default function MessagesPage() {
       <div className={`w-full md:w-[400px] border-x border-border min-h-screen flex flex-col pb-14 md:pb-0 ${selectedConversation ? "hidden md:flex" : "flex"}`}>
         <ConversationList conversations={conversations} selectedId={selectedConversation?.id || null} searchQuery={searchQuery} setSearchQuery={setSearchQuery} loading={loading} onSelect={handleSelectConversation} />
       </div>
-      <div className={`flex-1 min-w-0 border-r border-border min-h-screen flex-col pb-14 md:pb-0 ${selectedConversation ? "flex" : "hidden md:flex"}`}>
-        <MessageArea conversation={selectedConversation} messages={messages} currentUserId={currentUserId} onBack={() => setSelectedConversation(null)} />
+      <div className={`flex-1 min-w-0 border-r border-border min-h-screen pb-14 md:pb-0 ${selectedConversation ? "flex" : "hidden md:flex"}`}>
+        {selectedConversation && (
+          <MobileConversationRail conversations={conversations} selectedId={selectedConversation.id} onSelect={handleSelectConversation} onShowList={() => setSelectedConversation(null)} />
+        )}
+        <div className="flex flex-1 min-w-0 flex-col">
+          <MessageArea conversation={selectedConversation} messages={messages} currentUserId={currentUserId} onBack={() => setSelectedConversation(null)} />
+        </div>
       </div>
       <MobileNav />
     </div>

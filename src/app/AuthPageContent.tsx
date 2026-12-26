@@ -38,6 +38,11 @@ export default function AuthPageContent(props: {
   const router = useRouter();
   const { user, isLoading } = useAuth();
   const { t, formatNumber } = useI18n();
+  // 認証状態が確定するまではランディング（ログイン画面）を見せない。
+  // サーバー側リダイレクト（page.tsx）で拾えない経路（Cookie が無いが
+  // localStorage にログイン痕跡がある等）でも、確定前にランディングが
+  // 一瞬描画される auth flash を防ぐため、スプラッシュで覆って待つ。
+  const [authGateOpen, setAuthGateOpen] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [trends, setTrends] = useState<Trend[]>([]);
   const [recommended, setRecommended] = useState<RecUser[]>([]);
@@ -46,17 +51,30 @@ export default function AuthPageContent(props: {
   // トップは未ログイン向けランディング固定のため、判定なしだと
   // ログイン済みでも毎回ランディングに戻って見える。
   useEffect(() => {
-    if (!isLoading && user) router.replace("/home");
+    if (!isLoading && user) { router.replace("/home"); return; }
     // localStorage にログイン痕跡があれば先に /home へ（reconcile の401で
     // user が消える競合より前に判定する。最終判定は /home 側の認証に任せる）
     if (localStorage.getItem("userId")) { window.location.replace("/home"); return; }
     // localStorage が消えていても閲覧セッション Cookie が生きていれば入れる
     if (!isLoading && !user) {
+      let cancelled = false;
       reconcileViewAccount().then((account) => {
+        if (cancelled) return;
         if (account) { storeViewAccount(account); router.replace("/home"); }
-      }).catch(() => {});
+        // セッションが無いことが確定してからランディングを出す
+        else setAuthGateOpen(true);
+      }).catch(() => { if (!cancelled) setAuthGateOpen(true); });
+      return () => { cancelled = true; };
     }
   }, [isLoading, user, router]);
+
+  // ゲートのフェイルセーフ：判定が何らかの理由で終わらなくても、
+  // 未ログインの訪問者をスプラッシュで永久に止めない。
+  useEffect(() => {
+    if (authGateOpen) return;
+    const timer = setTimeout(() => setAuthGateOpen(true), 4000);
+    return () => clearTimeout(timer);
+  }, [authGateOpen]);
 
   useEffect(() => {
     fetch("/api/stats").then((r) => (r.ok ? r.json() : null)).then(setStats).catch(() => {});
@@ -66,6 +84,18 @@ export default function AuthPageContent(props: {
 
   return (
     <div className="flex min-h-screen flex-col bg-black text-white md:flex-row">
+      {!authGateOpen && (
+        <>
+          <noscript>
+            {/* JS が動かない環境ではスプラッシュで覆い続けずランディングを出す */}
+            <style>{".auth-gate-splash{display:none}"}</style>
+          </noscript>
+          <div className="auth-gate-splash fixed inset-0 z-[100] flex items-center justify-center bg-black" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="" className="h-24 w-auto animate-pulse md:h-40" />
+          </div>
+        </>
+      )}
       <div className="flex items-center justify-center py-8 md:flex-1 md:py-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="musetter Logo" className="h-32 w-auto md:h-72" />
