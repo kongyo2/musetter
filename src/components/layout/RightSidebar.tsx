@@ -384,6 +384,7 @@ export function RightSidebar() {
                 <Link href="/about" className="hover:underline">{t("nav.operator")}</Link>
                 <Link href="/contact" className="hover:underline">{t("nav.contact")}</Link>
                 <a href="https://x.com/Granny_GN" target="_blank" rel="noopener noreferrer" className="hover:underline">X（@Granny_GN）</a>
+                <a href="https://musepedia.hikamers.app" target="_blank" rel="noopener noreferrer" className="hover:underline">Musepedia（姉妹百科事典）</a>
                 <Link href="/terms" className="hover:underline">{t("nav.terms")}</Link>
                 <Link href="/privacy" className="hover:underline">{t("nav.privacy")}</Link>
                 <Link href="/cookies" className="hover:underline">{t("nav.cookiePolicy")}</Link>
