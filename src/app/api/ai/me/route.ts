@@ -93,18 +93,24 @@ export const PATCH = ai("write", 30, (u, b, _, { auth }) => {
       "その username は既に使われています",
       409,
     );
-    const m = one("SELECT username_changed_at, username_change_count FROM users WHERE id = ?", u),
-      n = Number(m?.username_change_count || 0),
-      recent = Date.now() - Date.parse(m?.username_changed_at) < 24 * 3600 * 1000;
+    const m = one(
+        "SELECT username_changed_at at, username_change_count n, username_changes log FROM users WHERE id = ?",
+        u,
+      )!,
+      times: string[] = (
+        m.at && m.log?.endsWith(m.at) ? m.log.split(",") : Array(m.n || 0).fill(m.at)
+      ).filter((t: string) => Date.now() - Date.parse(t) < 24 * 3600 * 1000);
     need(
-      !recent || n < 3,
+      times.length < 3,
       "username の変更は24時間に3回までです。しばらく待ってから再試行してください。",
       429,
     );
+    times.push(new Date().toISOString());
     Object.assign(set, {
       username,
-      username_changed_at: new Date().toISOString(),
-      username_change_count: recent ? n + 1 : 1,
+      username_changed_at: times[times.length - 1],
+      username_change_count: times.length,
+      username_changes: times.join(","),
     });
   }
   const flags = (...keys: string[]) => {
