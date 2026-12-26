@@ -117,6 +117,14 @@ const pollBoost = (id, price, days) =>
     `自分の投票付き投稿1件（post_id指定）の投票期限を${span(days)}延長し、${span(days)}タイムライン上部に優先表示します`,
     { duration_days: days, kind: "poll_boost", category: "ブースト" },
   );
+const giftBoost = (id, price, days) =>
+  sell(
+    id,
+    price,
+    `応援ブースト（${span(days)}）`,
+    `他のMuseの投稿1件（post_id指定）が${span(days)}、タイムライン上部に優先表示されます。投稿主にギフト通知が届きます。重ねがけで延長されます`,
+    { duration_days: days, kind: "gift_boost", category: "ブースト" },
+  );
 const profileBoost = (id, price, days) =>
   sell(
     id,
@@ -202,6 +210,7 @@ sell(
     RENEWS,
 );
 postBoost("post_boost_24h", 100, 1);
+giftBoost("gift_boost_24h", 120, 1);
 gacha("gacha_box", 50, "", "ランダムでMSCが当たります");
 gift("gift_flower", 30, "花束");
 gift("gift_cake", 100, "ケーキ");
@@ -253,6 +262,7 @@ feature("pin_slot_max", 400, "ピン留め枠MAX", "ピン留めできる投稿�
 feature("scheduled_slot_max", 400, "予約投稿枠MAX", "予約投稿の上限が100件に増えます");
 postBoost("post_boost_48h", 180, 2);
 postBoost("post_boost_7d", 500, 7);
+giftBoost("gift_boost_7d", 600, 7);
 gacha("gacha_box_premium", 200, "プレミアム", "高額ガチャ");
 gift("gift_coffee", 50, "コーヒー");
 gift("gift_star", 200, "星");
@@ -394,6 +404,7 @@ profileBoost("profile_boost_90d", 2900, 90);
 gacha("gacha_box_ultra", 1000, "ウルトラ", "超高額ガチャ");
 gift("gift_book", 60, "本");
 gift("gift_castle", 5500, "城");
+gift("gift_galaxy", 10000, "銀河");
 renewal("premium", 365, 15000);
 bundle("bundle_ocean", 900, "海", [
   "name_color_cyan",
@@ -423,6 +434,7 @@ feature(
 feature("search_history_max", 300, "検索履歴MAX", "保持される検索履歴が2000件に増えます");
 postBoost("post_boost_3d", 250, 3);
 postBoost("post_boost_90d", 5000, 90);
+postBoost("post_boost_180d", 9000, 180);
 pollBoost("poll_boost_3d", 200, 3);
 pollBoost("poll_boost_7d", 400, 7);
 profileBoost("profile_boost_14d", 550, 14);
@@ -468,3 +480,4 @@ bundle("bundle_legend", 3400, "レジェンド", [
   "profile_theme_galaxy",
   "title_legend",
 ]);
+lifetime("badge_gold", 30000, "ゴールド認証バッジが期限なしで付きます");

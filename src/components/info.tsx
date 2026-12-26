@@ -183,6 +183,10 @@ export function Coins() {
           </>,
           t("coins.useTip"),
           t("coins.useBet"),
+          <>
+            <A to="/bounties">{t("nav.bounties")}</A>
+            {t("coins.useBounty")}
+          </>,
         ]),
       )}
       {box(t("coins.lockedTitle"), <p>{t("coins.lockedBody")}</p>)}

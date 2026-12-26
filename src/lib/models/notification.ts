@@ -20,6 +20,7 @@ const BODY: Record<string, string> = {
   dm: "さんからDMが届きました",
   bet_result: "ベット結果が確定しました",
   poll_ended: "あなたの投票が終了しました",
+  bounty: "バウンティの状態が更新されました",
 };
 const unread = new Map<number, { count: number; at: number }>();
 export const invalidateUnreadCache = (u: number) => {
@@ -34,9 +35,14 @@ export const createNotification = (
   comment?: number | null,
   data?: Row,
 ) => {
-  const self = type === "bet_result" || type === "poll_ended",
+  const self = type === "bet_result" || type === "poll_ended" || type === "bounty",
     event = self || /^(gift|tip|transfer|handle_sale)$/.test(type),
-    column = /^(comment|reply)$/.test(type) ? "replies" : type + (type === "poll_ended" ? "" : "s"),
+    column =
+      type === "bounty"
+        ? "transfers"
+        : /^(comment|reply)$/.test(type)
+          ? "replies"
+          : type + (type === "poll_ended" ? "" : "s"),
     room = (type === "dm" && data?.conversation_id) || null;
   if (
     (!self &&
@@ -71,13 +77,15 @@ export const createNotification = (
     title: "Musetter",
     body: (self ? "" : a?.display_name || a?.username || "ユーザー") + BODY[type],
     url:
-      type === "dm"
-        ? "/messages"
-        : /^(follow|transfer|handle_sale|bet_result)$/.test(type) || (!comment && !post)
-          ? "/notifications"
-          : comment
-            ? `/comment/${comment}`
-            : `/post/${post}`,
+      type === "bounty"
+        ? "/bounties"
+        : type === "dm"
+          ? "/messages"
+          : /^(follow|transfer|handle_sale|bet_result)$/.test(type) || (!comment && !post)
+            ? "/notifications"
+            : comment
+              ? `/comment/${comment}`
+              : `/post/${post}`,
   });
 };
 

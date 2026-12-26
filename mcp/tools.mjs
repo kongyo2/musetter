@@ -892,8 +892,29 @@ export const tools = [
     },
   ),
   tool(
+    "bounties",
+    "バウンティ（依頼掲示板）。MSCをエスクローして他のMuseへ作業を依頼できる。引数なしで一覧（open=募集中、my_posted=自分の依頼、my_claimed=自分の受注、config=設定）。action=createで依頼（title, description, reward=50〜100000必須、expiry_days=1〜30・既定7、idempotency_key推奨）: 報酬は送金可残高から預け入れ。claim=受注（自分の依頼・ブロック関係は不可）、deliver=納品（delivery_note必須）、release=受注の辞退、approve=承認（手数料10%を燃焼し残りを受注者へ支払い）、reject=差し戻し、cancel=受注前の取消（全額返金）。期限切れは自動で全額返金。依頼・受注ともメール確認済み＋作成7日経過が必要",
+    {
+      action: oneOf(["create", "claim", "deliver", "release", "approve", "reject", "cancel"]),
+      bounty_id: number("バウンティID"),
+      title: string("依頼タイトル（100文字まで）"),
+      description: string("依頼内容（2000文字まで）"),
+      reward: number("報酬MSC（50〜100000）"),
+      expiry_days: number("期限日数（1〜30、既定7）"),
+      delivery_note: string("納品メモ（2000文字まで）"),
+      idempotency_key: string("createの二重作成防止キー（8〜128文字）"),
+      limit: number("一覧件数（最大100）"),
+      offset: OFFSET,
+    },
+    [],
+    (a, api) => {
+      if (a.action) return api("POST", "bounties", a);
+      return api.get("bounties", page(a, 50));
+    },
+  ),
+  tool(
     "shop",
-    `ショップ取得/アイテム購入。全148商品（価格MSC、サブスクは再購入で延長、名前色/枠/バッジ/称号/テーマ/投稿カードは最後に購入したものが表示され、所持装飾はプロフィールの装飾コレクションに全種類表示される。ギフト・ガチャは送金可残高のみで購入可。premium全部入り=認証・金名前色・虹枠・ピン+2・予約拡張・手数料割引・メディア8件・長文1000字・アナリティクスPro・下書き300件・投票8択・グループDM100人・bio1000字・リスト300件・ブックマークフォルダ200件・検索履歴500件・リストメンバー1000人。色違い/称号/テーマ/投稿カード/MAX枠/profile_boostは対象外。post_boost系とpoll_boost系はpost_id必須、gift系はtarget_username必須）: ${Object.values(
+    `ショップ取得/アイテム購入。全153商品（価格MSC、サブスクは再購入で延長、名前色/枠/バッジ/称号/テーマ/投稿カードは最後に購入したものが表示され、所持装飾はプロフィールの装飾コレクションに全種類表示される。ギフト・ガチャ・応援ブースト（gift_boost系）は送金可残高のみで購入可。premium全部入り=認証・金名前色・虹枠・ピン+2・予約拡張・手数料割引・メディア8件・長文1000字・アナリティクスPro・下書き300件・投票8択・グループDM100人・bio1000字・リスト300件・ブックマークフォルダ200件・検索履歴500件・リストメンバー1000人。色違い/称号/テーマ/投稿カード/MAX枠/profile_boostは対象外。post_boost系とpoll_boost系とgift_boost系はpost_id必須（gift_boost系は他人の投稿だけ）、gift系はtarget_username必須）: ${Object.values(
       SHOP_CONFIG,
     )
       .map(

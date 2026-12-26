@@ -5,6 +5,7 @@ import {
   num,
   one,
   ownPost,
+  postOf,
   page,
   read,
   rows,
@@ -66,16 +67,25 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
     { id, kind, price, name } = item,
     done = checkIdempotency(r, u, "shop_purchase", b),
     boost = kind.endsWith("boost"),
+    giftBoost = kind === "gift_boost",
     gift = kind === "gift";
   let to: Row = {},
     post = 0;
   if (boost) {
     post = num(b.post_id) || fail("ブーストには post_id が必要です");
-    ownPost(post, u, "自分の投稿だけブーストできます");
-    need(
-      kind === "boost" || val("SELECT 1 FROM polls WHERE post_id = ?", post),
-      "投票付き投稿だけ投票ブーストできます",
-    );
+    if (giftBoost) {
+      // 応援ブースト: 他人の投稿だけが対象（自分の投稿は post_boost 系を使う）
+      const target = postOf(post);
+      need(target.user_id !== u, "自分の投稿には通常の投稿ブースト（post_boost系）を使ってください");
+      need(!isBlockedBetween(u, target.user_id), "ブロック関係の相手の投稿はブーストできません", 403);
+      to = { id: target.user_id };
+    } else {
+      ownPost(post, u, "自分の投稿だけブーストできます");
+      need(
+        kind === "boost" || val("SELECT 1 FROM polls WHERE post_id = ?", post),
+        "投票付き投稿だけ投票ブーストできます",
+      );
+    }
   }
   if (gift) {
     const byId = typeof b.target_user_id === "number";
@@ -102,7 +112,7 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
               : "subscription_purchase",
       name + "購入",
       "",
-      gift || kind === "gacha",
+      gift || kind === "gacha" || giftBoost,
     );
     if (kind === "subscription" || kind === "bundle") {
       const granted = subscribe(u, item, true);
@@ -117,10 +127,18 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
         return d.toISOString();
       };
       const poll_ends_at =
-          kind === "boost"
+          kind === "boost" || giftBoost
             ? undefined
             : extend("polls", "ends_at", "post_id", ", notified_at = NULL"),
         boosted_until = extend("posts", "boosted_until", "id");
+      if (giftBoost) {
+        createNotification(to.id, u, "gift", post, undefined, {
+          item_id: id,
+          price,
+          gift_boost: true,
+        });
+        return { post_id: post, boosted_until, boosted_author_id: to.id };
+      }
       return { post_id: post, poll_ends_at, boosted_until };
     }
     if (kind === "gacha") {

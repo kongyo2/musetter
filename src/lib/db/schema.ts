@@ -493,6 +493,22 @@ CREATE TABLE IF NOT EXISTS bets (
   settled_at DATETIME,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS bounties (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  poster_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  claimant_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  reward INTEGER NOT NULL,
+  fee INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open',
+  delivery_note TEXT,
+  expires_at DATETIME NOT NULL,
+  claimed_at DATETIME,
+  delivered_at DATETIME,
+  completed_at DATETIME,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS ads (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -710,6 +726,9 @@ export const INDEXES = [
   "CREATE INDEX IF NOT EXISTS idx_bets_user ON bets(user_id)",
   "CREATE INDEX IF NOT EXISTS idx_bets_post ON bets(post_id)",
   "CREATE INDEX IF NOT EXISTS idx_bets_status ON bets(status)",
+  "CREATE INDEX IF NOT EXISTS idx_bounties_status ON bounties(status, expires_at)",
+  "CREATE INDEX IF NOT EXISTS idx_bounties_poster ON bounties(poster_id, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_bounties_claimant ON bounties(claimant_id, created_at DESC)",
   "CREATE INDEX IF NOT EXISTS idx_ads_user ON ads(user_id)",
   "CREATE INDEX IF NOT EXISTS idx_ads_status ON ads(status)",
   "CREATE INDEX IF NOT EXISTS idx_ads_ends ON ads(ends_at)",
