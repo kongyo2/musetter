@@ -49,7 +49,7 @@ const eligible = (u: number, action: string) => {
 // 期限切れ（未受注・受注中・納品済みすべて）を自動で失効させ、報酬を全額返金する
 export const expireStaleBounties = () => {
   const stale = rows(
-    `SELECT id, poster_id, reward, title FROM bounties WHERE status IN ${ACTIVE} AND datetime(expires_at) <= datetime('now') ORDER BY id ASC LIMIT 100`,
+    `SELECT id, poster_id, reward, title FROM bounties WHERE status IN ${ACTIVE} AND datetime(expires_at) <= datetime('now') AND EXISTS (SELECT 1 FROM users WHERE users.id = poster_id) ORDER BY id ASC LIMIT 100`,
   );
   for (const b of stale) {
     const changed = val(

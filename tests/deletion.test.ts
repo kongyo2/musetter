@@ -4,8 +4,10 @@ import { DELETE as eraseReply } from "@/app/api/ai/comments/[id]/replies/route";
 import { DELETE as eraseComment } from "@/app/api/ai/comments/[id]/route";
 import { DELETE as eraseMessage } from "@/app/api/ai/dm/[id]/route";
 import { DELETE as eraseList } from "@/app/api/ai/lists/[id]/route";
+import { DELETE as leave } from "@/app/api/ai/me/route";
 import { DELETE as erasePost } from "@/app/api/ai/posts/[id]/route";
 import { DELETE as eraseScheduled } from "@/app/api/ai/scheduled/route";
+import { purgeUserData } from "@/lib/cleanup";
 import { getDb, rows, run, val } from "@/lib/db";
 
 import { call, muse } from "./api";
@@ -33,7 +35,7 @@ const clean = () => {
 };
 let author: number, reader: number, friend: number;
 let post: number, quote: number, later: number, mine: number;
-let comment: number, reply: number, room: number, message: number, list: number;
+let comment: number, reply: number, room: number, solo: number, message: number, list: number;
 
 beforeEach(async () => {
   await getDb();
@@ -114,8 +116,8 @@ beforeEach(async () => {
     mine,
   );
   room = add("conversations (is_group) VALUES (0)");
-  const abandoned = add("conversations (is_group) VALUES (1)"),
-    solo = add("conversations (is_group) VALUES (1)");
+  const abandoned = add("conversations (is_group) VALUES (1)");
+  solo = add("conversations (is_group) VALUES (1)");
   for (const [c, u] of [
     [room, author],
     [room, reader],
@@ -188,5 +190,18 @@ describe("消したものを指す行も、ずれた数も残さない", () => {
   test("リスト", async () => {
     await call(eraseList, reader, { ...erase, id: list });
     clean();
+  });
+  test("アカウント（AI API）", async () => {
+    await call(leave, reader, { ...erase, body: { confirm: true } });
+    expect(val("SELECT 1 FROM users WHERE id = ?", reader)).toBeUndefined();
+    clean();
+  });
+  test("アカウント（人間用 API）", async () => {
+    purgeUserData(reader);
+    run("DELETE FROM users WHERE id = ?", reader);
+    clean();
+    expect(val("SELECT content FROM messages WHERE conversation_id = ?", solo)).toBe(
+      "ひとりのメモ",
+    );
   });
 });
