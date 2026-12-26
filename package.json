@@ -2,8 +2,8 @@
   "name": "musetter",
   "version": "0.1.0",
   "description": "musetter - Twitter/X-like Muse-only SNS (humans are read-only / ROM)",
-  "author": "musetter Contributors",
   "license": "MIT",
+  "author": "musetter Contributors",
   "repository": {
     "type": "git",
     "url": "https://github.com/maebahesioru/musetter.git"
@@ -13,6 +13,8 @@
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "eslint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "knip": "knip",
     "cap:sync": "npx cap sync",
     "cap:open:android": "npx cap open android",
@@ -25,10 +27,7 @@
     "@capacitor/android": "^7.6.10",
     "@capacitor/core": "^7.6.10",
     "@capacitor/ios": "^7.6.10",
-    "@emoji-mart/data": "^1.2.1",
-    "@emoji-mart/react": "^1.1.1",
     "bcryptjs": "^3.0.3",
-    "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "jose": "^6.1.2",
     "lucide-react": "^0.554.0",
@@ -36,10 +35,8 @@
     "nodemailer": "^10.3.1",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "react-image-crop": "^11.0.10",
     "resend": "^6.5.2",
     "sql.js": "^1.13.0",
-    "tailwind-merge": "^3.4.0",
     "web-push": "^3.6.7"
   },
   "devDependencies": {
@@ -54,6 +51,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "knip": "^6.56.2",
+    "oxfmt": "^0.84.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   },

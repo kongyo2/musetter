@@ -1,215 +1,155 @@
-import initSqlJs, { Database as SqlJsDatabase, SqlJsStatic } from 'sql.js';
-import path from 'path';
-import fs from 'fs';
-import { createBackup, getPendingRestoreFileName, clearPendingRestore } from '../backup';
-import { hashOpaqueToken } from '../tokenHash';
-import { createUsersTable, createSessionsTable, createPostsTable, createEngagementTables, createPushSubscriptionsTable } from './schema';
-import { createPollTables, createAuditTables, createListTables, createMessageTables, createSocialTables, createMiscTables, createProfileViewsTable, createIndexes } from './schema-extended';
-import { createEconomyTables, createAdTables, createShopTables, createHandleMarketTables } from './schema-economy';
-import { createAiTables } from './schema-ai';
+import fs from "node:fs";
+import path from "node:path";
 
-const dbPath = path.join(process.cwd(), 'data', 'app.db');
+import initSqlJs, { type Database, type SqlJsStatic, type SqlValue } from "sql.js";
 
-const globalForDb = globalThis as unknown as {
-  db: SqlJsDatabase | null;
-  SQL: SqlJsStatic | null;
+import type { readJsonSafe } from "../body";
+import { migrate } from "./migrate";
+
+const data = (...p: string[]) => path.join(process.cwd(), "data", ...p),
+  FILE = data("app.db"),
+  BACKUPS = data("backups"),
+  g = globalThis as unknown as { db: Database; SQL?: SqlJsStatic };
+export let db = g.db;
+
+export type Row = Awaited<ReturnType<typeof readJsonSafe>>;
+export const rows = <T = Row>(sql: string, ...p: SqlValue[]): T[] => {
+  const r = db.exec(sql, p)[0];
+  return r ? r.values.map((v) => Object.fromEntries(r.columns.map((c, i) => [c, v[i]])) as T) : [];
+};
+export const one = <T = Row>(sql: string, ...p: SqlValue[]): T | undefined => rows<T>(sql, ...p)[0];
+export const val = (sql: string, ...p: SqlValue[]): Row[string] =>
+  db.exec(sql, p)[0]?.values[0]?.[0];
+export const marks = (a: unknown[]) => a.map(() => "?").join(",");
+export const run = (sql: string, ...p: SqlValue[]) => {
+  db.run(sql, p);
+};
+let inTx = false;
+export const tx = <T>(f: () => T): T => {
+  if (inTx) return f();
+  run("BEGIN IMMEDIATE");
+  inTx = true;
+  try {
+    const r = f();
+    run("COMMIT");
+    return r;
+  } catch (e) {
+    run("ROLLBACK");
+    throw e;
+  } finally {
+    inTx = false;
+  }
+};
+type Err = (message: string, status?: number, code?: string) => Response;
+export const fail = (m: string, s = 400, c?: string): never => {
+  throw (f: Err) => f(m, s, c);
+};
+export function need(x: unknown, m: string, s?: number, c?: string): asserts x {
+  if (!x) fail(m, s, c);
+}
+export const attempt = (label: string, f: () => unknown) => {
+  try {
+    f();
+    return true;
+  } catch (e) {
+    console.error(label, e);
+    return false;
+  }
+};
+export const toggle = (
+  table: string,
+  column: string,
+  u: number,
+  id: number | string,
+  add: boolean,
+  count?: string,
+  owner = "user_id",
+) => {
+  const where = `FROM ${table} WHERE ${owner} = ? AND ${column} = ?`,
+    c = table.replace("comment_", "") + "_count";
+  if (!!val("SELECT 1 " + where, u, id) === add) return false;
+  run(add ? `INSERT INTO ${table} (${owner}, ${column}) VALUES (?, ?)` : "DELETE " + where, u, id);
+  if (count)
+    run(
+      `UPDATE ${count} SET ${c} = ${add ? c + " + 1" : `CASE WHEN ${c} > 0 THEN ${c} - 1 ELSE 0 END`} WHERE id = ?`,
+      id,
+    );
+  saveDb();
+  return true;
 };
 
-let db: SqlJsDatabase | null = globalForDb.db || null;
-let SQL: SqlJsStatic | null = globalForDb.SQL || null;
-
-export async function getDb(): Promise<SqlJsDatabase> {
-  if (db) return db;
-
-  if (!SQL) {
-    const wasmBinary = fs.readFileSync(
-      path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm')
-    );
-    SQL = await initSqlJs({ wasmBinary: wasmBinary.buffer as ArrayBuffer });
-  }
-
-  const dataDir = path.dirname(dbPath);
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
-  }
-
-  let currentDb: SqlJsDatabase;
-  if (fs.existsSync(dbPath)) {
-    const buffer = fs.readFileSync(dbPath);
-    currentDb = new SQL.Database(buffer);
-    // 管理画面の復元はインメモリDBと差し替えられないため予約方式にしている。
-    // 起動時にファイルを読んだ直後、初期化前に予約先バックアップで置き換える。
-    const pendingRestore = getPendingRestoreFileName();
-    if (pendingRestore) {
-      const restorePath = path.join(process.cwd(), 'data', 'backups', pendingRestore);
-      if (fs.existsSync(restorePath)) {
-        const restoreBuffer = fs.readFileSync(restorePath);
-        currentDb = new SQL.Database(restoreBuffer);
-        console.log('[Backup] Applied scheduled restore: ' + pendingRestore);
-      } else {
-        console.error('[Backup] Scheduled restore file missing: ' + pendingRestore);
-      }
-      clearPendingRestore();
-    }
-  } else {
-    currentDb = new SQL.Database();
-  }
-
-  const migrated = initializeDatabase(currentDb);
-  db = currentDb;
-  globalForDb.db = db;
-  globalForDb.SQL = SQL;
-
-  if (!fs.existsSync(dbPath) || migrated) {
-    saveDatabase(currentDb);
-  }
-
-  return db;
-}
-
-function saveDatabase(database: SqlJsDatabase) {
-  const data = database.export();
-  const buffer = Buffer.from(data);
-  // 直接上書きすると書き込み途中のクラッシュやディスク枯渇で app.db が壊れる。
-  // 同一ディレクトリの一時ファイルへ書いて fsync してから rename で差し替える（原子的更新）。
-  const tmpPath = `${dbPath}.tmp-${process.pid}`;
-  let fd: number | null = null;
+const write = (d: Database) => {
+  const tmp = `${FILE}.tmp-${process.pid}`;
   try {
-    fd = fs.openSync(tmpPath, "w");
-    fs.writeSync(fd, buffer, 0, buffer.length, 0);
-    fs.fsyncSync(fd);
-    fs.closeSync(fd);
-    fd = null;
-    fs.renameSync(tmpPath, dbPath);
-  } catch (error) {
-    if (fd !== null) {
-      try { fs.closeSync(fd); } catch {}
-    }
-    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
-    throw error;
+    fs.writeFileSync(tmp, d.export(), { flush: true });
+    fs.renameSync(tmp, FILE);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
   }
-}
-
-function initializeDatabase(database: SqlJsDatabase): boolean {
-  createUsersTable(database);
-  let migrated = createSessionsTable(database);
-  createPostsTable(database);
-  createEngagementTables(database);
-  createPushSubscriptionsTable(database);
-  createPollTables(database);
-  createAuditTables(database);
-  createListTables(database);
-  createMessageTables(database);
-  // 参加者ごとの既読位置を追加する（既存DBはALTER、初回はバックフィル）
-  const participantColumns = database.exec("PRAGMA table_info(conversation_participants)");
-  const hasLastReadColumn = participantColumns.length > 0
-    && participantColumns[0].values.some((row) => String(row[1]) === "last_read_message_id");
-  if (!hasLastReadColumn) {
-    database.run("ALTER TABLE conversation_participants ADD COLUMN last_read_message_id INTEGER DEFAULT 0");
-    database.run("UPDATE conversation_participants SET last_read_message_id = COALESCE((SELECT MAX(m.id) FROM messages m WHERE m.conversation_id = conversation_participants.conversation_id AND m.is_read = 1 AND m.sender_id != conversation_participants.user_id), 0)");
-    migrated = true;
-  }
-  createSocialTables(database);
-  createMiscTables(database);
-  createEconomyTables(database);
-  createAdTables(database);
-  createShopTables(database);
-  createHandleMarketTables(database);
-  createProfileViewsTable(database);
-  createAiTables(database);
-  // setlog別機能は削除済み（2026-12-18）。残っていたテーブルも落とす。
-  const setlogTables = database.exec(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('setlog_entries','setlog_invites','setlog_members','setlog_rooms')"
-  );
-  if (setlogTables.length && setlogTables[0].values.length) {
-    for (const row of setlogTables[0].values) {
-      database.run(`DROP TABLE IF EXISTS "${String(row[0])}"`);
-    }
-    migrated = true;
-  }
-  // アップロード実ファイルの台帳（ユーザー別の保存量クォータ計算に使う）
-  database.run(
-    "CREATE TABLE IF NOT EXISTS upload_files (" +
-      "path TEXT PRIMARY KEY, " +
-      "user_id INTEGER NOT NULL, " +
-      "bytes INTEGER NOT NULL, " +
-      "created_at TEXT DEFAULT CURRENT_TIMESTAMP)"
-  );
-  createIndexes(database);
-
-  // 旧バージョンが平文で保存したリセット/復旧トークンを起動時にハッシュへ移行する
-  const legacyTokenRows = database.exec(
-    "SELECT id, reset_token FROM users WHERE reset_token IS NOT NULL AND reset_token NOT LIKE 'sha256:%'"
-  );
-  if (legacyTokenRows.length > 0) {
-    for (const row of legacyTokenRows[0].values) {
-      database.run("UPDATE users SET reset_token = ? WHERE id = ?", [
-        hashOpaqueToken(String(row[1])),
-        row[0],
-      ]);
-      migrated = true;
+};
+export const getDb = async () => {
+  if (db) return db;
+  const SQL = (g.SQL ??= await initSqlJs({
+    wasmBinary: fs.readFileSync(
+      path.join(process.cwd(), "node_modules", "sql.js", "dist", "sql-wasm.wasm"),
+    ).buffer as ArrayBuffer,
+  }));
+  fs.mkdirSync(data(), { recursive: true });
+  const old = fs.existsSync(FILE);
+  let next = new SQL.Database(old ? fs.readFileSync(FILE) : undefined);
+  if (old) {
+    const marker = data("backups", ".pending-restore"),
+      name = fs.existsSync(marker) ? fs.readFileSync(marker, "utf8").trim() : "",
+      file = data("backups", name);
+    if (/^[\w.-]*\.db$/.test(name)) {
+      if (fs.existsSync(file)) {
+        next = new SQL.Database(fs.readFileSync(file));
+        console.log("[Backup] Applied scheduled restore: " + name);
+      } else console.error("[Backup] Scheduled restore file missing: " + name);
+      fs.rmSync(marker);
     }
   }
+  const migrated = migrate(next);
+  db = g.db = next;
+  if (!old || migrated) write(db);
+  return db;
+};
 
-  // 旧バージョンが平文で保存したメール確認トークンもハッシュへ移行し、期限を付与する
-  const legacyVerifyRows = database.exec(
-    "SELECT id, verification_token FROM users WHERE verification_token IS NOT NULL AND verification_token NOT LIKE 'sha256:%'"
-  );
-  if (legacyVerifyRows.length > 0) {
-    for (const row of legacyVerifyRows[0].values) {
-      database.run(
-        "UPDATE users SET verification_token = ?, verification_token_expiry = datetime('now', '+24 hours') WHERE id = ?",
-        [hashOpaqueToken(String(row[1])), row[0]]
-      );
-      migrated = true;
-    }
+const backup = () => {
+  const name = `app_${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.db`;
+  fs.mkdirSync(BACKUPS, { recursive: true });
+  fs.copyFileSync(FILE, data("backups", name));
+  console.log("[Backup] Created: " + name);
+  for (const { f } of fs
+    .readdirSync(BACKUPS)
+    .filter((f) => /^app_.*\.db$/.test(f))
+    .map((f) => ({ f, at: +fs.statSync(data("backups", f)).mtime }))
+    .sort((a, b) => b.at - a.at)
+    .slice(10)) {
+    fs.unlinkSync(data("backups", f));
+    console.log("[Backup] Deleted old backup: " + f);
   }
-
-  return migrated;
-}
-
-let lastBackupTime = 0;
-const BACKUP_INTERVAL = 30 * 60 * 1000;
-
-let lastSaveAt = 0;
-let scheduledSaveTimer: ReturnType<typeof setTimeout> | null = null;
-let scheduledSaveWaiters: Array<() => void> = [];
-const SAVE_THROTTLE_MS = 5000;
-
-export async function saveDb() {
-  if (db) {
-    saveDatabase(db);
-    const now = Date.now();
-    lastSaveAt = now;
-    if (now - lastBackupTime > BACKUP_INTERVAL) {
-      createBackup();
-      lastBackupTime = now;
-    }
+};
+let backedUp = 0,
+  saved = 0,
+  timer: unknown;
+export const saveDb = () => {
+  if (!db || inTx) return;
+  write(db);
+  saved = Date.now();
+  if (saved - backedUp > 1800000) {
+    attempt("[Backup] Error:", backup);
+    backedUp = saved;
   }
-}
-
-/**
- * 閲覧数・既読などの高頻度かつ非クリティカルな更新を、
- * 最大 5 秒に 1 回の全 DB 書き込みへまとめる。
- * 返る Promise は実際の保存完了後に解決する。
- */
-export function saveDbSoon(): Promise<void> {
-  if (!db) return Promise.resolve();
-  return new Promise((resolve) => {
-    scheduledSaveWaiters.push(resolve);
-    if (scheduledSaveTimer) return;
-    const delay = Math.max(0, lastSaveAt + SAVE_THROTTLE_MS - Date.now());
-    scheduledSaveTimer = setTimeout(async () => {
-      scheduledSaveTimer = null;
-      const waiters = scheduledSaveWaiters;
-      scheduledSaveWaiters = [];
-      try {
-        await saveDb();
-      } catch (error) {
-        console.error('Deferred saveDb failed:', error);
-      } finally {
-        for (const waiter of waiters) waiter();
-      }
-    }, delay);
-  });
-}
+};
+export const saveDbSoon = () => {
+  if (db)
+    timer ??= setTimeout(
+      () => {
+        timer = undefined;
+        attempt("Deferred saveDb failed:", saveDb);
+      },
+      Math.max(0, saved + 5000 - Date.now()),
+    );
+};

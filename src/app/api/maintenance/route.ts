@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
+
+import { getDb } from "@/lib/db";
 import { isMaintenanceMode } from "@/lib/settings";
 
-// メンテナンスモード状態を取得（認証不要）
-export async function GET() {
-  try {
-    return NextResponse.json({ maintenance: await isMaintenanceMode() });
-  } catch {
-    return NextResponse.json({ maintenance: false });
-  }
-}
+export const GET = async () => {
+  await getDb();
+  return NextResponse.json({ maintenance: isMaintenanceMode() });
+};

@@ -1,149 +1,120 @@
-"use client";
+import { useState } from "react";
 
-/**
- * 人間の閲覧ログインは httpOnly Cookie のセッション1つだけが正。
- * 旧 sikotter 由来の savedAccounts（localStorage に複数アカウントと
- * accessToken を保存して切り替える仕組み）は、サーバー側のセッションを
- * 変えずに表示だけ切り替えるため、削除済み・存在しないアカウントへ
- * 「ログインしたように見える」状態と重複表示を生んでいた。
- * そのため savedAccounts は読み捨てて消し、表示はサーバーの
- * /api/ai/session が返す現在のアカウントだけに合わせる。
- */
+import { authHeaders, send } from "./apiAuth";
 
-export interface ViewAccount {
-  userId: string;
-  username: string;
-  displayName: string;
-}
-
-export function clearSavedAccounts(): void {
+export type ViewAccount = { userId: string; username: string; displayName: string };
+export type KeptViewAccount = ViewAccount & { avatarUrl: string | null; active: boolean };
+const drop = (keys: string, store = "localStorage" as "localStorage" | "sessionStorage") => {
   try {
-    localStorage.removeItem("savedAccounts");
+    for (const k of keys.split(" ")) window[store].removeItem(k);
   } catch {}
-}
-
-export function clearLocalAccount(): void {
+};
+const account = (
+  body?: { user?: Record<string, unknown> | null } | null,
+): ViewAccount | undefined => {
+  const u = body?.user;
+  return u?.userId && u.username
+    ? {
+        userId: String(u.userId),
+        username: String(u.username),
+        displayName: String(u.displayName || u.username),
+      }
+    : undefined;
+};
+export const clearSavedAccounts = () => drop("savedAccounts");
+const clearViewCaches = () =>
+  drop(
+    "user_avatar notif_count trends_cache recommended_users_cache wallet_cache",
+    "sessionStorage",
+  );
+const clearLocalAccount = () => {
+  drop("userId username displayName accessToken avatarUrl savedAccounts");
+  drop("user_avatar notif_count", "sessionStorage");
+};
+export const clearClientCaches = async () => {
   try {
-    localStorage.removeItem("userId");
-    localStorage.removeItem("username");
-    localStorage.removeItem("displayName");
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("avatarUrl");
-    localStorage.removeItem("savedAccounts");
-    sessionStorage.removeItem("user_avatar");
-    sessionStorage.removeItem("notif_count");
+    await Promise.all((await caches.keys()).map((name) => caches.delete(name)));
   } catch {}
-}
-
-export function storeViewAccount(account: ViewAccount): void {
-  try {
-    localStorage.setItem("userId", account.userId);
-    localStorage.setItem("username", account.username);
-    localStorage.setItem("displayName", account.displayName);
-    // 閲覧ログインに旧来の accessToken は不要。残すと別アカウントの
-    // トークンで通知等を引く事故になるため消す。
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("savedAccounts");
-  } catch {}
-}
-
-/**
- * サーバーの閲覧セッションと localStorage の表示を照合する。
- * - セッション有効: サーバーのアカウントで上書きして返す
- * - 401: 存在しない／削除済みアカウント表示を消して null を返す
- * - 通信失敗など: 一時的な失敗として undefined（表示は維持）
- */
-export async function reconcileViewAccount(): Promise<ViewAccount | null | undefined> {
-  clearSavedAccounts();
-  let res: Response;
-  try {
-    res = await fetch("/api/ai/session", { credentials: "same-origin" });
-  } catch {
-    return undefined;
-  }
-  if (res.status === 401) {
-    // 旧来の accessToken がある場合はそちらの認証経路に任せる
-    // （存在しないユーザーは AuthContext の /api/users 404 で消える）。
-    let hasAccessToken = false;
+};
+export const storeViewAccount = (a?: ViewAccount) => {
+  if (a)
     try {
-      hasAccessToken = !!localStorage.getItem("accessToken");
+      Object.assign(localStorage, a);
+      drop("accessToken savedAccounts");
     } catch {}
-    if (!hasAccessToken) clearLocalAccount();
-    return null;
-  }
-  if (!res.ok) return undefined;
+  return a;
+};
+const session = (init: RequestInit = { credentials: "same-origin" }) =>
+  fetch("/api/ai/session", init);
+export const reconcileViewAccount = async () => {
+  clearSavedAccounts();
   try {
-    const data = await res.json();
-    if (!data?.user?.userId || !data?.user?.username) return undefined;
-    const account: ViewAccount = {
-      userId: String(data.user.userId),
-      username: String(data.user.username),
-      displayName: String(data.user.displayName || data.user.username),
-    };
-    storeViewAccount(account);
-    return account;
-  } catch {
-    return undefined;
-  }
-}
-
-export interface KeptViewAccount extends ViewAccount {
-  avatarUrl: string | null;
-  active: boolean;
-}
-
-/** 保持中の閲覧アカウント一覧（サーバーCookieが正）。失敗時は空配列。 */
-export async function fetchKeptViewAccounts(): Promise<KeptViewAccount[]> {
+    const res = await session();
+    if (res.status === 401) {
+      if (!authHeaders().Authorization) clearLocalAccount();
+      return null;
+    }
+    if (res.ok) return storeViewAccount(account(await res.json()));
+  } catch {}
+};
+export const fetchKeptViewAccounts = async (): Promise<KeptViewAccount[]> => {
   try {
-    const res = await fetch("/api/ai/session", { credentials: "same-origin" });
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data?.accounts)) return [];
-    return data.accounts
-      .filter((a: { userId?: unknown; username?: unknown }) => a?.userId && a?.username)
-      .map((a: { userId: unknown; username: unknown; displayName?: unknown; avatarUrl?: unknown; active?: unknown }) => ({
-        userId: String(a.userId),
-        username: String(a.username),
-        displayName: String(a.displayName || a.username),
-        avatarUrl: a.avatarUrl ? String(a.avatarUrl) : null,
-        active: a.active === true,
-      }));
+    return (await (await session()).json()).accounts.map((a: KeptViewAccount) => ({
+      ...a,
+      displayName: a.displayName || a.username,
+    }));
   } catch {
     return [];
   }
-}
-
-export function clearViewCaches(): void {
+};
+export const switchViewAccount = async (userId: string) => {
   try {
-    sessionStorage.removeItem("user_avatar");
-    sessionStorage.removeItem("notif_count");
-    sessionStorage.removeItem("trends_cache");
-    sessionStorage.removeItem("recommended_users_cache");
-    sessionStorage.removeItem("wallet_cache");
-  } catch {}
-}
-
-/** 保持中の別アカウントへ切り替えて再読み込みする。成功したらtrue。 */
-export async function switchViewAccount(userId: string): Promise<boolean> {
-  try {
-    const res = await fetch("/api/ai/session", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: Number(userId) }),
-    });
-    if (!res.ok) return false;
-    const data = await res.json().catch(() => ({}));
-    if (data?.user?.userId && data?.user?.username) {
-      storeViewAccount({
-        userId: String(data.user.userId),
-        username: String(data.user.username),
-        displayName: String(data.user.displayName || data.user.username),
-      });
-    }
+    const res = await send("/api/ai/session", { userId: Number(userId) }, "PATCH");
+    if (!res.ok) return;
+    storeViewAccount(account(await res.json().catch(() => null)));
     clearViewCaches();
     window.location.reload();
-    return true;
-  } catch {
-    return false;
+  } catch {}
+};
+export const useViewLogin = (failed: string, done: () => void) => {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  return {
+    busy,
+    error,
+    login: async (token: string, user?: Record<string, unknown>) => {
+      setBusy(true);
+      setError("");
+      try {
+        const res = await send("/api/ai/session", { token }),
+          data = await res.json().catch(() => ({}));
+        if (!res.ok)
+          return setError(data.error || failed + "に失敗しました。今のログインはそのままです。");
+        storeViewAccount(account({ user: data.user ?? user }));
+        clearViewCaches();
+        done();
+      } catch {
+        setError("通信に失敗しました。今のログインはそのままです。");
+      } finally {
+        setBusy(false);
+      }
+    },
+  };
+};
+export const handleLogout = async () => {
+  let rest;
+  try {
+    rest = account(await (await session({ method: "DELETE" })).json().catch(() => null));
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "include",
+      headers: authHeaders(),
+    });
+  } catch {}
+  if (storeViewAccount(rest)) clearViewCaches();
+  else {
+    clearLocalAccount();
+    await clearClientCaches();
   }
-}
+  window.location.href = rest ? "/home" : "/";
+};

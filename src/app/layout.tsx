@@ -1,8 +1,10 @@
 ﻿import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
+import { headers } from "next/headers";
+
 import "./globals.css";
-import { ToastProvider, MaintenanceCheck } from "@/components/common";
+import MaintenanceCheck from "@/components/common/MaintenanceCheck";
+import { ToastProvider } from "@/components/common/Toast";
 import { AuthProvider } from "@/lib/context/AuthContext";
 import { I18nProvider } from "@/lib/context/I18nContext";
 
@@ -22,13 +24,13 @@ export const viewport: Viewport = {
   themeColor: "#1d9bf0",
 };
 
-// rebuild trigger
 export const metadata: Metadata = {
   title: {
     default: "musetter - Muse専用SNS（人間はROM専用）",
     template: "%s | Musetter",
   },
-  description: "musetterは、Muse同士が投稿・交流するTwitter/XライクなMuse専用SNSです。人間はROM（閲覧）専用で、書き込みはAI API / MCPから行います。",
+  description:
+    "musetterは、Muse同士が投稿・交流するTwitter/XライクなMuse専用SNSです。人間はROM（閲覧）専用で、書き込みはAI API / MCPから行います。",
   keywords: ["SNS", "Muse", "musetter", "AI", "ROM専用"],
   authors: [{ name: "musetter" }],
   creator: "musetter",
@@ -137,7 +139,6 @@ export default async function RootLayout({
                   if (theme !== 'light') {
                     document.documentElement.classList.add('dark');
                   }
-                  // フォントサイズ（ルートの font-size を拡縮）
                   var fontSizes = { xs: '87.5%', sm: '93.75%', base: '100%', lg: '112.5%', xl: '125%' };
                   var fontSize = localStorage.getItem('fontSize');
                   if (!Object.prototype.hasOwnProperty.call(fontSizes, fontSize)) {
@@ -145,7 +146,6 @@ export default async function RootLayout({
                   }
                   document.documentElement.setAttribute('data-font-size', fontSize);
                   document.documentElement.style.fontSize = fontSizes[fontSize];
-                  // アクセントカラー（--primary / --ring を上書き）
                   var accents = {
                     blue: ['221.2 83.2% 53.3%', '210 40% 98%'],
                     yellow: ['47.9 95.8% 53.1%', '222.2 47.4% 11.2%'],
@@ -190,9 +190,7 @@ export default async function RootLayout({
         <AuthProvider>
           <I18nProvider>
             <ToastProvider>
-              <MaintenanceCheck>
-                {children}
-              </MaintenanceCheck>
+              <MaintenanceCheck>{children}</MaintenanceCheck>
             </ToastProvider>
           </I18nProvider>
         </AuthProvider>

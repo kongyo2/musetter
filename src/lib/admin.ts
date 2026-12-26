@@ -1,11 +1,8 @@
-import { getDb } from "./db";
+import { need, val } from "./db";
 
-// 管理者チェック（is_adminフラグで検証）
-export async function isAdmin(userId: number): Promise<boolean> {
-  const db = await getDb();
-  const result = db.exec(
-    "SELECT id FROM users WHERE id = ? AND is_admin = 1",
-    [userId]
-  );
-  return result.length > 0 && result[0].values.length > 0;
-}
+export const isAdmin = (u: number) => val("SELECT is_admin FROM users WHERE id = ?", u) === 1;
+export const overrule = (u: number, owner: number, message: string) => {
+  const byAdmin = owner !== u;
+  need(!byAdmin || isAdmin(u), message, 403);
+  return byAdmin;
+};

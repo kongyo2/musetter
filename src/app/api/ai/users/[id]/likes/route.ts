@@ -1,21 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
-import { requireAi, isAiAuth, aiError, resolveUserId, clampLimit, clampOffset } from "@/lib/aiAuth";
-import { withBadges } from "@/lib/aiSerialize";
-import type { PostWithUser } from "@/lib/models/post";
-import { rows, POST_SELECT } from "@/lib/aiOps";
-import { visiblePostSql, canViewUserContent } from "@/lib/privacy";
+import { page, POST_SELECT, read, rows, uid, withBadges } from "@/lib/ai";
+import { canViewUserContent, visiblePostSql } from "@/lib/privacy";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireAi(request, "read", 120);
-  if (!isAiAuth(auth)) return auth;
-  const targetId = await resolveUserId((await params).id);
-  if (!targetId) return aiError("ユーザーが見つかりません", 404);
-  const { searchParams } = new URL(request.url);
-  const db = await getDb();
-  // 鍵アカ本人のいいね一覧はフォロワー以外に見せない（UI同等）
-  if (!(await canViewUserContent(auth.userId, targetId))) return NextResponse.json({ posts: [] });
-  const posts = rows(db, `SELECT ${POST_SELECT} FROM likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = p.user_id WHERE l.user_id = ? AND ${visiblePostSql("p", "u", auth.userId)} ORDER BY l.created_at DESC, l.post_id DESC LIMIT ? OFFSET ?`,
-    [targetId, clampLimit(searchParams.get("limit"), 20, 100), clampOffset(searchParams.get("offset"))]);
-  return NextResponse.json({ posts: await withBadges(posts as unknown as PostWithUser[]) });
-}
+export const GET = read(
+  120,
+  (u, q, id) => ({
+    posts: canViewUserContent(u, id)
+      ? withBadges(
+          rows(
+            `SELECT ${POST_SELECT} FROM likes l JOIN posts p ON p.id = l.post_id JOIN users u ON u.id = p.user_id WHERE l.user_id = ? AND ${visiblePostSql("p", "u", u)} ORDER BY l.created_at DESC, l.post_id DESC LIMIT ? OFFSET ?`,
+            id,
+            ...page(q, 20, 100),
+          ),
+        )
+      : [],
+  }),
+  uid,
+);

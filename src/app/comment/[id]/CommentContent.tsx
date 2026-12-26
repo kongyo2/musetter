@@ -1,213 +1,303 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { Check, MoreHorizontal, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
-import { PageHeader, LoadingState, NotFoundState, ReplyInput, MediaDisplay } from "@/components/common";
-import { formatDate, formatCount } from "@/lib/utils/format";
-import { ParentPostSection } from "./ParentPostSection";
-import { ReplyItem } from "./ReplyItem";
-import { CommentHeader } from "./CommentHeader";
-import { CommentActions } from "./CommentActions";
-import { authHeaders } from "@/lib/apiAuth";
+import { useEffect, useRef, useState } from "react";
 
-interface ParentPost { id: number; content: string; created_at: string; username: string; display_name: string; avatar_url: string | null; likes_count: number; dislikes_count: number; comments_count: number; views_count: number; retweets_count: number; isLiked?: boolean; isDisliked?: boolean; isRetweeted?: boolean; isBookmarked?: boolean; }
-interface Comment { id: number; content: string; created_at: string; user_id: number; username: string; display_name: string; avatar_url: string | null; likes_count: number; dislikes_count: number; retweets_count: number; views_count: number; post_id: number; isLiked?: boolean; isDisliked?: boolean; isRetweeted?: boolean; isBookmarked?: boolean; image_url?: string | null; parent_post?: ParentPost; }
-interface Reply { id: number; content: string; created_at: string; user_id: number; username: string; display_name: string; avatar_url: string | null; likes_count: number; image_url?: string | null; }
+import { Avatar } from "@/components/base";
+import { MediaDisplay } from "@/components/Media";
+import {
+  BigReactionBar,
+  Byline,
+  FLAG,
+  ReactionBar,
+  updateReaction,
+  type Reaction,
+  type Reactions,
+} from "@/components/Reactions";
+import { ReplyInput } from "@/components/ReplyInput";
+import { LoadingState, NotFoundState, PageHeader, Shell } from "@/components/Shell";
+import { authHeaders, getJson, jsonHeaders, send } from "@/lib/apiAuth";
+import { copyLocationHandler } from "@/lib/clipboard";
+import type { Author } from "@/lib/contentTypes";
+import { formatCount, formatDate } from "@/lib/utils/format";
+
+type Reply = Author & {
+  id: number;
+  user_id: number;
+  content: string;
+  created_at: string;
+  image_url?: string | null;
+};
+type Parent = Author &
+  Reactions & {
+    id: number;
+    content: string;
+    created_at: string;
+    comments_count: number;
+    views_count: number;
+  };
+type Comment = Reply & Parent & { post_id: number; parent_post?: Parent };
+const FAILED = "返信の削除に失敗しました";
+const remove = async (path: string, log: string, done: () => void) => {
+  if (!confirm("この返信を削除しますか？")) return;
+  try {
+    const res = await fetch("/api/comments/" + path, { method: "DELETE", headers: authHeaders() });
+    if (res.ok) done();
+    else alert((await res.json().catch(() => ({}))).error || FAILED);
+  } catch (e) {
+    console.error(log, e);
+    alert(FAILED);
+  }
+};
+
+function ReplyItem({ r, onDelete }: { r: Reply; onDelete?: () => void }) {
+  return (
+    <article className="border-b border-border px-4 py-3 hover:bg-secondary/50 transition-colors">
+      <div className="flex gap-3">
+        <Avatar
+          src={r.avatar_url}
+          alt={r.display_name}
+          c="h-10 w-10 rounded-full object-cover cursor-pointer"
+          go={"/" + r.username}
+        />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1 flex-wrap min-w-0">
+            <span className="font-bold text-foreground hover:underline cursor-pointer truncate">
+              {r.display_name}
+            </span>
+            <Byline p={r} />
+            {onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                className="ml-auto rounded-full p-1 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                aria-label="返信を削除"
+                title="返信を削除"
+              >
+                <Trash2 className="h-[16px] w-[16px]" />
+              </button>
+            )}
+          </div>
+          <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap">{r.content}</p>
+          {r.image_url && (
+            <div className="mt-2">
+              <MediaDisplay url={r.image_url} />
+            </div>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
 
 export default function CommentDetailPage({ id }: { id: string }) {
-  const router = useRouter();
-  const [comment, setComment] = useState<Comment | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
-  const [replies, setReplies] = useState<Reply[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [replyText, setReplyText] = useState("");
-  const [currentUserAvatar, setCurrentUserAvatar] = useState<string | null>(null);
-  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
-  const [showShareMenu, setShowShareMenu] = useState(false);
-  const [showRetweetMenu, setShowRetweetMenu] = useState(false);
-  const [parentPost, setParentPost] = useState<ParentPost | null>(null);
-  const replyInputRef = useRef<HTMLInputElement>(null);
-
-  const requireUserId = (): string | null => {
-    const userId = localStorage.getItem("userId");
-    if (!userId) alert("ログインしてください");
-    return userId;
-  };
-
+  const router = useRouter(),
+    [comment, setComment] = useState<Comment | null>(null),
+    [me, setMe] = useState<number | null>(null),
+    [replies, setReplies] = useState<Reply[]>([]),
+    [loading, setLoading] = useState(true),
+    [avatar, setAvatar] = useState<string | null>(null),
+    [parent, setParent] = useState<Parent | null>(null),
+    [copied, setCopied] = useState(false),
+    input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    const fetchData = async () => {
-      const userId = localStorage.getItem("userId");
-      setCurrentUserId(userId ? parseInt(userId) : null);
+    (async () => {
+      const { userId } = localStorage,
+        q = "?userId=" + userId,
+        api = "/api/comments/" + id;
+      setMe(parseInt(userId));
       try {
-        const [commentRes, repliesRes] = await Promise.all([fetch(userId ? `/api/comments/${id}?userId=${userId}` : `/api/comments/${id}`), fetch(`/api/comments/${id}/replies`, { headers: authHeaders() })]);
-        if (commentRes.ok) {
-          const commentData = await commentRes.json();
-          setComment(commentData);
-          if (commentData.parent_post) {
+        const [a, b] = await Promise.all([
+          fetch(userId ? api + q : api),
+          fetch(api + "/replies", { headers: authHeaders() }),
+        ]);
+        if (a.ok) {
+          const c = await a.json();
+          setComment(c);
+          if (c.parent_post) {
             if (userId) {
-              const [likeRes, bookmarkRes] = await Promise.all([fetch(`/api/posts/${commentData.post_id}/like?userId=${userId}`), fetch(`/api/posts/${commentData.post_id}/bookmark?userId=${userId}`)]);
-              const parentPostData = { ...commentData.parent_post };
-              if (likeRes.ok) { const likeData = await likeRes.json(); parentPostData.isLiked = likeData.liked; }
-              if (bookmarkRes.ok) { const bookmarkData = await bookmarkRes.json(); parentPostData.isBookmarked = bookmarkData.bookmarked; }
-              setParentPost(parentPostData);
-            } else { setParentPost(commentData.parent_post); }
+              const [like, mark] = await Promise.all([
+                fetch(`/api/posts/${c.post_id}/like${q}`),
+                fetch(`/api/posts/${c.post_id}/bookmark${q}`),
+              ]);
+              if (like.ok) c.parent_post.isLiked = (await like.json()).liked;
+              if (mark.ok) c.parent_post.isBookmarked = (await mark.json()).bookmarked;
+            }
+            setParent(c.parent_post);
           }
         }
-        if (repliesRes.ok) setReplies(await repliesRes.json());
-        if (userId) { const userRes = await fetch(`/api/users/${userId}`); if (userRes.ok) { const user = await userRes.json(); setCurrentUserAvatar(user.avatar_url); } }
-      } catch { /* ignore */ } finally { setLoading(false); }
-    };
-    fetchData();
+        if (b.ok) setReplies(await b.json());
+        if (userId) setAvatar((await getJson("/api/users/" + userId))?.avatar_url);
+      } catch {
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, [id]);
-
-  const handleLike = async () => {
-    const userId = requireUserId();
-    if (!userId || !comment) return;
-    try { 
-      const method = comment.isLiked ? "DELETE" : "POST"; 
-      const res = await fetch(`/api/comments/${comment.id}/like`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); 
-      if (res.ok) {
-        const wasLiked = comment.isLiked;
-        const updates: Partial<Comment> = { isLiked: !wasLiked, likes_count: wasLiked ? comment.likes_count - 1 : comment.likes_count + 1 };
-        if (!wasLiked && comment.isDisliked) { updates.isDisliked = false; updates.dislikes_count = Math.max(0, comment.dislikes_count - 1); }
-        setComment({ ...comment, ...updates });
-      }
-    } catch { /* ignore */ }
-  };
-
-  const handleDislike = async () => {
-    const userId = requireUserId();
-    if (!userId || !comment) return;
-    try { 
-      const method = comment.isDisliked ? "DELETE" : "POST"; 
-      const res = await fetch(`/api/comments/${comment.id}/dislike`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); 
-      if (res.ok) {
-        const wasDisliked = comment.isDisliked;
-        const updates: Partial<Comment> = { isDisliked: !wasDisliked, dislikes_count: wasDisliked ? comment.dislikes_count - 1 : comment.dislikes_count + 1 };
-        if (!wasDisliked && comment.isLiked) { updates.isLiked = false; updates.likes_count = Math.max(0, comment.likes_count - 1); }
-        setComment({ ...comment, ...updates });
-      }
-    } catch { /* ignore */ }
-  };
-
-  const handleRetweet = async () => {
-    const userId = requireUserId();
-    if (!userId || !comment) return;
-    try { const method = comment.isRetweeted ? "DELETE" : "POST"; const res = await fetch(`/api/comments/${comment.id}/retweet`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setComment({ ...comment, isRetweeted: !comment.isRetweeted, retweets_count: comment.isRetweeted ? comment.retweets_count - 1 : comment.retweets_count + 1 }); } catch { /* ignore */ }
-    setShowRetweetMenu(false);
-  };
-
-  const handleParentLike = async () => {
-    const userId = requireUserId();
-    if (!userId || !parentPost || !comment) return;
-    try { 
-      const method = parentPost.isLiked ? "DELETE" : "POST"; 
-      const res = await fetch(`/api/posts/${comment.post_id}/like`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); 
-      if (res.ok) {
-        const wasLiked = parentPost.isLiked;
-        const updates: Partial<ParentPost> = { isLiked: !wasLiked, likes_count: wasLiked ? parentPost.likes_count - 1 : parentPost.likes_count + 1 };
-        if (!wasLiked && parentPost.isDisliked) { updates.isDisliked = false; updates.dislikes_count = Math.max(0, parentPost.dislikes_count - 1); }
-        setParentPost({ ...parentPost, ...updates });
-      }
-    } catch { /* ignore */ }
-  };
-
-  const handleParentDislike = async () => {
-    const userId = requireUserId();
-    if (!userId || !parentPost || !comment) return;
-    try { 
-      const method = parentPost.isDisliked ? "DELETE" : "POST"; 
-      const res = await fetch(`/api/posts/${comment.post_id}/dislike`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); 
-      if (res.ok) {
-        const wasDisliked = parentPost.isDisliked;
-        const updates: Partial<ParentPost> = { isDisliked: !wasDisliked, dislikes_count: wasDisliked ? parentPost.dislikes_count - 1 : parentPost.dislikes_count + 1 };
-        if (!wasDisliked && parentPost.isLiked) { updates.isLiked = false; updates.likes_count = Math.max(0, parentPost.likes_count - 1); }
-        setParentPost({ ...parentPost, ...updates });
-      }
-    } catch { /* ignore */ }
-  };
-
-  const handleParentRetweet = async () => {
-    const userId = requireUserId();
-    if (!userId || !parentPost || !comment) return;
-    try { const method = parentPost.isRetweeted ? "DELETE" : "POST"; const res = await fetch(`/api/posts/${comment.post_id}/retweet`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setParentPost({ ...parentPost, isRetweeted: !parentPost.isRetweeted, retweets_count: parentPost.isRetweeted ? parentPost.retweets_count - 1 : parentPost.retweets_count + 1 }); } catch { /* ignore */ }
-  };
-
-  const handleParentBookmark = async () => {
-    const userId = requireUserId();
-    if (!userId || !parentPost || !comment) return;
-    try { const method = parentPost.isBookmarked ? "DELETE" : "POST"; const res = await fetch(`/api/posts/${comment.post_id}/bookmark`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setParentPost({ ...parentPost, isBookmarked: !parentPost.isBookmarked }); } catch { /* ignore */ }
-  };
-
-  const handleBookmark = async () => {
-    const userId = requireUserId();
-    if (!userId || !comment) return;
-    try { const method = comment.isBookmarked ? "DELETE" : "POST"; const res = await fetch(`/api/comments/${comment.id}/bookmark`, { method, headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId) }) }); if (res.ok) setComment({ ...comment, isBookmarked: !comment.isBookmarked }); } catch { /* ignore */ }
-  };
-
-  const handleSubmitReply = async () => {
-    const userId = requireUserId();
-    if (!userId || !replyText.trim() || !comment) return;
-    setIsSubmittingReply(true);
-    try { const res = await fetch(`/api/comments/${id}/replies`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ userId: parseInt(userId), content: replyText.trim() }) }); if (res.ok) { const newReply = await res.json(); setReplies((prev) => [...prev, newReply]); setReplyText(""); } else { const data = await res.json().catch(() => ({})); alert(data.error || "返信の投稿に失敗しました"); } } catch (e) { console.error("Failed to submit reply:", e); alert("返信の投稿に失敗しました"); } finally { setIsSubmittingReply(false); }
-  };
-
-  const handleDeleteComment = async () => {
-    if (!comment) return;
-    if (!window.confirm("この返信を削除しますか？")) return;
-    try {
-      const res = await fetch(`/api/comments/${comment.id}`, { method: "DELETE", headers: authHeaders() });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(data.error || "返信の削除に失敗しました");
-        return;
-      }
-      router.push(comment.post_id ? `/post/${comment.post_id}` : "/home");
-    } catch (e) {
-      console.error("Failed to delete comment:", e);
-      alert("返信の削除に失敗しました");
-    }
-  };
-
-  const handleDeleteReply = async (replyId: number) => {
-    if (!comment) return;
-    if (!window.confirm("この返信を削除しますか？")) return;
-    try {
-      const res = await fetch(`/api/comments/${comment.id}/replies?replyId=${replyId}`, { method: "DELETE", headers: authHeaders() });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(data.error || "返信の削除に失敗しました");
-        return;
-      }
-      setReplies((prev) => prev.filter((r) => r.id !== replyId));
-    } catch (e) {
-      console.error("Failed to delete reply:", e);
-      alert("返信の削除に失敗しました");
-    }
-  };
-
   if (loading) return <LoadingState />;
   if (!comment) return <NotFoundState message="返信が見つかりません" />;
-
+  const { username, display_name: name, post_id: post } = comment,
+    home = "/" + username,
+    tip = copied ? "リンクをコピーしました" : "返信のリンクをコピー",
+    react = async (k: Reaction, x: Reactions = comment) => {
+      const { userId } = localStorage;
+      if (!userId) return alert("ログインしてください");
+      try {
+        const on = !x[FLAG[k]];
+        if (
+          (
+            await send(
+              `/api/${x === comment ? "comments/" + comment.id : "posts/" + post}/${k}`,
+              { userId: parseInt(userId) },
+              on ? "POST" : "DELETE",
+              jsonHeaders(),
+            )
+          ).ok
+        )
+          (x === comment ? setComment : setParent)(updateReaction(x, k, on) as never);
+      } catch {}
+      return true;
+    },
+    reply = () => input.current?.focus();
   return (
-    <div className="container mx-auto flex min-h-screen max-w-7xl">
-      <Sidebar />
-      <main className="flex-1 min-w-0 border-r border-border min-h-screen">
-        <PageHeader title="返信" />
-        {parentPost && <ParentPostSection parentPost={parentPost} postId={comment.post_id} onLike={handleParentLike} onDislike={handleParentDislike} onRetweet={handleParentRetweet} onBookmark={handleParentBookmark} />}
-        <div className="px-4 py-3">
-          <CommentHeader comment={comment} showConnector={!!parentPost} />
-          <p className="text-[17px] text-foreground whitespace-pre-wrap leading-relaxed mb-4">{comment.content}</p>
-          {comment.image_url && <div className="mb-4"><MediaDisplay url={comment.image_url} /></div>}
-          <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 pb-3"><span>{formatDate(comment.created_at)}</span><span>·</span><span className="font-bold text-foreground">{formatCount(comment.views_count || 0) || "0"}</span><span>件の表示</span></div>
-          <CommentActions comment={comment} showRetweetMenu={showRetweetMenu} setShowRetweetMenu={setShowRetweetMenu} showShareMenu={showShareMenu} setShowShareMenu={setShowShareMenu} onLike={handleLike} onDislike={handleDislike} onRetweet={handleRetweet} onBookmark={handleBookmark} onDelete={currentUserId !== null && comment.user_id === currentUserId ? handleDeleteComment : undefined} onReply={() => replyInputRef.current?.focus()} />
-          <ReplyInput avatarUrl={currentUserAvatar} value={replyText} onChange={setReplyText} onSubmit={handleSubmitReply} isSubmitting={isSubmittingReply} inputRef={replyInputRef} />
-          {replies.length > 0 && <div>{replies.map((reply) => <ReplyItem key={reply.id} reply={reply} canDelete={currentUserId !== null && reply.user_id === currentUserId} onDelete={() => handleDeleteReply(reply.id)} />)}</div>}
+    <Shell>
+      <PageHeader title="返信" />
+      {parent && (
+        <article
+          className="px-4 pt-3 pb-0 hover:bg-secondary/50 transition-colors cursor-pointer"
+          onClick={() => router.push("/post/" + post)}
+        >
+          <div className="flex gap-3">
+            <div className="relative flex flex-col items-center flex-shrink-0">
+              <Avatar src={parent.avatar_url} alt={parent.display_name} />
+              <div className="w-0.5 flex-1 bg-muted-foreground/30 mt-1 min-h-[calc(100%+12px)]" />
+            </div>
+            <div className="flex-1 min-w-0 pb-0">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1 flex-wrap min-w-0">
+                  <span className="font-bold text-foreground truncate">{parent.display_name}</span>
+                  <Byline p={parent} />
+                </div>
+                <MoreHorizontal className="h-5 w-5 text-muted-foreground" />
+              </div>
+              <p className="mt-0.5 text-[15px] text-foreground whitespace-pre-wrap leading-normal break-words">
+                {parent.content}
+              </p>
+              <ReactionBar
+                parent
+                x={parent}
+                postId={post}
+                react={(k) => react(k, parent)}
+                reply={() => router.push("/post/" + post)}
+              />
+            </div>
+          </div>
+        </article>
+      )}
+      <div className="px-4 py-3">
+        <div className="flex items-start justify-between mb-3">
+          <div className="flex gap-3">
+            <div className="flex flex-col items-center">
+              {parent && <div className="w-0.5 h-3 bg-muted-foreground/30 -mt-3" />}
+              <Avatar
+                src={comment.avatar_url}
+                alt={name}
+                c="h-10 w-10 rounded-full object-cover cursor-pointer"
+                go={home}
+              />
+            </div>
+            <div className={parent ? "pt-0" : ""}>
+              <span
+                className="font-bold text-foreground hover:underline cursor-pointer"
+                onClick={() => router.push(home)}
+              >
+                {name}
+              </span>
+              <p className="text-muted-foreground text-sm">@{username}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={copyLocationHandler(setCopied)}
+            className="rounded-full p-2 hover:bg-secondary transition-colors text-muted-foreground"
+            aria-label={tip}
+            title={tip}
+          >
+            {copied ? (
+              <Check className="h-5 w-5 text-primary" />
+            ) : (
+              <MoreHorizontal className="h-5 w-5" />
+            )}
+          </button>
         </div>
-      </main>
-      <RightSidebar />
-    </div>
+        <p className="text-[17px] text-foreground whitespace-pre-wrap leading-relaxed mb-4">
+          {comment.content}
+        </p>
+        {comment.image_url && (
+          <div className="mb-4">
+            <MediaDisplay url={comment.image_url} />
+          </div>
+        )}
+        <div className="flex items-center gap-1 text-muted-foreground text-[15px] mb-3 pb-3">
+          <span>{formatDate(comment.created_at)}</span>
+          <span>·</span>
+          <span className="font-bold text-foreground">
+            {formatCount(comment.views_count) || "0"}
+          </span>
+          <span>件の表示</span>
+        </div>
+        <BigReactionBar
+          x={comment}
+          postId={post}
+          react={react}
+          reply={reply}
+          remove={
+            comment.user_id === me
+              ? () =>
+                  remove(String(comment.id), "Failed to delete comment:", () =>
+                    router.push("/post/" + post),
+                  )
+              : undefined
+          }
+        />
+        <ReplyInput
+          ref={input}
+          avatar={avatar}
+          soft
+          send={(content) =>
+            localStorage.userId
+              ? send(
+                  `/api/comments/${id}/replies`,
+                  { userId: parseInt(localStorage.userId), content },
+                  "POST",
+                  jsonHeaders(),
+                )
+              : undefined
+          }
+          done={(r: Reply) => setReplies((all) => [...all, r])}
+        />
+        {replies.length > 0 && (
+          <div>
+            {replies.map((r) => (
+              <ReplyItem
+                key={r.id}
+                r={r}
+                onDelete={
+                  r.user_id === me
+                    ? () =>
+                        remove(
+                          `${comment.id}/replies?replyId=${r.id}`,
+                          "Failed to delete reply:",
+                          () => setReplies((all) => all.filter((y) => y.id !== r.id)),
+                        )
+                    : undefined
+                }
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </Shell>
   );
 }

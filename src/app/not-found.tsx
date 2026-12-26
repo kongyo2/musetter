@@ -1,8 +1,8 @@
-import Link from 'next/link';
-import { Metadata } from 'next';
+import { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: 'ページが見つかりません',
+  title: "ページが見つかりません",
 };
 
 export default function NotFound() {
@@ -29,4 +29,3 @@ export default function NotFound() {
     </div>
   );
 }
-

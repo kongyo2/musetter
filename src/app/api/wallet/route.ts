@@ -1,84 +1,47 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { readJsonSafe } from "@/lib/middleware/readJsonSafe";
-import { requireCSRF, verifyAccessToken } from '@/lib/middleware/auth';
-import { getOrCreateWallet, getTransactions, claimDailyBonus, getWalletRanking, hasDailyBonusClaimed } from '@/lib/models/wallet';
-import { COIN_REWARDS } from '@/lib/db/schema-economy';
-import { parseBoundedInt } from "@/lib/queryParams";
-import { checkRateLimit } from '@/lib/rateLimit';
+import { COIN_REWARDS } from "@/lib/db/config";
+import { act, api, limit, me, need, page } from "@/lib/human";
+import {
+  claimDailyBonus,
+  getOrCreateWallet,
+  getTransactions,
+  getWalletRanking,
+  hasDailyBonusClaimed,
+} from "@/lib/models/wallet";
 
-// ウォレット情報取得
-export async function GET(request: NextRequest) {
-  try {
-    const auth = await verifyAccessToken(request);
-    if (!auth) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-    }
+export const GET = api(
+  "Wallet GET error:",
+  async (r, _, q) => {
+    const { userId } = await me(r),
+      action = q.get("action");
+    if (action === "ranking")
+      return {
+        ranking: getWalletRanking(
+          Math.min(Math.max(parseInt(q.get("limit") || "10") || 10, 1), 100),
+          page(q, 0, 0)[1],
+        ),
+      };
+    return action === "transactions"
+      ? { transactions: getTransactions(userId, ...page(q, 50, 100)) }
+      : {
+          wallet: getOrCreateWallet(userId),
+          rewards: COIN_REWARDS,
+          dailyBonusClaimed: hasDailyBonusClaimed(userId),
+        };
+  },
+  "サーバーエラー",
+);
 
-    const { searchParams } = new URL(request.url);
-    const action = searchParams.get('action');
-
-    if (action === 'ranking') {
-      const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '10') || 10, 1), 100);
-      const offset = parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000);
-      const ranking = await getWalletRanking(limit, offset);
-      return NextResponse.json({ ranking });
-    }
-
-    if (action === 'transactions') {
-      const limit = parseBoundedInt(searchParams.get('limit'), 50, 1, 100);
-      const offset = parseBoundedInt(searchParams.get('offset'), 0, 0, 1000000);
-      const transactions = await getTransactions(auth.userId, limit, offset);
-      return NextResponse.json({ transactions });
-    }
-
-    const wallet = await getOrCreateWallet(auth.userId);
-    const dailyBonusClaimed = await hasDailyBonusClaimed(auth.userId);
-    return NextResponse.json({ 
-      wallet,
-      rewards: COIN_REWARDS,
-      dailyBonusClaimed
-    });
-  } catch (error) {
-    console.error('Wallet GET error:', error);
-    return NextResponse.json({ error: 'サーバーエラー' }, { status: 500 });
-  }
-}
-
-// デイリーボーナス取得
-export async function POST(request: NextRequest) {
-  try {
-    const csrfError = requireCSRF(request);
-    if (csrfError) return csrfError;
-
-    const auth = await verifyAccessToken(request);
-    if (!auth) {
-      return NextResponse.json({ error: '認証が必要です' }, { status: 401 });
-    }
-
-    // レート制限（1分あたり20回まで）
-    const rateLimit = checkRateLimit(`wallet:${auth.userId}`, { windowMs: 60 * 1000, maxRequests: 20 });
-    if (!rateLimit.allowed) {
-      return NextResponse.json({ error: 'ウォレット操作の回数が多すぎます。しばらく待ってから再試行してください。' }, { status: 429 });
-    }
-
-    const body = await readJsonSafe(request);
-    const { action } = body;
-
-    if (action === 'daily_bonus') {
-      const result = await claimDailyBonus(auth.userId);
-      if (!result.success) {
-        return NextResponse.json({ error: result.error }, { status: 400 });
-      }
-      return NextResponse.json({ 
-        message: 'デイリーボーナスを受け取りました',
-        amount: result.amount,
-        streak: result.streak
-      });
-    }
-
-    return NextResponse.json({ error: '無効なアクション' }, { status: 400 });
-  } catch (error) {
-    console.error('Wallet POST error:', error);
-    return NextResponse.json({ error: 'サーバーエラー' }, { status: 500 });
-  }
-}
+export const POST = act(
+  "Wallet POST error:",
+  (u, { action }) => {
+    limit(
+      `wallet:${u}`,
+      20,
+      "ウォレット操作の回数が多すぎます。しばらく待ってから再試行してください。",
+    );
+    need(action === "daily_bonus", "無効なアクション");
+    const { amount, streak } = claimDailyBonus(u);
+    return { message: "デイリーボーナスを受け取りました", amount, streak };
+  },
+  "サーバーエラー",
+);

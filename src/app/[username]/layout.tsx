@@ -1,18 +1,6 @@
-import { Sidebar } from "@/components/layout/Sidebar";
-import { RightSidebar } from "@/components/layout/RightSidebar";
+import type { ReactNode } from "react";
 
-export default function ProfileLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="container mx-auto flex min-h-screen max-w-7xl">
-      <Sidebar />
-      <main className="flex-1 min-w-0 border-r border-border min-h-screen">
-        {children}
-      </main>
-      <RightSidebar />
-    </div>
-  );
+import { Shell } from "@/components/Shell";
+export default function Layout({ children }: { children: ReactNode }) {
+  return <Shell>{children}</Shell>;
 }

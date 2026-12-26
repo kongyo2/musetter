@@ -1,11 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
-import { requireAi, isAiAuth } from "@/lib/aiAuth";
-import { GET as publicStats } from "@/app/api/stats/route";
+import { read } from "@/lib/ai";
+import { stats } from "@/lib/stats";
 
-export async function GET(request: NextRequest) {
-  const auth = await requireAi(request, "read", 120);
-  if (!isAiAuth(auth)) return auth;
-  const res = await publicStats();
-  const data = await res.json();
-  return NextResponse.json(data);
-}
+export const GET = read(120, stats);
