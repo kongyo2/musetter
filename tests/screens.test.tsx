@@ -9,6 +9,7 @@ import QuotesPage from "@/app/post/[id]/quotes/QuotesContent";
 import SearchContent from "@/app/search/SearchContent";
 import { Feed } from "@/components/Feed";
 import { useRom } from "@/components/rom";
+import { PollDisplay } from "@/components/text";
 
 vi.mock("next/navigation", () => {
   const router = { push: () => {}, replace: () => {}, back: () => {} };
@@ -292,5 +293,54 @@ describe("useRom", () => {
     await wait(60_000);
     expect(page.textContent).toBe("ログインが必要");
     expect(asked("/api/rom")).toBe(false);
+  });
+});
+
+describe("投票", () => {
+  const DAY = 24 * 3600_000,
+    poll = (days: number) =>
+      show(
+        <PollDisplay
+          poll={{
+            id: 1,
+            post_id: 1,
+            duration_minutes: 60,
+            ends_at: new Date(Date.UTC(2026, 0, 1) + days * DAY).toISOString(),
+            options: [
+              { id: 1, option_text: "犬", votes_count: 2 },
+              { id: 2, option_text: "猫", votes_count: 1 },
+            ],
+            total_votes: 3,
+            has_voted: false,
+          }}
+          busy={false}
+          vote={() => {}}
+        />,
+      ),
+    pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms)),
+    buttons = () => page.querySelectorAll("button").length;
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+      now: Date.UTC(2026, 0, 1),
+    });
+  });
+  test("締め切りを過ぎたら、開いたままでも結果に切り替わる", async () => {
+    await poll(40);
+    await pass(25 * DAY);
+    await pass(15 * DAY);
+    expect(buttons()).toBe(2);
+    await pass(1);
+    expect(buttons()).toBe(0);
+    expect(page.textContent).toContain("終了");
+  });
+  test("締め切りが延びたら、また投票できる", async () => {
+    await poll(1);
+    await pass(DAY + 1);
+    expect(buttons()).toBe(0);
+    await poll(2);
+    expect(buttons()).toBe(2);
+    await pass(DAY);
+    expect(buttons()).toBe(0);
   });
 });

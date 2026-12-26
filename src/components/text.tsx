@@ -1,5 +1,5 @@
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Avatar, keyed, stop } from "@/components/base";
 import { jsonHeaders, send } from "@/lib/apiAuth";
@@ -115,6 +115,16 @@ export const useVote = (
     },
   };
 };
+const useExpired = (at: string) => {
+  const end = parseDbDate(at).getTime(),
+    [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!(end >= now)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(end - Date.now() + 1, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [end, now]);
+  return end < now;
+};
 export function PollDisplay({
   poll: { options, total_votes: total, ends_at, has_voted, user_vote_option_id: mine },
   busy,
@@ -124,7 +134,8 @@ export function PollDisplay({
   busy: boolean;
   vote: (optionId: number) => void;
 }) {
-  const results = has_voted || parseDbDate(ends_at) < new Date();
+  const expired = useExpired(ends_at),
+    results = has_voted || expired;
   return (
     <div className="rounded-xl border border-border p-3" onClick={stop}>
       <div className="space-y-2">
@@ -164,7 +175,7 @@ export function PollDisplay({
       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
         <span>{total}票</span>
         <span>·</span>
-        <span>{formatTimeRemaining(ends_at)}</span>
+        <span>{expired ? "終了" : formatTimeRemaining(ends_at)}</span>
       </div>
     </div>
   );

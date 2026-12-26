@@ -43,7 +43,6 @@
     "react/jsx-no-constructed-context-values": "off",
     "react/memo-dependencies": "off",
     "react/no-unescaped-entities": "error",
-    "react/purity": "off",
     "react/react-in-jsx-scope": "off",
     "react/rules-of-hooks": "error",
     "react/unsupported-syntax": "warn",
