@@ -13,10 +13,8 @@
   },
   "rules": {
     "no-array-constructor": "error",
-    "no-await-in-loop": "off",
     "no-console": "off",
     "no-control-regex": "off",
-    "no-unmodified-loop-condition": "off",
     "no-var": "error",
     "prefer-const": "error",
     "prefer-rest-params": "error",

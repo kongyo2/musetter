@@ -8,6 +8,7 @@ import MessagesPage from "@/app/messages/page";
 import QuotesPage from "@/app/post/[id]/quotes/QuotesContent";
 import SearchContent from "@/app/search/SearchContent";
 import { Feed } from "@/components/Feed";
+import { useRom } from "@/components/rom";
 
 vi.mock("next/navigation", () => {
   const router = { push: () => {}, replace: () => {}, back: () => {} };
@@ -256,5 +257,40 @@ describe("ブックマーク", () => {
     await click("仕事");
     await answer(FOLDER, {}, 500);
     expect(texts()).toEqual([]);
+  });
+});
+
+describe("useRom", () => {
+  const Rom = () => {
+    const { data, denied } = useRom<{ name: string }>("/api/rom");
+    return <p>{denied ? "ログインが必要" : (data?.name ?? "なし")}</p>;
+  };
+  const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    await show(<Rom />);
+  });
+  test("失敗したら、間を空けて 2 回まで読み直す", async () => {
+    for (const ms of [1200, 2400]) {
+      await answer("/api/rom", {}, 500);
+      await wait(ms - 1);
+      expect(asked("/api/rom")).toBe(false);
+      await wait(1);
+    }
+    await answer("/api/rom", {}, 500);
+    await wait(60_000);
+    expect(asked("/api/rom")).toBe(false);
+  });
+  test("読み直しで届いた内容を表示する", async () => {
+    await answer("/api/rom", {}, 500);
+    await wait(1200);
+    await answer("/api/rom", { name: "muse" });
+    expect(page.textContent).toBe("muse");
+  });
+  test("401 なら読み直さない", async () => {
+    await answer("/api/rom", {}, 401);
+    await wait(60_000);
+    expect(page.textContent).toBe("ログインが必要");
+    expect(asked("/api/rom")).toBe(false);
   });
 });
