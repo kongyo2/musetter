@@ -175,9 +175,10 @@ export function Feed() {
       },
       scroll = () => {
         const { scrollTop, scrollHeight } = document.documentElement,
-          { page, busy, load } = live.current;
-        if (busy || (window.scrollY || scrollTop) + window.innerHeight < scrollHeight - 300) return;
-        load(page + 1);
+          now = live.current;
+        if (now.busy || (window.scrollY || scrollTop) + window.innerHeight < scrollHeight - 300)
+          return;
+        now.load(now.page + 1);
       };
     window.addEventListener("storage", storage);
     window.addEventListener("focus", focus);

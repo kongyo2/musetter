@@ -14,7 +14,7 @@ const job = (
   every: number,
   run: (reason: string) => unknown,
 ) => {
-  const key = "__musetter" + name;
+  const key = "musetter" + name;
   if (g[key]) return;
   setTimeout(run, startup * 1000, "startup").unref();
   g[key] = setInterval(run, every * 1000, "interval").unref();
@@ -25,8 +25,8 @@ const job = (
 
 export const register = async () => {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  if (!g.__musetterHandles) {
-    g.__musetterHandles = true;
+  if (!g.musetterHandles) {
+    g.musetterHandles = true;
     await attempt("[Handles] processing recovery failed:", async () =>
       (await import("./lib/models/handles")).recoverProcessingHandleListings(),
     );

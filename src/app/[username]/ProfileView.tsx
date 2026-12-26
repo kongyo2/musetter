@@ -107,12 +107,12 @@ export default function ProfileView({ username }: { username: string }) {
           api = "/api/users/" + u.id;
         setMine(name === username);
         if (id) setMe(parseInt(id));
-        const [follow, posts] = await Promise.all([
+        const [followRes, postsRes] = await Promise.all([
           fetch(`${api}/follow${q}`),
           fetch(`${api}/posts${q}`),
         ]);
-        if (follow.ok) setFollow(await follow.json());
-        if (posts.ok) setPosts(await posts.json());
+        if (followRes.ok) setFollow(await followRes.json());
+        if (postsRes.ok) setPosts(await postsRes.json());
         if (!id || name === username) return;
         const [mute, block] = await Promise.all(
           ["mute", "block"].map((k) =>

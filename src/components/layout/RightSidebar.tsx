@@ -99,17 +99,17 @@ export function RightSidebar() {
     cached("recommended_users_cache", 60000, setUsers);
     cached("wallet_cache", 30000, setBalance);
     const timer = setTimeout(async () => {
-      const [trends, users, stats] = await Promise.all([
+      const [hot, people, totals] = await Promise.all([
         getJson("/api/trends").catch(() => null),
         getJson("/api/users/recommended?limit=30", { headers: getAuthHeaders() }).catch(() => null),
         getJson("/api/stats").catch(() => null),
       ]);
-      if (stats) setStats(stats);
-      const top = (trends ?? []).slice(0, 4);
+      if (totals) setStats(totals);
+      const top = (hot ?? []).slice(0, 4);
       setTrends(top);
       cache("trends_cache", top);
-      setUsers(users ?? []);
-      cache("recommended_users_cache", users ?? []);
+      setUsers(people ?? []);
+      cache("recommended_users_cache", people ?? []);
       if (user)
         setTimeout(async () => {
           try {
@@ -140,10 +140,10 @@ export function RightSidebar() {
   }, [getAuthHeaders]);
   useEffect(() => {
     const updated = (e: Event) => {
-      const balance = (e as CustomEvent<{ balance?: number } | null>).detail?.balance;
-      if (typeof balance !== "number") return;
-      setBalance(balance);
-      cache("wallet_cache", balance);
+      const next = (e as CustomEvent<{ balance?: number } | null>).detail?.balance;
+      if (typeof next !== "number") return;
+      setBalance(next);
+      cache("wallet_cache", next);
     };
     window.addEventListener("wallet:updated", updated);
     return () => window.removeEventListener("wallet:updated", updated);

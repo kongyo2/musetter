@@ -60,10 +60,10 @@ function CoinModal({
         const res = await fetch("/api/ai/wallet");
         if (live && (res.status === 401 || res.status === 403)) setDenied(true);
         if (!live || !res.ok) return;
-        const { wallet, bets } = await res.json();
+        const { wallet, bets: all } = await res.json();
         if (!live) return;
         setBalance((wallet?.balance ?? 0).toLocaleString() + " MSC");
-        setBets(bets.filter((b: Bet) => b.post_id === id));
+        setBets(all.filter((b: Bet) => b.post_id === id));
       } catch {}
     })();
     return () => {

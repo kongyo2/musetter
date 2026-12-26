@@ -133,21 +133,21 @@ function MediaGrid({ media, url }: { media: XMedia[]; url: string }) {
         (n === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")
       }
     >
-      {media.slice(0, 4).map((m, i) => {
-        const src = thumb(m, "large");
+      {media.slice(0, 4).map((x, i) => {
+        const src = thumb(x, "large");
         return (
           <div key={i} className="relative overflow-hidden bg-secondary aspect-square">
-            {src && <Remote src={src} alt={m.alt} c={CROP} />}
-            {m.type !== "photo" && (
+            {src && <Remote src={src} alt={x.alt} c={CROP} />}
+            {x.type !== "photo" && (
               <div className="absolute inset-0 flex items-center justify-center">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white">
                   <Play className="h-5 w-5 fill-current" />
                 </span>
               </div>
             )}
-            {!!m.duration && (
+            {!!x.duration && (
               <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[11px] text-white">
-                {Math.floor(m.duration / 60)}:{String(Math.floor(m.duration % 60)).padStart(2, "0")}
+                {Math.floor(x.duration / 60)}:{String(Math.floor(x.duration % 60)).padStart(2, "0")}
               </span>
             )}
             {i === 3 && n > 4 && (

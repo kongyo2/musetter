@@ -77,9 +77,9 @@ export const useRom = <T,>(url: string | null) => {
       for (let n = 1; live && n < 4; n++)
         try {
           const res = await fetch(url, { credentials: "same-origin" }),
-            denied = res.status === 401 || res.status === 403;
-          if (!res.ok && !denied) throw 0;
-          const next = denied ? { denied } : { data: await res.json() };
+            refused = res.status === 401 || res.status === 403;
+          if (!res.ok && !refused) throw 0;
+          const next = refused ? { denied: true } : { data: await res.json() };
           if (live) setState(next);
           return;
         } catch {

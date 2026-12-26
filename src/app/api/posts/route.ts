@@ -22,8 +22,8 @@ import { parseClientDateTime, parseDbDate } from "@/lib/utils/date";
 const cache = new Map<string, { data: Map<number, Row>; at: number }>();
 const statuses = (v: number, ids: number[], now: number) => {
   const key = `${v}-${ids}`,
-    hit = cache.get(key);
-  if (hit && now - hit.at < 2000) return hit.data;
+    cached = cache.get(key);
+  if (cached && now - cached.at < 2000) return cached.data;
   const data = new Map(
     ids.map((id): [number, Row] => [
       id,

@@ -64,9 +64,9 @@ export const people = (
     },
     "投稿",
   );
-export const counted = (users: Row[], count: number) => ({
-  users,
+export const counted = (list: Row[], count: number) => ({
+  users: list,
   count,
   total_count: count,
-  page_count: users.length,
+  page_count: list.length,
 });

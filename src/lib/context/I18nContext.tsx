@@ -41,8 +41,8 @@ const save: typeof show = (set, l) => {
   } catch {}
   show(set, l);
 };
-const setLocale: (l: Locale) => Promise<boolean> = async () => true;
-const I18nContext = createContext({ ...make("ja"), setLocale });
+const ignore: (l: Locale) => Promise<boolean> = async () => true;
+const I18nContext = createContext({ ...make("ja"), setLocale: ignore });
 export const useI18n = () => useContext(I18nContext);
 
 export function I18nProvider({ children }: { children: ReactNode }) {

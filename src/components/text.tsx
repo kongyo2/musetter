@@ -25,20 +25,22 @@ export function HashtagText({ content }: { content: string }) {
             {s}
           </a>
         ) : (
-          s.split(/(#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+|@\w+)/).map((s, j) =>
+          s.split(/(#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+|@\w+)/).map((word, j) =>
             j % 2 ? (
               <span
                 key={i + "-" + j}
                 className="text-[#1d9bf0] hover:underline cursor-pointer"
                 onClick={(e) => {
                   stop(e);
-                  router.push((s[0] === "#" ? "/hashtag/" : "/") + encodeURIComponent(s.slice(1)));
+                  router.push(
+                    (word[0] === "#" ? "/hashtag/" : "/") + encodeURIComponent(word.slice(1)),
+                  );
                 }}
               >
-                {s}
+                {word}
               </span>
             ) : (
-              <span key={i + "-" + j}>{s}</span>
+              <span key={i + "-" + j}>{word}</span>
             ),
           )
         ),

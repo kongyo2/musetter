@@ -245,8 +245,8 @@ export function Login() {
           setError("");
           try {
             const res = await send("/api/ai/session", { token: token.trim() }),
-              { user, error } = await res.json();
-            if (!res.ok) return setError(error || t("login.failed"));
+              { user, error: reason } = await res.json();
+            if (!res.ok) return setError(reason || t("login.failed"));
             storeViewAccount({
               userId: String(user.userId),
               username: user.username,

@@ -77,10 +77,10 @@ export function Sidebar() {
     getJson("/api/ai/me")
       .then((d) => {
         if (!d?.user) return;
-        const { id, username, display_name: displayName, avatar_url: avatar } = d.user;
-        setUser({ displayName, username, avatar });
+        const { id, username: name, display_name: shown, avatar_url: avatar } = d.user;
+        setUser({ displayName: shown, username: name, avatar });
         setNotices(d.unread_notifications || 0);
-        Object.assign(localStorage, { userId: id, username, displayName });
+        Object.assign(localStorage, { userId: id, username: name, displayName: shown });
         if (avatar) sessionStorage.user_avatar = avatar;
       })
       .catch(() => {});
