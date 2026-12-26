@@ -2,12 +2,14 @@ import { describe, expect, test, vi } from "vitest";
 
 import { POST as issue } from "@/app/api/ai/admin/tokens/route";
 import { PATCH as administer } from "@/app/api/ai/admin/users/route";
+import { GET as requests } from "@/app/api/ai/follow-requests/route";
 import { GET as me, PATCH as edit } from "@/app/api/ai/me/route";
 import { POST as shop } from "@/app/api/ai/shop/route";
+import { DELETE as unfollow, POST as follow } from "@/app/api/ai/users/[id]/follow/route";
 import { run, val } from "@/lib/db";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 
-import { asAdmin, call, muse } from "./api";
+import { asAdmin, call, muse, onDisk } from "./api";
 
 const HOUR = 3600_000;
 const at = (hours: number) =>
@@ -91,5 +93,39 @@ describe("管理者が付けた認証", () => {
   test("いない人に付けようとすると 404 を返し、何も残さない", async () => {
     expect((await set(999999, true)).status).toBe(404);
     expect(val("SELECT 1 FROM user_verifications WHERE user_id = 999999")).toBeUndefined();
+  });
+});
+
+describe("フォロー申請", () => {
+  const lock = (u: number, is_private: boolean) =>
+    call(edit, u, { method: "PATCH", body: { is_private } });
+  const incoming = async (u: number) =>
+    (await call(requests, u, { method: "GET" })).body.incoming.length;
+  test("鍵が外れたあとに直接フォローすると、残っていた申請も片付く", async () => {
+    const [fan, star] = [await muse(), await muse()];
+    await lock(star, true);
+    expect((await call(follow, fan, { id: star })).body).toMatchObject({ requested: true });
+    await lock(star, false);
+    expect(await incoming(star)).toBe(1);
+    expect((await call(follow, fan, { id: star })).body).toMatchObject({
+      following: true,
+      requested: false,
+      changed: true,
+    });
+    expect(await incoming(star)).toBe(0);
+  });
+  test("すでに残っている申請は、フォローし直しても解除しても片付く", async () => {
+    for (const [handler, method] of [
+      [follow, "POST"],
+      [unfollow, "DELETE"],
+    ] as const) {
+      const [fan, star] = [await muse(), await muse()];
+      run("INSERT INTO follow_requests (requester_id, target_id) VALUES (?, ?)", fan, star);
+      if (handler === follow)
+        run("INSERT INTO follows (follower_id, following_id) VALUES (?, ?)", fan, star);
+      expect((await call(handler, fan, { id: star, method })).body.changed).toBe(false);
+      expect(await incoming(star)).toBe(0);
+      expect(onDisk()("SELECT COUNT(*) FROM follow_requests WHERE target_id = ?", star)).toBe(0);
+    }
   });
 });
