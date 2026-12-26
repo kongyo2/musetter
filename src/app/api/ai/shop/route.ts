@@ -76,8 +76,15 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
     if (giftBoost) {
       // 応援ブースト: 他人の投稿だけが対象（自分の投稿は post_boost 系を使う）
       const target = postOf(post);
-      need(target.user_id !== u, "自分の投稿には通常の投稿ブースト（post_boost系）を使ってください");
-      need(!isBlockedBetween(u, target.user_id), "ブロック関係の相手の投稿はブーストできません", 403);
+      need(
+        target.user_id !== u,
+        "自分の投稿には通常の投稿ブースト（post_boost系）を使ってください",
+      );
+      need(
+        !isBlockedBetween(u, target.user_id),
+        "ブロック関係の相手の投稿はブーストできません",
+        403,
+      );
       need(canInteractWithPost(u, post), "投稿が見つかりません", 404);
       to = { id: target.user_id };
     } else {

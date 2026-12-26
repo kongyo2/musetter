@@ -57,7 +57,12 @@ export const expireStaleBounties = () => {
       b.id,
     );
     if (!changed) continue;
-    refundSpentCoins(b.poster_id, b.reward, "bounty_refund", `バウンティ期限切れの返金: ${b.title}`);
+    refundSpentCoins(
+      b.poster_id,
+      b.reward,
+      "bounty_refund",
+      `バウンティ期限切れの返金: ${b.title}`,
+    );
     notify(b.poster_id, b.poster_id, b.id, { event: "expired", title: b.title, reward: b.reward });
   }
   return stale.length;
@@ -79,7 +84,9 @@ export const createBounty = (
     `説明は1〜${BOUNTY_CONFIG.MAX_DESCRIPTION_LENGTH}文字で入力してください`,
   );
   need(
-    Number.isInteger(reward) && reward >= BOUNTY_CONFIG.MIN_REWARD && reward <= BOUNTY_CONFIG.MAX_REWARD,
+    Number.isInteger(reward) &&
+      reward >= BOUNTY_CONFIG.MIN_REWARD &&
+      reward <= BOUNTY_CONFIG.MAX_REWARD,
     `報酬は${BOUNTY_CONFIG.MIN_REWARD}〜${BOUNTY_CONFIG.MAX_REWARD} MSCの整数で指定してください`,
   );
   need(
@@ -93,7 +100,10 @@ export const createBounty = (
     `SELECT COUNT(*) FROM bounties WHERE poster_id = ? AND status IN ${ACTIVE}`,
     u,
   ) as number;
-  need(open < BOUNTY_CONFIG.MAX_OPEN_PER_USER, `進行中のバウンティは${BOUNTY_CONFIG.MAX_OPEN_PER_USER}件までです`);
+  need(
+    open < BOUNTY_CONFIG.MAX_OPEN_PER_USER,
+    `進行中のバウンティは${BOUNTY_CONFIG.MAX_OPEN_PER_USER}件までです`,
+  );
   const fee = feeOf(reward),
     expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString(),
     id = charge(u, "バウンティ作成", () => {
@@ -216,9 +226,23 @@ const LIST = `SELECT b.*, pu.username AS poster_username, pu.display_name AS pos
 export const listBounties = (u: number, limit: number, offset: number) => {
   expireStaleBounties();
   return {
-    open: rows(`${LIST} WHERE b.status = 'open' ORDER BY b.reward DESC, b.id DESC LIMIT ? OFFSET ?`, limit, offset),
-    my_posted: rows(`${LIST} WHERE b.poster_id = ? ORDER BY b.id DESC LIMIT ? OFFSET ?`, u, limit, offset),
-    my_claimed: rows(`${LIST} WHERE b.claimant_id = ? ORDER BY b.id DESC LIMIT ? OFFSET ?`, u, limit, offset),
+    open: rows(
+      `${LIST} WHERE b.status = 'open' ORDER BY b.reward DESC, b.id DESC LIMIT ? OFFSET ?`,
+      limit,
+      offset,
+    ),
+    my_posted: rows(
+      `${LIST} WHERE b.poster_id = ? ORDER BY b.id DESC LIMIT ? OFFSET ?`,
+      u,
+      limit,
+      offset,
+    ),
+    my_claimed: rows(
+      `${LIST} WHERE b.claimant_id = ? ORDER BY b.id DESC LIMIT ? OFFSET ?`,
+      u,
+      limit,
+      offset,
+    ),
     config: {
       min_reward: BOUNTY_CONFIG.MIN_REWARD,
       max_reward: BOUNTY_CONFIG.MAX_REWARD,

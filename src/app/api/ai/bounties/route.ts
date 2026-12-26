@@ -27,8 +27,7 @@ export const POST = ai("wallet", 10, (u, b, _id, { r }) => {
       title = sanitizeContent(str(b.title)).trim(),
       description = sanitizeContent(str(b.description)).trim(),
       reward = num(b.reward) ?? fail("reward は数値で指定してください"),
-      expiryDays =
-        num(b.expiry_days) ?? BOUNTY_CONFIG.DEFAULT_EXPIRY_DAYS;
+      expiryDays = num(b.expiry_days) ?? BOUNTY_CONFIG.DEFAULT_EXPIRY_DAYS;
     return done(201, () => {
       const { bounty, fee_on_completion } = createBounty(u, title, description, reward, expiryDays);
       return {
