@@ -90,30 +90,27 @@ export function Sidebar() {
       })
       .catch(() => {});
     if (!userId) return;
-    const timer = setTimeout(
-      () =>
-        Promise.all(
-          [
-            getJson("/api/users/" + userId),
-            get("notifications/unread", userId),
-            get("messages", userId),
-          ].map((p) => p.catch(() => null)),
-        ).then(([profile, notice, list]) => {
-          if (profile?.avatar_url) {
-            setUser((p) => p && { ...p, avatar: profile.avatar_url });
-            sessionStorage.user_avatar = profile.avatar_url;
-          }
-          if (notice?.count !== undefined) {
-            setNotices(notice.count);
-            sessionStorage.notif_count = JSON.stringify({
-              count: notice.count,
-              timestamp: Date.now(),
-            });
-          }
-          if (Array.isArray(list)) setMessages(unread(list));
-        }),
-      300,
-    );
+    const timer = setTimeout(async () => {
+      const [profile, notice, list] = await Promise.all(
+        [
+          getJson("/api/users/" + userId),
+          get("notifications/unread", userId),
+          get("messages", userId),
+        ].map((p) => p.catch(() => null)),
+      );
+      if (profile?.avatar_url) {
+        setUser((p) => p && { ...p, avatar: profile.avatar_url });
+        sessionStorage.user_avatar = profile.avatar_url;
+      }
+      if (notice?.count !== undefined) {
+        setNotices(notice.count);
+        sessionStorage.notif_count = JSON.stringify({
+          count: notice.count,
+          timestamp: Date.now(),
+        });
+      }
+      if (Array.isArray(list)) setMessages(unread(list));
+    }, 300);
     return () => clearTimeout(timer);
   }, []);
   useEffect(() => {

@@ -12,7 +12,7 @@ export function HashtagText({ content }: { content: string }) {
   const router = useRouter();
   return (
     <span>
-      {content.split(/(https?:\/\/[^\s<>"{}|\\^`\[\]]+)/).map((s, i) =>
+      {content.split(/(https?:\/\/[^\s<>"{}|\\^`[\]]+)/).map((s, i) =>
         i % 2 ? (
           <a
             key={i}

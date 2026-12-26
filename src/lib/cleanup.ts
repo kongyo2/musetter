@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { one, rows, run, saveDb, tx, val, type Row } from "./db";
+import { one, rows, run, saveDb, tx, val } from "./db";
 import { refundActiveBets } from "./models/wallet";
 import { safeDecodeURIComponent } from "./utils/decode";
 
