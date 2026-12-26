@@ -278,8 +278,8 @@ export function PostBar({
           [Heart, likes, `${t("post.like")} ${likes}`],
           [BarChart2, views, t("post.viewsCount", { count: views })],
         ] as const
-      ).map(([Icon, n, label], i) => (
-        <span key={i} className={STAT + "opacity-70"} aria-label={label}>
+      ).map(([Icon, n, label]) => (
+        <span key={label} className={STAT + "opacity-70"} aria-label={label}>
           <Icon className={icon} />
           {count(n)}
         </span>

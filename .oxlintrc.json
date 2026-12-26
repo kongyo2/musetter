@@ -44,7 +44,6 @@
     "react/exhaustive-effect-dependencies": "off",
     "react/jsx-no-constructed-context-values": "off",
     "react/memo-dependencies": "off",
-    "react/no-array-index-key": "off",
     "react/no-unescaped-entities": "error",
     "react/purity": "off",
     "react/react-in-jsx-scope": "off",

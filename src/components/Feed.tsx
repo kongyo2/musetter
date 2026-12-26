@@ -3,7 +3,7 @@
 import { ExternalLink, Megaphone } from "lucide-react";
 import { startTransition, useEffect, useRef, useState } from "react";
 
-import { Avatar, NOTE, Spinner } from "@/components/base";
+import { Avatar, keyed, NOTE, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
 import { card } from "@/components/PostCard";
 import { FeedSkeleton } from "@/components/Shell";
@@ -253,8 +253,8 @@ export function Feed() {
           </div>
         ) : (
           <>
-            {posts.map((p, i) => (
-              <div key={`${i}-${keyOf(p)}`}>
+            {keyed(posts, keyOf).map(([key, p], i) => (
+              <div key={key}>
                 {card(p, { onDelete: reload })}
                 {ads.length > 0 && i % 5 === 4 && i < posts.length - 1 && (
                   <AdCard ad={ads[Math.floor(i / 5) % ads.length]} />

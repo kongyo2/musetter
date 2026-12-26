@@ -1,7 +1,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { Avatar, stop } from "@/components/base";
+import { Avatar, keyed, stop } from "@/components/base";
 import { jsonHeaders, send } from "@/lib/apiAuth";
 import type { Poll } from "@/lib/models/poll";
 import type { QuotedPost } from "@/lib/models/post";
@@ -12,10 +12,10 @@ export function HashtagText({ content }: { content: string }) {
   const router = useRouter();
   return (
     <span>
-      {content.split(/(https?:\/\/[^\s<>"{}|\\^`[\]]+)/).map((s, i) =>
+      {keyed(content.split(/(https?:\/\/[^\s<>"{}|\\^`[\]]+)/), String).map(([key, s], i) =>
         i % 2 ? (
           <a
-            key={i}
+            key={key}
             href={s}
             target="_blank"
             rel="noopener noreferrer"
@@ -25,23 +25,24 @@ export function HashtagText({ content }: { content: string }) {
             {s}
           </a>
         ) : (
-          s.split(/(#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+|@\w+)/).map((word, j) =>
-            j % 2 ? (
-              <span
-                key={i + "-" + j}
-                className="text-[#1d9bf0] hover:underline cursor-pointer"
-                onClick={(e) => {
-                  stop(e);
-                  router.push(
-                    (word[0] === "#" ? "/hashtag/" : "/") + encodeURIComponent(word.slice(1)),
-                  );
-                }}
-              >
-                {word}
-              </span>
-            ) : (
-              <span key={i + "-" + j}>{word}</span>
-            ),
+          keyed(s.split(/(#[\w\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+|@\w+)/), String).map(
+            ([at, word], j) =>
+              j % 2 ? (
+                <span
+                  key={at}
+                  className="text-[#1d9bf0] hover:underline cursor-pointer"
+                  onClick={(e) => {
+                    stop(e);
+                    router.push(
+                      (word[0] === "#" ? "/hashtag/" : "/") + encodeURIComponent(word.slice(1)),
+                    );
+                  }}
+                >
+                  {word}
+                </span>
+              ) : (
+                <span key={at}>{word}</span>
+              ),
           )
         ),
       )}
