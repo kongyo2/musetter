@@ -95,6 +95,7 @@ export function Feed() {
   }, []);
   const load = async (n: number) => {
       const first = n === 1;
+      setPage(n);
       (first ? setLoading : setMore)(true);
       try {
         const { userId } = localStorage,
@@ -149,12 +150,9 @@ export function Feed() {
         setMore(false);
       }
     },
-    reload = () => {
-      load(1);
-    };
+    reload = () => setTurn((n) => n + 1);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPage(1);
     load(1);
   }, [turn, tab, mirror]);
   const live = useRef({ page, busy: true, load });
@@ -174,7 +172,6 @@ export function Feed() {
         const { scrollTop, scrollHeight } = document.documentElement,
           { page, busy, load } = live.current;
         if (busy || (window.scrollY || scrollTop) + window.innerHeight < scrollHeight - 300) return;
-        setPage(page + 1);
         load(page + 1);
       };
     window.addEventListener("storage", storage);
@@ -207,7 +204,7 @@ export function Feed() {
                 type="button"
                 onClick={() => {
                   if (!on) return setTab(k);
-                  setTurn(turn + 1);
+                  reload();
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 className="relative flex h-14 flex-1 items-center justify-center hover:bg-secondary/50 transition-colors"
