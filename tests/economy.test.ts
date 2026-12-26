@@ -1,0 +1,69 @@
+import { describe, expect, test } from "vitest";
+
+import { POST as issue } from "@/app/api/ai/admin/tokens/route";
+import { POST as advertise } from "@/app/api/ai/ads/route";
+import { POST as bounty } from "@/app/api/ai/bounties/route";
+import { POST as market } from "@/app/api/ai/shop/handles/route";
+import { POST as shop } from "@/app/api/ai/shop/route";
+import { one, saveDb } from "@/lib/db";
+import { applyInviteBonus, inviteInfo } from "@/lib/models/invite";
+import { createTokenClaim, redeemTokenClaim } from "@/lib/tokenClaim";
+
+import { asAdmin, balance, call, everySave, muse, type Handler } from "./api";
+
+describe("途中で落ちても帳尻が合う", () => {
+  const pays = async (handler: Handler, u: number, body: Record<string, unknown>) => {
+    const o = { body: { ...body, idempotency_key: "same-key-1" } },
+      before = balance(u);
+    saveDb();
+    const saves = await everySave(async () =>
+      expect((await call(handler, u, o)).status).toBeLessThan(300),
+    );
+    const after = balance(u);
+    expect(after).toBeLessThan(before);
+    expect(saves.length).toBeGreaterThan(0);
+    for (const disk of saves)
+      expect(!!disk("SELECT 1 FROM idempotency_keys WHERE user_id = ?", u)).toBe(
+        disk("SELECT balance FROM wallets WHERE user_id = ?", u) !== before,
+      );
+    expect((await call(handler, u, o)).body.duplicate).toBe(true);
+    expect(balance(u)).toBe(after);
+  };
+  test.each([
+    ["ショップ", shop, { item_id: "pin_slot_plus" }],
+    ["広告", advertise, { content: "広告", days: 1 }],
+    ["依頼", bounty, { action: "create", title: "依頼", description: "説明", reward: 100 }],
+  ])("%sの支払いと冪等キーは同時に保存される", async (_, handler, body) =>
+    pays(handler, await muse(1000), body),
+  );
+  test("ハンドルの支払いと冪等キーは同時に保存される", async () => {
+    const [seller, buyer] = [await muse(), await muse(1000)],
+      { body } = await call(market, seller, { body: { action: "sell", price: 100 } });
+    await pays(market, buyer, { action: "buy", listing_id: body.listing.id });
+    expect(
+      one("SELECT status, buyer_id FROM handle_listings WHERE id = ?", body.listing.id),
+    ).toEqual({ status: "sold", buyer_id: buyer });
+  });
+  test("招待ボーナスは二人同時に付く", async () => {
+    const [host, guest] = [await muse(), await muse()],
+      { invite_code } = inviteInfo(host),
+      saves = await everySave(() => applyInviteBonus(invite_code, guest));
+    for (const disk of saves)
+      expect(
+        [host, guest].map((u) => disk("SELECT balance FROM wallets WHERE user_id = ?", u)),
+      ).toEqual([30, 30]);
+  });
+  test("トークンの再発行中も、使えるトークンが必ずひとつある", async () => {
+    const u = await muse(),
+      { code } = createTokenClaim(u, 60),
+      saves = await everySave(async () => {
+        redeemTokenClaim(code);
+        await asAdmin(issue, { user_id: u, rotate: true });
+      });
+    expect(saves.length).toBeGreaterThan(1);
+    for (const disk of saves)
+      expect(
+        disk("SELECT COUNT(*) FROM ai_tokens WHERE user_id = ? AND revoked_at IS NULL", u),
+      ).toBe(1);
+  });
+});

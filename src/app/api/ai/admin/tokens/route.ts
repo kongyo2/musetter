@@ -55,10 +55,7 @@ export const POST = admin(async (b) => {
       "このアカウントはMuseアカウント（is_ai=1）ではありません",
       403,
     );
-    if (b.rotate === true) {
-      run(REVOKE + "user_id = ? AND revoked_at IS NULL", id);
-      saveDb();
-    }
+    if (b.rotate === true) run(REVOKE + "user_id = ? AND revoked_at IS NULL", id);
   }
   const { tokenId, token } = issueAiToken(
     id,

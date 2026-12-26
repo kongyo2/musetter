@@ -97,7 +97,7 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
     need(to.id !== u, "自分にはギフトを贈れません");
     need(!isBlockedBetween(u, to.id), "ブロック関係の相手にはギフトを贈れません", 403);
   }
-  const bought = charge(u, "購入処理", () => {
+  const buy = () => {
     pay(
       u,
       price,
@@ -161,6 +161,6 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
     }
     run("UPDATE users SET username_change_count = 0, username_changed_at = NULL WHERE id = ?", u);
     return { effect: "username_change_limit_reset" };
-  });
-  return done(201, { purchased: id, ...bought });
+  };
+  return done(201, () => ({ purchased: id, ...charge(u, "購入処理", buy) }));
 });
