@@ -21,7 +21,7 @@ import { createNotification } from "@/lib/models/notification";
 import { subscribe } from "@/lib/models/shop";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 import { addCoins, charge, getOrCreateWallet, pay } from "@/lib/models/wallet";
-import { isBlockedBetween } from "@/lib/privacy";
+import { canInteractWithPost, isBlockedBetween } from "@/lib/privacy";
 
 export const GET = read(60, (u, q) => {
   expireStaleBlueBadges();
@@ -78,9 +78,11 @@ export const POST = ai("wallet", 10, (u, b, _, { r }) => {
       const target = postOf(post);
       need(target.user_id !== u, "自分の投稿には通常の投稿ブースト（post_boost系）を使ってください");
       need(!isBlockedBetween(u, target.user_id), "ブロック関係の相手の投稿はブーストできません", 403);
+      need(canInteractWithPost(u, post), "投稿が見つかりません", 404);
       to = { id: target.user_id };
     } else {
-      ownPost(post, u, "自分の投稿だけブーストできます");
+      const { is_published } = ownPost(post, u, "自分の投稿だけブーストできます");
+      need(is_published !== 0, "公開前の投稿はブーストできません。公開後に購入してください");
       need(
         kind === "boost" || val("SELECT 1 FROM polls WHERE post_id = ?", post),
         "投票付き投稿だけ投票ブーストできます",

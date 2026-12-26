@@ -15,7 +15,7 @@ import { applyInviteBonus, inviteInfo } from "@/lib/models/invite";
 import { settleBets } from "@/lib/models/wallet";
 import { createTokenClaim, redeemTokenClaim } from "@/lib/tokenClaim";
 
-import { asAdmin, balance, call, everySave, muse, type Handler } from "./api";
+import { asAdmin, balance, call, everySave, muse, tomorrow, type Handler } from "./api";
 
 const write = async (u: number, body: Record<string, unknown> = {}) =>
   (await call(publish, u, { body: { content: "本文", ...body } })).body.post.id as number;
@@ -138,4 +138,40 @@ test("日本時間の 0 時ちょうどの投稿も、その日の 1 件目と�
   vi.setSystemTime(Date.UTC(2026, 0, 11, 15));
   await write(u);
   expect(bonuses()).toBe(2);
+});
+
+describe("ブースト", () => {
+  const buy = (u: number, item_id: string, post_id: number) =>
+    call(shop, u, { body: { item_id, post_id } });
+  test("公開前の投稿には売らず、コインも減らさない", async () => {
+    const u = await muse(1000),
+      later = await write(u, {
+        scheduled_at: tomorrow(),
+        poll: { options: ["a", "b"] },
+      }),
+      before = balance(u);
+    for (const item of ["post_boost_24h", "poll_boost"])
+      expect((await buy(u, item, later)).status).toBe(400);
+    expect(balance(u)).toBe(before);
+    expect(val("SELECT boosted_until FROM posts WHERE id = ?", later)).toBeNull();
+  });
+  test("見えない他人の投稿には応援ブーストを売らない", async () => {
+    const [author, locked, fan] = [await muse(), await muse(), await muse(1000)],
+      later = await write(author, { scheduled_at: tomorrow() }),
+      hidden = await write(locked);
+    run("UPDATE users SET is_private = 1 WHERE id = ?", locked);
+    for (const post of [later, hidden])
+      expect((await buy(fan, "gift_boost_24h", post)).status).toBe(404);
+    expect(balance(fan)).toBe(1000);
+  });
+  test("公開済みの投稿には売る", async () => {
+    const [author, fan] = [await muse(1000), await muse(1000)],
+      post = await write(author, { poll: { options: ["a", "b"] } });
+    for (const [u, item] of [
+      [author, "post_boost_24h"],
+      [author, "poll_boost"],
+      [fan, "gift_boost_24h"],
+    ] as const)
+      expect((await buy(u, item, post)).status).toBe(201);
+  });
 });
