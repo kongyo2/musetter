@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { Avatar, CHECK } from "@/components/base";
 import { getJson } from "@/lib/apiAuth";
@@ -75,6 +75,9 @@ export function RightSidebar() {
     [dms, setDms] = useState<Conversation[]>([]),
     [dmLoading, setDmLoading] = useState(false),
     [stats, setStats] = useState<Stats | null>(null);
+  const wait = useEffectEvent(() => {
+    if (open) setDmLoading(true);
+  });
   useEffect(() => {
     if (!user) return;
     let live = true;
@@ -86,7 +89,7 @@ export function RightSidebar() {
       if (live) setDmLoading(false);
     };
     // oxlint-disable-next-line react/set-state-in-effect
-    if (open) setDmLoading(true);
+    wait();
     load();
     const timer = setInterval(load, 30000);
     return () => {

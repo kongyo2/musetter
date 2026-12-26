@@ -2,7 +2,7 @@
 
 import { Folder, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Back, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
@@ -74,9 +74,10 @@ export default function BookmarksPage() {
       })
       .catch((error) => console.error("Failed to fetch folders:", error));
   }, []);
+  const restart = useEffectEvent(() => load(1));
   useEffect(() => {
-    load(1);
-  }, [router, folder]);
+    restart();
+  }, [folder]);
   const end = useReachEnd(() => {
     if (!rest || more || loading) return;
     load(page + 1);

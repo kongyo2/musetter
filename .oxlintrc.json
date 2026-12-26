@@ -39,7 +39,6 @@
       }
     ],
     "react/display-name": "error",
-    "react/exhaustive-deps": "off",
     "react/exhaustive-effect-dependencies": "off",
     "react/jsx-no-constructed-context-values": "off",
     "react/memo-dependencies": "off",

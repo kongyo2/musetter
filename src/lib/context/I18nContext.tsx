@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -59,14 +60,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     } catch {}
     show(setState, isLocale(stored) ? stored : detectLocale(navigator.language));
   }, []);
+  const id = user?.id,
+    headers = useEffectEvent(() => getAuthHeaders());
   useEffect(() => {
-    if (!user) return;
+    if (id === undefined) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/users/language?userId=" + user.id, {
-          headers: getAuthHeaders(),
-        });
+        const res = await fetch("/api/users/language?userId=" + id, { headers: headers() });
         if (!res.ok || cancelled) return;
         const { language } = await res.json();
         if (isLocale(language)) save(setState, language);
@@ -75,7 +76,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [id]);
   const setLocale = useCallback(
     async (language: Locale) => {
       save(setState, language);

@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalLink, Megaphone } from "lucide-react";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Avatar, keyed, NOTE, Spinner } from "@/components/base";
 import { MobileHeader } from "@/components/layout/MobileHeader";
@@ -155,30 +155,26 @@ export function Feed() {
         }
       }
     },
-    reload = () => setTurn((n) => n + 1);
+    reload = () => setTurn((n) => n + 1),
+    restart = useEffectEvent(() => load(1)),
+    next = useEffectEvent(() => {
+      if (!more && !loading) load(page + 1);
+    });
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect
-    load(1);
+    restart();
   }, [turn, tab, mirror]);
-  const live = useRef({ page, busy: true, load });
-  useEffect(() => {
-    live.current = { page, busy: more || loading, load };
-  });
   useEffect(() => {
     const focus = () => {
         if (!localStorage.profileUpdated) return;
         localStorage.removeItem("profileUpdated");
-        live.current.load(1);
+        restart();
       },
       storage = (e: StorageEvent) => {
-        if (e.key === "profileUpdated" && e.newValue) live.current.load(1);
+        if (e.key === "profileUpdated" && e.newValue) restart();
       },
       scroll = () => {
-        const { scrollTop, scrollHeight } = document.documentElement,
-          now = live.current;
-        if (now.busy || (window.scrollY || scrollTop) + window.innerHeight < scrollHeight - 300)
-          return;
-        now.load(now.page + 1);
+        const { scrollTop, scrollHeight } = document.documentElement;
+        if ((window.scrollY || scrollTop) + window.innerHeight >= scrollHeight - 300) next();
       };
     window.addEventListener("storage", storage);
     window.addEventListener("focus", focus);

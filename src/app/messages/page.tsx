@@ -4,7 +4,7 @@ import { formatDistanceToNow } from "date-fns";
 import { ArrowLeft, ChevronLeft, Mail, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Avatar, NOTE } from "@/components/base";
 import { TranslateText } from "@/components/common/TranslateText";
@@ -126,11 +126,12 @@ export default function MessagesPage() {
     const interval = setInterval(() => load(open.id), 5000);
     return () => clearInterval(interval);
   }, [open]);
+  const openLinked = useEffectEvent(select);
   useEffect(() => {
     if (loading || open || shown.current) return;
     const id = parseInt(new URLSearchParams(window.location.search).get("c")!),
       found = list.find((c) => c.id === id);
-    if (found) select(found);
+    if (found) openLinked(found);
   }, [loading, list, open]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
