@@ -1,5 +1,5 @@
-import { deleteUploadIfUnused, purgePostChildren } from "@/lib/cleanup";
-import { act, api, need, ok, one, run, saveDb, val } from "@/lib/human";
+import { deletePost } from "@/lib/cleanup";
+import { act, api, need, one, run, saveDb } from "@/lib/human";
 import { getPollByPostId } from "@/lib/models/poll";
 import { withQuotes } from "@/lib/models/post";
 import { canInteractWithPost, getViewerId, stripInvisibleQuotedPosts } from "@/lib/privacy";
@@ -50,13 +50,9 @@ export const DELETE = act(
     const id = idOf(p);
     need(typeof userId !== "number" || userId === u, "Unauthorized", 403);
     mine(u, id);
-    const image = val("SELECT image_url FROM posts WHERE id = ?", id);
-    purgePostChildren(id);
-    run("DELETE FROM posts WHERE id = ?", id);
-    const res = ok();
-    deleteUploadIfUnused(image);
+    deletePost(id);
     invalidateTrendsCache();
-    return res;
+    return { success: true };
   },
   "Failed to delete post",
 );

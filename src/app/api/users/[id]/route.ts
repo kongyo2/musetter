@@ -1,7 +1,7 @@
 import { checkPassword } from "@/lib/account";
 import { verifyAccessToken } from "@/lib/auth";
 import { evict } from "@/lib/cache";
-import { deleteUploadIfUnused, purgeUserData, uploadsOf } from "@/lib/cleanup";
+import { deleteUnusedUploads, deleteUploadIfUnused, purgeUserData, uploadsOf } from "@/lib/cleanup";
 import { act, api, fail, limit, need, ok, one, run, saveDb, val, type Row } from "@/lib/human";
 import { bioLimit } from "@/lib/models/shop";
 import { rewardProfile } from "@/lib/models/wallet";
@@ -162,7 +162,7 @@ export const DELETE = act(
     purgeUserData(u);
     run("DELETE FROM users WHERE id = ?", u);
     cache.delete(u);
-    for (const url of urls) deleteUploadIfUnused(url);
+    deleteUnusedUploads(urls);
     run("DELETE FROM upload_files WHERE user_id = ?", u);
     return ok();
   },

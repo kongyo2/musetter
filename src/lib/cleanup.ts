@@ -1,58 +1,52 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { one, rows, run, saveDb, val, type Row } from "./db";
+import { one, rows, run, saveDb, tx, val, type Row } from "./db";
 import { refundActiveBets } from "./models/wallet";
 import { safeDecodeURIComponent } from "./utils/decode";
 
-const uploadRel = (v: unknown) => {
-  if (typeof v !== "string") return;
-  let p = v.trim();
+const uploadRel = (url: string) => {
+  let p = url.trim();
   if (/^https?:\/\//i.test(p))
     try {
       p = new URL(p).pathname;
     } catch {
-      return;
+      return "";
     }
   const rel = safeDecodeURIComponent(
       p.split(/[?#]/)[0].match(/^(?:\/api)?\/uploads\/([^]+)$/)?.[1] ?? "",
     ),
     parts = rel.split("/").filter((s) => s && s !== ".");
-  return /[\\\0]/.test(rel) || parts.includes("..") ? undefined : parts.join("/");
+  return /[\\\0]/.test(rel) || parts.includes("..") ? "" : parts.join("/");
 };
+const uploadRels = (list: unknown) =>
+  typeof list === "string" ? list.split(",").map(uploadRel) : [];
 const COLUMNS =
   "posts.image_url comments.image_url comment_replies.image_url drafts.image_url users.avatar_url users.header_url messages.image_url conversations.group_avatar_url lists.cover_image_url ads.image_url"
     .split(" ")
     .map((c) => c.split("."));
-const isReferenced = (url: string, rel: string) => {
-  const encoded = rel.split("/").map(encodeURIComponent).join("/");
-  return [url, ...[rel, encoded].flatMap((r) => ["/api/uploads/" + r, "/uploads/" + r])].some(
-    (v) => {
-      const e = v.replace(/[\\%_]/g, "\\$&"),
-        like = [e + ",%", `%,${e},%`, "%" + e, `%${e}?%`];
-      return COLUMNS.some(([t, c]) =>
-        val(
-          `SELECT 1 FROM ${t} WHERE ${like.map(() => c + " LIKE ? ESCAPE '\\'").join(" OR ")} LIMIT 1`,
-          ...like,
-        ),
-      );
-    },
-  );
+export const deleteUnusedUploads = (lists: Iterable<unknown>) => {
+  const unused = new Set([...lists].flatMap(uploadRels));
+  unused.delete("");
+  if (!unused.size) return;
+  for (const [t, c] of COLUMNS)
+    for (const { list } of rows(`SELECT ${c} list FROM ${t} WHERE ${c} LIKE '%uploads/%'`))
+      for (const rel of uploadRels(list)) unused.delete(rel);
+  let freed = false;
+  for (const rel of unused) {
+    const file = (root: string) => path.join(process.cwd(), root, "uploads", rel);
+    for (const root of ["data", "public"])
+      try {
+        fs.unlinkSync(file(root));
+      } catch {}
+    if (!fs.existsSync(file("data")))
+      freed = !!val("DELETE FROM upload_files WHERE path = ? RETURNING 1", rel) || freed;
+  }
+  try {
+    if (freed) saveDb();
+  } catch {}
 };
-export const deleteUploadIfUnused = (url: unknown) => {
-  const rel = uploadRel(url);
-  if (!rel || isReferenced(url as string, rel)) return;
-  const file = (root: string) => path.join(process.cwd(), root, "uploads", rel);
-  for (const root of ["data", "public"])
-    try {
-      fs.unlinkSync(file(root));
-    } catch {}
-  if (!fs.existsSync(file("data")))
-    try {
-      run("DELETE FROM upload_files WHERE path = ?", rel);
-      saveDb();
-    } catch {}
-};
+export const deleteUploadIfUnused = (list: unknown) => deleteUnusedUploads([list]);
 
 type Condition = [table: string, where: string];
 const deleteRows = (id: number, ...conditions: Condition[]) => {
@@ -103,6 +97,15 @@ export const uploadsOf = (u: number): Set<string> =>
       u,
     ).flatMap((r) => r.u?.split(",").map((s: string) => s.trim()) ?? []),
   );
+export const purgeConversations = (which: string) => {
+  run(
+    `DELETE FROM message_reactions WHERE message_id IN (SELECT id FROM messages WHERE conversation_id ${which})`,
+  );
+  const messages = rows(`DELETE FROM messages WHERE conversation_id ${which} RETURNING image_url`);
+  run("DELETE FROM conversation_participants WHERE conversation_id " + which);
+  run("DELETE FROM conversations WHERE id " + which);
+  return messages.map((m) => m.image_url);
+};
 export const deleteUserCascade = (u: number) => {
   const urls = uploadsOf(u);
   refundActiveBets("post_id IN " + POSTS, u, u, "アカウント削除");
@@ -155,10 +158,10 @@ export const deleteUserCascade = (u: number) => {
     run("DELETE FROM view_sessions WHERE user_id = ?", u);
   } catch {}
   saveDb();
-  for (const url of urls) deleteUploadIfUnused(url);
+  deleteUnusedUploads(urls);
 };
 
-export const purgePostChildren = (id: number) => {
+const purgePostChildren = (id: number) => {
   const comments = "(SELECT id FROM comments WHERE post_id = ?1)",
     polls = "(SELECT id FROM polls WHERE post_id = ?1)";
   deleteRows(
@@ -188,6 +191,31 @@ export const purgePostChildren = (id: number) => {
     ["polls", "post_id = ?1"],
   );
 };
+const commentMedia = (comments: string) =>
+  `SELECT image_url u FROM comments WHERE ${comments} UNION ALL SELECT image_url FROM comment_replies WHERE comment_id IN (SELECT id FROM comments WHERE ${comments})`;
+const erase = (id: number, media: string, remove: () => void) => {
+  const urls = rows(media, id);
+  tx(remove);
+  saveDb();
+  deleteUnusedUploads(urls.map((r) => r.u));
+};
+export const deletePost = (id: number) =>
+  erase(
+    id,
+    `SELECT image_url u FROM posts WHERE id = ?1 UNION ALL ${commentMedia("post_id = ?1")}`,
+    () => {
+      purgePostChildren(id);
+      run("DELETE FROM posts WHERE id = ?", id);
+    },
+  );
+export const deleteComment = (id: number, post: number) =>
+  erase(id, commentMedia("id = ?1"), () => {
+    deleteRows(id, ...where("comment_id = ?1", ...COMMENT_TABLES, "notifications"), [
+      "comments",
+      "id = ?1",
+    ]);
+    run("UPDATE posts SET comments_count = MAX(comments_count - 1, 0) WHERE id = ?", post);
+  });
 
 export const purgeUserData = (u: number) => {
   const media = Object.values(
@@ -268,5 +296,5 @@ export const purgeUserData = (u: number) => {
     ),
     ...where(OWN, "comments", "posts"),
   );
-  for (const url of media) deleteUploadIfUnused(url);
+  deleteUnusedUploads(media);
 };
