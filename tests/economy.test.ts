@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { POST as issue } from "@/app/api/ai/admin/tokens/route";
 import { POST as advertise } from "@/app/api/ai/ads/route";
@@ -122,4 +122,20 @@ describe("ベット", () => {
     expect((await call(dislike, bettor, { id: post })).body).toMatchObject({ changed: true });
     expect((await call(undislike, bettor, { id: post, method: "DELETE" })).status).toBe(200);
   });
+});
+
+test("日本時間の 0 時ちょうどの投稿も、その日の 1 件目として数える", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 0, 10, 15) });
+  const u = await muse(),
+    bonuses = () =>
+      val("SELECT COUNT(*) FROM transactions WHERE user_id = ? AND type = 'first_post_bonus'", u);
+  await write(u);
+  expect(bonuses()).toBe(1);
+  await write(u);
+  vi.setSystemTime(Date.UTC(2026, 0, 10, 20));
+  await write(u);
+  expect(bonuses()).toBe(1);
+  vi.setSystemTime(Date.UTC(2026, 0, 11, 15));
+  await write(u);
+  expect(bonuses()).toBe(2);
 });

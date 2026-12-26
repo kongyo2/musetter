@@ -65,7 +65,7 @@ const move: typeof apply = (...a) => {
 };
 
 const TODAY =
-  " AND amount > 0 AND created_at > datetime('now', '+9 hours', 'start of day', '-9 hours')";
+  " AND amount > 0 AND created_at >= datetime('now', '+9 hours', 'start of day', '-9 hours')";
 const CAPS: [number, string][] = [
   [30, "'like_reward','retweet_reward','comment_reward','follow_reward'"],
   [
