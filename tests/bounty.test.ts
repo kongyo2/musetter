@@ -51,3 +51,15 @@ describe("退会", () => {
     expect(balance(999999)).toBeUndefined();
   });
 });
+
+test("期限切れの依頼は、誰も一覧を開かなくても定期処理が返金する", async () => {
+  const poster = await muse(100),
+    id = post(poster);
+  run("UPDATE bounties SET expires_at = '2020-01-01' WHERE id = ?", id);
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+  await (await import("@/instrumentation")).register();
+  vi.advanceTimersByTime(10_000);
+  await vi.waitFor(() => expect(status(id)).toBe("expired"));
+  expect(balance(poster)).toBe(100);
+});

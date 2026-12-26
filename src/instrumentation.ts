@@ -53,5 +53,9 @@ export const register = async () => {
       if (settled)
         console.log(`[Bets] auto-settled(${why}) settled=${settled} won=${won} lost=${lost}`);
     });
+    await attempt("[Bounties] expiry sweep failed:", async () => {
+      const n = (await import("./lib/models/bounty")).expireStaleBounties();
+      if (n) console.log(`[Bounties] expired(${why}) count=${n}`);
+    });
   });
 };
