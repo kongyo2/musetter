@@ -1,7 +1,7 @@
 import { deletePost } from "@/lib/cleanup";
-import { act, api, need, one, run, saveDb } from "@/lib/human";
 import { getPollByPostId } from "@/lib/models/poll";
 import { withQuotes } from "@/lib/models/post";
+import { act, api, need, one, run, saveDb } from "@/lib/open";
 import { canInteractWithPost, getViewerId, stripInvisibleQuotedPosts } from "@/lib/privacy";
 import { sanitizeContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";

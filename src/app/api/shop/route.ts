@@ -1,9 +1,9 @@
 import { SHOP_CONFIG } from "@/lib/db/config";
-import { act, api, limit, me, need, rows } from "@/lib/human";
 import { checkIdempotency } from "@/lib/idempotency";
 import { subscribe } from "@/lib/models/shop";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 import { charge, getOrCreateWallet, pay } from "@/lib/models/wallet";
+import { act, api, limit, me, need, rows } from "@/lib/open";
 
 export const GET = api(
   "Shop GET error:",

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
-import { act, api, fail, need, page, rows, self, str, val, type Row } from "@/lib/human";
 import { checkIdempotency } from "@/lib/idempotency";
 import { placeAd } from "@/lib/models/ads";
+import { act, api, fail, need, page, rows, self, str, val, type Row } from "@/lib/open";
 import { getViewerId } from "@/lib/privacy";
 import { parseStrictId } from "@/lib/queryParams";
 

@@ -1,7 +1,7 @@
 import webpush from "web-push";
 
 import { requireAdmin } from "@/lib/adminAuth";
-import { api, input, need, rows, run, saveDb, str, type Row } from "@/lib/human";
+import { api, input, need, rows, run, saveDb, str, type Row } from "@/lib/open";
 import { isAllowedPushEndpoint } from "@/lib/pushEndpoint";
 
 const PUBLIC = process.env.VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,

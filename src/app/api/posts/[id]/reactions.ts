@@ -1,6 +1,6 @@
-import { act, api, busy, did, limit, listOf, me, need, page, rows, saveDb, val } from "@/lib/human";
 import { react } from "@/lib/models/reaction";
 import { betFreezes } from "@/lib/models/wallet";
+import { act, api, busy, did, limit, listOf, me, need, page, rows, saveDb, val } from "@/lib/open";
 import { canInteractWithPost, getViewerId } from "@/lib/privacy";
 
 import { idOf, mine } from "./history";

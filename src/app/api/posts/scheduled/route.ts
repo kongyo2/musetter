@@ -1,5 +1,5 @@
 import { deletePost } from "@/lib/cleanup";
-import { api, claim, fail, need, ok, one, rows, run, self } from "@/lib/human";
+import { api, claim, fail, need, ok, one, rows, run, self } from "@/lib/open";
 import { sanitizeContent, isValidPostContent } from "@/lib/sanitize";
 import { getMaxPostLength } from "@/lib/settings";
 import { parseClientDateTime } from "@/lib/utils/date";
