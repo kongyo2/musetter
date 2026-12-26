@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
+import { createDedupeWindow } from "@/lib/cache";
 import { sanitizeContent } from "@/lib/sanitize";
 import { formatCount } from "@/lib/utils/format";
 
@@ -46,4 +47,20 @@ test("formatCount は 100 万の手前を 1000.0K にしない", () => {
     "1.0M",
     "1.0M",
   ]);
+});
+
+test("重複を防ぐ記録は、あふれたときに古い順から忘れる", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: 0 });
+  const seen = createDedupeWindow(1000, 3),
+    visit = (at: number, key: string) => {
+      vi.setSystemTime(at);
+      return seen(key);
+    };
+  expect(visit(0, "a")).toBe(false);
+  expect(visit(600, "b")).toBe(false);
+  expect(visit(1000, "a")).toBe(false);
+  expect(visit(1100, "c")).toBe(false);
+  expect(visit(1200, "d")).toBe(false);
+  expect([visit(1300, "a"), visit(1300, "c"), visit(1300, "d")]).toEqual([true, true, true]);
+  expect(visit(1300, "b")).toBe(false);
 });
