@@ -25,7 +25,7 @@ import {
   type In,
   type Row,
 } from "./route";
-import { sanitizeContent, isValidPostContent, graphemeLength } from "./sanitize";
+import { graphemeLength, hasControl, isValidPostContent, sanitizeContent } from "./sanitize";
 import { getMaxPostLength } from "./settings";
 import { hashOpaqueToken } from "./tokenHash";
 import { parseClientDateTime } from "./utils/date";
@@ -280,7 +280,6 @@ export const ownPost = (id: number, u: number, message: string) => {
 export const seePost = (id: number, u: number) =>
   need(canInteractWithPost(u, id), "投稿が見つかりません", 404);
 const isUpload = (u: string) => u.startsWith("/uploads/") || u.startsWith("/api/uploads/");
-const CONTROL = /[\u0000-\u001f\u007f]/;
 export const imageUrls = (b: Row, max: number) => {
   let list = b.image_urls;
   need(list == null || Array.isArray(list), "image_urls は配列で指定してください");
@@ -292,7 +291,7 @@ export const imageUrls = (b: Row, max: number) => {
           !u.trim() ||
           u.trim().length > 2048 ||
           u.includes("\\") ||
-          CONTROL.test(u),
+          hasControl(u),
       ),
       `image_urls は /api/ai/upload で取得したURL（2048文字以内）を最大${max}件まで指定してください`,
     );
@@ -319,7 +318,7 @@ export const imageUrls = (b: Row, max: number) => {
       t.length <= 4096 &&
       !t.includes("..") &&
       !t.includes("\\") &&
-      !CONTROL.test(t),
+      !hasControl(t),
     `image_url は /api/ai/upload で取得したURLを最大${max}件まで指定してください`,
   );
   return urls.join(",");
@@ -336,7 +335,7 @@ export const upload = (
       !t.includes("..") &&
       !t.includes("\\") &&
       !t.includes(",") &&
-      !CONTROL.test(t)
+      !hasControl(t)
         ? t
         : null;
   need(url || !has(v), message);

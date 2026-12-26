@@ -22,12 +22,12 @@ const EXT: Record<string, string> = {
 };
 const MAGIC: [RegExp, string][] = [
   [/^\xff\xd8\xff/, "image/jpeg"],
-  [/^\x89PNG\r\n\x1a\n/, "image/png"],
+  [/^\x89PNG\r\n\cZ\n/, "image/png"],
   [/^GIF8[79]a/, "image/gif"],
   [/^RIFF[^]{4}WEBP/, "image/webp"],
   [/^[^]{4}ftyp(qt {2}|moov)[^]/, "video/quicktime"],
   [/^[^]{4}ftyp[^]{5}/, "video/mp4"],
-  [/^\x1a\x45\xdf\xa3/, "video/webm"],
+  [/^\cZE\xdf\xa3/, "video/webm"],
   [/^RIFF[^]{4}AVI /, "video/x-msvideo"],
   [/^(\xff[\xfb\xf3\xf2]|ID3)/, "audio/mpeg"],
   [/^RIFF[^]{4}WAVE/, "audio/wav"],

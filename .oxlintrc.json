@@ -14,7 +14,6 @@
   "rules": {
     "no-array-constructor": "error",
     "no-console": "off",
-    "no-control-regex": "off",
     "no-var": "error",
     "prefer-const": "error",
     "prefer-rest-params": "error",

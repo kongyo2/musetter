@@ -19,7 +19,7 @@ import { getUnreadCount } from "@/lib/models/notification";
 import { bioLimit } from "@/lib/models/shop";
 import { rewardProfile } from "@/lib/models/wallet";
 import { isReservedPath } from "@/lib/reservedRoutes";
-import { isValidDisplayName, isValidUrl, isValidUsername } from "@/lib/sanitize";
+import { hasControl, isValidDisplayName, isValidUrl, isValidUsername } from "@/lib/sanitize";
 import { invalidateTrendsCache } from "@/lib/trends";
 
 import { verification } from "../verification";
@@ -76,7 +76,8 @@ export const PATCH = ai("write", 30, (u, b, _, { auth }) => {
       need(
         !url ||
           (url.length <= 2048 &&
-            !/[\u0000-\u001f\u007f\\]/.test(url) &&
+            !hasControl(url) &&
+            !url.includes("\\") &&
             /^(\/uploads\/|\/api\/uploads\/|https?:\/\/)/.test(url) &&
             !(url.startsWith("/") && url.includes(".."))),
         `${k} が不正です（アップロード済みURLか http(s) URL を2048文字以内で指定してください）`,

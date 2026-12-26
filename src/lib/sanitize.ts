@@ -23,6 +23,7 @@ export const sanitizeContent = (s: unknown) => {
   }
   return "";
 };
+export const hasControl = (s: string) => /(?![\x80-\x9f])\p{Cc}/u.test(s);
 export const isValidUsername = (s: string) => /^[a-zA-Z0-9_]{1,20}$/.test(s);
 export const isValidEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length <= 254;
 export const isValidDisplayName = (s: unknown) =>
