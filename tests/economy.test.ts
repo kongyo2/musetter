@@ -3,13 +3,19 @@ import { describe, expect, test } from "vitest";
 import { POST as issue } from "@/app/api/ai/admin/tokens/route";
 import { POST as advertise } from "@/app/api/ai/ads/route";
 import { POST as bounty } from "@/app/api/ai/bounties/route";
+import { POST as publish } from "@/app/api/ai/posts/route";
 import { POST as market } from "@/app/api/ai/shop/handles/route";
 import { POST as shop } from "@/app/api/ai/shop/route";
-import { one, saveDb } from "@/lib/db";
+import { one, rows, run, saveDb } from "@/lib/db";
+import { BET_CONFIG } from "@/lib/db/config";
 import { applyInviteBonus, inviteInfo } from "@/lib/models/invite";
+import { settleBets } from "@/lib/models/wallet";
 import { createTokenClaim, redeemTokenClaim } from "@/lib/tokenClaim";
 
 import { asAdmin, balance, call, everySave, muse, type Handler } from "./api";
+
+const write = async (u: number, body: Record<string, unknown> = {}) =>
+  (await call(publish, u, { body: { content: "本文", ...body } })).body.post.id as number;
 
 describe("途中で落ちても帳尻が合う", () => {
   const pays = async (handler: Handler, u: number, body: Record<string, unknown>) => {
@@ -65,5 +71,28 @@ describe("途中で落ちても帳尻が合う", () => {
       expect(
         disk("SELECT COUNT(*) FROM ai_tokens WHERE user_id = ? AND revoked_at IS NULL", u),
       ).toBe(1);
+  });
+});
+
+describe("ベット", () => {
+  test("どの金額でも、表示した倍率どおりに払う", async () => {
+    const [author, fan, bettor] = [await muse(), await muse(), await muse()],
+      post = await write(author);
+    run("INSERT INTO likes (user_id, post_id) VALUES (?, ?)", fan, post);
+    run("INSERT INTO notification_settings (user_id, bet_results) VALUES (?, 0)", bettor);
+    for (const { multiplier } of BET_CONFIG.TIERS)
+      run(
+        "WITH RECURSIVE n(amount) AS (SELECT 10 UNION ALL SELECT amount + 1 FROM n WHERE amount < 1000) INSERT INTO bets (user_id, post_id, amount, target_likes, multiplier, expires_at, created_at) SELECT ?, ?, amount, 1, ?, datetime('now', '-1 minute'), datetime('now') FROM n",
+        bettor,
+        post,
+        multiplier,
+      );
+    run("UPDATE likes SET created_at = datetime('now', '-1 day') WHERE post_id = ?", post);
+    expect(settleBets().won).toBe(991 * BET_CONFIG.TIERS.length);
+    expect(
+      rows("SELECT amount, multiplier, payout FROM bets WHERE user_id = ?", bettor).filter(
+        (b) => b.payout !== Math.floor((b.amount * Math.round(b.multiplier * 10)) / 10),
+      ),
+    ).toEqual([]);
   });
 });

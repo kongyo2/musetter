@@ -475,7 +475,7 @@ export const settleBets = () => {
     lost = 0;
   const settle = (b: Row, win: boolean) => {
     const { id, user_id, post_id, amount, target_likes, likes_count } = b,
-      payout = win ? Math.floor(amount * b.multiplier) : 0,
+      payout = win ? Math.floor((amount * Math.round(b.multiplier * 100)) / 100) : 0,
       status = win ? "won" : "lost";
     tx(() => {
       run(
