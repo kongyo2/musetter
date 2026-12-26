@@ -78,7 +78,8 @@ export function Feed() {
     [more, setMore] = useState(false),
     [page, setPage] = useState(1),
     [mirror, setMirror] = useState(true),
-    [turn, setTurn] = useState(0);
+    [turn, setTurn] = useState(0),
+    latest = useRef(0);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMirror(localStorage.showMirrorPosts !== "false");
@@ -94,7 +95,8 @@ export function Feed() {
     return () => clearTimeout(timer);
   }, []);
   const load = async (n: number) => {
-      const first = n === 1;
+      const first = n === 1,
+        run = first ? ++latest.current : latest.current;
       setPage(n);
       (first ? setLoading : setMore)(true);
       try {
@@ -122,6 +124,7 @@ export function Feed() {
             },
           ),
           data = await res.json();
+        if (run !== latest.current) return;
         if (data.error) {
           console.error("API error:", data.error);
           if (first) setPosts([]);
@@ -144,10 +147,12 @@ export function Feed() {
         );
       } catch (error) {
         console.error("Failed to fetch posts:", error);
-        if (first) setPosts([]);
+        if (first && run === latest.current) setPosts([]);
       } finally {
-        setLoading(false);
-        setMore(false);
+        if (run === latest.current) {
+          setLoading(false);
+          setMore(false);
+        }
       }
     },
     reload = () => setTurn((n) => n + 1);

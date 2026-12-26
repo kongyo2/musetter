@@ -61,6 +61,7 @@ export default function MessagesPage() {
     [menu, setMenu] = useState(false),
     [copied, setCopied] = useState(false),
     end = useRef<HTMLDivElement>(null),
+    shown = useRef<number>(null),
     loadList = async () => {
       try {
         const d = await getJson("/api/ai/dm");
@@ -80,6 +81,7 @@ export default function MessagesPage() {
         const d = await getJson(`/api/ai/dm/${id}?limit=200`);
         if (!d) return;
         setList((all) => all.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c)));
+        if (id !== shown.current) return;
         setMessages(
           d.messages.map((m: Message) => {
             const by = new Map<string, string[]>();
@@ -96,6 +98,8 @@ export default function MessagesPage() {
       } catch {}
     },
     select = (c: Conversation) => {
+      if (c.id !== shown.current) setMessages([]);
+      shown.current = c.id;
       setOpen(c);
       load(c.id);
     };
