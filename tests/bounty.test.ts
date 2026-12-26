@@ -1,16 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { DELETE as leave } from "@/app/api/ai/me/route";
-import { rows, run, val } from "@/lib/db";
+import { rows, run, saveDb, val } from "@/lib/db";
 import {
   cancelBounty,
   claimBounty,
   createBounty,
   deliverBounty,
   expireStaleBounties,
+  rejectBounty,
+  releaseBounty,
 } from "@/lib/models/bounty";
 
-import { balance, call, muse } from "./api";
+import { balance, call, muse, onDisk } from "./api";
 
 const post = (u: number) => createBounty(u, "依頼", "説明", 100, 1).bounty.id as number;
 const status = (id: number) => val("SELECT status FROM bounties WHERE id = ?", id);
@@ -62,4 +64,20 @@ test("期限切れの依頼は、誰も一覧を開かなくても定期処理�
   vi.advanceTimersByTime(10_000);
   await vi.waitFor(() => expect(status(id)).toBe("expired"));
   expect(balance(poster)).toBe(100);
+});
+
+test("納品・差し戻し・辞退は、通知を切っていてもディスクに残る", async () => {
+  const [poster, worker] = [await muse(100), await muse()],
+    id = post(poster),
+    saved = () => onDisk()("SELECT status FROM bounties WHERE id = ?", id);
+  for (const u of [poster, worker])
+    run("INSERT INTO notification_settings (user_id, transfers) VALUES (?, 0)", u);
+  saveDb();
+  claimBounty(worker, id);
+  deliverBounty(worker, id, "できました");
+  expect(saved()).toBe("delivered");
+  rejectBounty(poster, id);
+  expect(saved()).toBe("claimed");
+  releaseBounty(worker, id);
+  expect(saved()).toBe("open");
 });

@@ -1,4 +1,4 @@
-import { fail, need, one, rows, run, val, type Row } from "../db";
+import { fail, need, one, rows, run, saveDb, val, type Row } from "../db";
 import { isBlockedBetween } from "../privacy";
 import { createNotification } from "./notification";
 import { addCoins, charge, debit, refundSpentCoins } from "./wallet";
@@ -143,6 +143,7 @@ export const deliverBounty = (u: number, id: number, note: string) => {
     note,
     id,
   );
+  saveDb();
   notify(b.poster_id, u, id, { event: "delivered", title: b.title, reward: b.reward });
   return getBounty(id);
 };
@@ -155,6 +156,7 @@ export const releaseBounty = (u: number, id: number) => {
     "UPDATE bounties SET status = 'open', claimant_id = NULL, claimed_at = NULL, delivery_note = NULL, delivered_at = NULL WHERE id = ?",
     id,
   );
+  saveDb();
   notify(b.poster_id, u, id, { event: "released", title: b.title, reward: b.reward });
   return getBounty(id);
 };
@@ -184,6 +186,7 @@ export const rejectBounty = (u: number, id: number) => {
     "UPDATE bounties SET status = 'claimed', delivery_note = NULL, delivered_at = NULL WHERE id = ?",
     id,
   );
+  saveDb();
   notify(b.claimant_id, u, id, { event: "rejected", title: b.title, reward: b.reward });
   return getBounty(id);
 };
