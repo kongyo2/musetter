@@ -1,15 +1,19 @@
+import fs from "node:fs";
+
 import { describe, expect, test, vi } from "vitest";
 
 import { POST as issue } from "@/app/api/ai/admin/tokens/route";
-import { PATCH as administer } from "@/app/api/ai/admin/users/route";
+import { DELETE as evict, PATCH as administer } from "@/app/api/ai/admin/users/route";
 import { GET as requests } from "@/app/api/ai/follow-requests/route";
-import { GET as me, PATCH as edit } from "@/app/api/ai/me/route";
+import { DELETE as leave, GET as me, PATCH as edit } from "@/app/api/ai/me/route";
+import { POST as publish } from "@/app/api/ai/posts/route";
 import { POST as shop } from "@/app/api/ai/shop/route";
+import { POST as upload } from "@/app/api/ai/upload/route";
 import { DELETE as unfollow, POST as follow } from "@/app/api/ai/users/[id]/follow/route";
-import { run, val } from "@/lib/db";
+import { rows, run, val } from "@/lib/db";
 import { expireStaleBlueBadges } from "@/lib/models/verification";
 
-import { asAdmin, call, muse, onDisk } from "./api";
+import { asAdmin, balance, call, muse, onDisk } from "./api";
 
 const HOUR = 3600_000;
 const at = (hours: number) =>
@@ -127,5 +131,64 @@ describe("フォロー申請", () => {
       expect(await incoming(star)).toBe(0);
       expect(onDisk()("SELECT COUNT(*) FROM follow_requests WHERE target_id = ?", star)).toBe(0);
     }
+  });
+});
+
+describe("本文を送っている途中で使えなくなったアカウント", () => {
+  const PNG =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const interrupt = {
+    停止: (u: number) => asAdmin(administer, { user_id: u, suspended: true }, "PATCH"),
+    トークン失効: (u: number) => asAdmin(administer, { user_id: u, revoke_tokens: true }, "PATCH"),
+    削除: (u: number) => asAdmin(evict, { user_id: u, confirm: true }, "DELETE"),
+    退会: (u: number) => call(leave, u, { method: "DELETE", body: { confirm: true } }),
+  };
+  const slowly = (text: string) => {
+    let finish = () => {};
+    const stream = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(text.slice(0, 5)));
+        finish = () => {
+          c.enqueue(new TextEncoder().encode(text.slice(5)));
+          c.close();
+        };
+      },
+    });
+    return { stream, finish: () => finish() };
+  };
+  test.each(Object.entries(interrupt))("%s: 投稿は残らない", async (_, stop) => {
+    const u = await muse(),
+      { stream, finish } = slowly(JSON.stringify({ content: "間に合わなかった投稿" })),
+      sent = call(publish, u, {}, stream);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await stop(u)).status).toBe(200);
+    finish();
+    expect([401, 403]).toContain((await sent).status);
+    expect(rows("SELECT id FROM posts WHERE user_id = ?", u)).toEqual([]);
+    expect(balance(u) ?? 0).toBe(0);
+  });
+  const send = (u: number) => {
+      const { stream, finish } = slowly(
+        JSON.stringify({ content_type: "image/png", data_base64: PNG }),
+      );
+      return {
+        sent: call(upload, u, { headers: { "content-type": "application/json" } }, stream),
+        finish,
+      };
+    },
+    files = () => fs.readdirSync("data/uploads/post").length;
+  test.each(Object.entries(interrupt))("%s: ファイルは残らない", async (_, stop) => {
+    const [other, u] = [await muse(), await muse()],
+      usual = send(other);
+    usual.finish();
+    expect((await usual.sent).status).toBe(200);
+    const before = files(),
+      { sent, finish } = send(u);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await stop(u)).status).toBe(200);
+    finish();
+    expect([401, 403]).toContain((await sent).status);
+    expect(val("SELECT 1 FROM upload_files WHERE user_id = ?", u)).toBeUndefined();
+    expect(files()).toBe(before);
   });
 });

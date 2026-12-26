@@ -38,7 +38,7 @@ const MB = 1024 * 1024,
   MAX_USER = Math.max(1, Number(process.env.SIK_MAX_USER_UPLOAD_BYTES) || 500 * MB);
 const used = new Map<number, { count: number; reset: number }>();
 
-export const handleUpload = (r: Request, u: number) =>
+export const handleUpload = (r: Request, u: number, recheck?: () => unknown) =>
   guard(
     async () => {
       const now = Date.now(),
@@ -68,8 +68,9 @@ export const handleUpload = (r: Request, u: number) =>
         size = media ? 50 : 5;
       need(file.size <= size * MB, `File size must be less than ${size}MB`);
       need(Object.hasOwn(EXT, file.type), "File must be a valid image, video, or audio file");
-      const buffer = Buffer.from(await file.arrayBuffer()),
-        head = buffer.toString("latin1", 0, 13),
+      const buffer = Buffer.from(await file.arrayBuffer());
+      recheck?.();
+      const head = buffer.toString("latin1", 0, 13),
         real = (head.length > 11 && MAGIC.find(([m]) => m.test(head))?.[1]) || "",
         kind = real.slice(0, 5);
       need(
