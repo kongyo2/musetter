@@ -85,7 +85,7 @@ export function RightSidebar() {
       } catch {}
       if (live) setDmLoading(false);
     };
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     if (open) setDmLoading(true);
     load();
     const timer = setInterval(load, 30000);

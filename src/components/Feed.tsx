@@ -81,7 +81,7 @@ export function Feed() {
     [turn, setTurn] = useState(0),
     latest = useRef(0);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     setMirror(localStorage.showMirrorPosts !== "false");
     const timer = setTimeout(() => {
       const load = () => {
@@ -157,7 +157,7 @@ export function Feed() {
     },
     reload = () => setTurn((n) => n + 1);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     load(1);
   }, [turn, tab, mirror]);
   const live = useRef({ page, busy: true, load });

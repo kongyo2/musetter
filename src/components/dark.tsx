@@ -89,7 +89,7 @@ export function Issue({ claim }: { claim?: boolean }) {
       (claim ? "lg:text-xs" : "md:text-xs");
   useEffect(() => {
     const code = claim && new URLSearchParams(window.location.hash.replace(/^#/, "")).get("code");
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     if (code) setText(code);
   }, [claim]);
   return (

@@ -75,7 +75,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
   const setLocale = useCallback(
     async (language: Locale) => {

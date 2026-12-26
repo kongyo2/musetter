@@ -83,7 +83,7 @@ function Share({
   useEffect(() => {
     if (mode !== "dm") return;
     const q = query.trim();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     if (!q) return setUsers([]);
     let live = true;
     const timer = setTimeout(async () => {

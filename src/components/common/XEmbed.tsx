@@ -205,7 +205,7 @@ export function XEmbed({
   useEffect(() => {
     let live = true;
     if (cache.has(id) || dead.has(id)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      // oxlint-disable-next-line react/set-state-in-effect
       setTweet(cache.get(id));
       setFailed(dead.has(id));
     } else

@@ -91,7 +91,7 @@ export default function ProfileView({ username }: { username: string }) {
     [muted, setMuted] = useState(false),
     [blocked, setBlocked] = useState(false);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     setMe(auth?.id ?? null);
     setMine(auth?.username === username);
   }, [auth, username]);

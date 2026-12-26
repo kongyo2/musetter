@@ -49,7 +49,7 @@ export default function SearchContent({ q: query }: { q: string }) {
       }
     };
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // oxlint-disable-next-line react/set-state-in-effect
     setInput(query);
     setLoading(!!query);
     if (!query) return;
