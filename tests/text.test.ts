@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { sanitizeContent } from "@/lib/sanitize";
+import { formatCount } from "@/lib/utils/format";
 
 describe("sanitizeContent", () => {
   test.each([
@@ -33,4 +34,16 @@ describe("sanitizeContent", () => {
     sanitizeContent(text);
     expect(performance.now() - started).toBeLessThan(5000);
   });
+});
+
+test("formatCount は 100 万の手前を 1000.0K にしない", () => {
+  expect([0, 999, 1000, 999_949, 999_950, 999_999, 1_000_000].map(formatCount)).toEqual([
+    "",
+    "999",
+    "1.0K",
+    "999.9K",
+    "1.0M",
+    "1.0M",
+    "1.0M",
+  ]);
 });
