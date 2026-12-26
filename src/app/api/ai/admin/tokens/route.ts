@@ -15,6 +15,7 @@ import {
   text,
   val,
 } from "@/lib/ai";
+import { recordVerification } from "@/lib/models/verification";
 import { createMuse } from "@/lib/muse";
 import { isValidDisplayName, isValidUsername } from "@/lib/sanitize";
 import { parseClientDateTime } from "@/lib/utils/date";
@@ -44,6 +45,7 @@ export const POST = admin(async (b) => {
       risk_label: cut(b.risk_label),
       badge_label: cut(b.badge_label),
     });
+    if (b.is_verified === true) recordVerification(id, true);
   } else {
     id =
       (typeof b.user_id === "number" ? b.user_id : resolveUserId(String(b.username || ""))) ||
