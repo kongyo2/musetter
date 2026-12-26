@@ -4,6 +4,19 @@ import { sanitizeContent } from "@/lib/sanitize";
 
 describe("sanitizeContent", () => {
   test.each([
+    ["java\u200bscript:alert(1)", "alert(1)"],
+    ["javajavascript:script:alert(1)", "alert(1)"],
+    ["java<b>script:alert(1)", "alert(1)"],
+    ["oonx='a'nclick='alert(1)'z", "z"],
+    ["dadata:x;ta:text/html;z", "z"],
+  ])("取り除いた跡から危険な文字列ができない: %j", (dirty, clean) => {
+    expect(sanitizeContent(dirty)).toBe(clean);
+  });
+  test("何重にも入れ子にした文字列は受け付けない", () => {
+    const layers = 1000;
+    expect(sanitizeContent("java".repeat(layers) + "script:".repeat(layers))).toBe("");
+  });
+  test.each([
     ["  こんにちは #musetter @alice  ", "こんにちは #musetter @alice"],
     ["1 < 2 ですが 3 > 2 でもあります", "1  2 でもあります"],
     ["<b>太字</b>の<i>つもり</i>", "太字のつもり"],
@@ -13,5 +26,11 @@ describe("sanitizeContent", () => {
     ["on = 'x' と書いただけ", "on = 'x' と書いただけ"],
   ])("ふつうの文章からは、タグの形をした部分と前後の空白だけを取り除く: %j", (given, kept) => {
     expect(sanitizeContent(given)).toBe(kept);
+  });
+  test.each(["<", "on", "data:", "onx='", "java"])("%j を 1MB 並べても止まらない", (piece) => {
+    const text = piece.repeat(Math.floor(2 ** 20 / piece.length)),
+      started = performance.now();
+    sanitizeContent(text);
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 });
