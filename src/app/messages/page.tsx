@@ -127,7 +127,7 @@ export default function MessagesPage() {
     return () => clearInterval(interval);
   }, [open]);
   useEffect(() => {
-    if (loading || open) return;
+    if (loading || open || shown.current) return;
     const id = parseInt(new URLSearchParams(window.location.search).get("c")!),
       found = list.find((c) => c.id === id);
     if (found) select(found);

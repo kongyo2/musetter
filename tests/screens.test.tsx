@@ -117,6 +117,24 @@ describe("DM", () => {
   });
 });
 
+test("リンクから開いた会話も、戻るボタンで閉じられる", async () => {
+  window.history.replaceState(null, "", "/messages?c=1");
+  await show(<MessagesPage />);
+  await answer("/api/ai/dm", {
+    conversations: [
+      {
+        id: 1,
+        unread_count: 0,
+        participants: [{ id: 2, username: "alice", display_name: "alice" }],
+      },
+    ],
+  });
+  const back = () => page.querySelector<HTMLElement>("[aria-label=戻る]");
+  expect(back()).not.toBeNull();
+  await act(async () => back()!.click());
+  expect(back()).toBeNull();
+});
+
 describe("タイムライン", () => {
   const MINE = "algorithm=unified",
     FOLLOWING = "algorithm=chronological",
